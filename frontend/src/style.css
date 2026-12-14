@@ -943,7 +943,7 @@ ul {
     min-width: 0;
   }
   .runs td:has(.rowName) {
-    flex: 1;
+    flex: 1 1 calc(100% - 180px);
   }
   .runs td:nth-last-child(4) {
     flex-basis: 24%;

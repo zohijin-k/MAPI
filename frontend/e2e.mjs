@@ -115,6 +115,15 @@ try {
   await shot("mobile-explorer");
   await click("link", "API 상세");
   await click("link", "수정");
+  await page.getByLabel("엔드포인트").selectOption("slow");
+  await click("button", "저장");
+  await click("link", "실행 준비");
+  await click("button", "요청 전송");
+  await wait("응답 대기 중…");
+  assert.equal(await page.locator("form button").isDisabled(), true);
+  await wait("TIMEOUT");
+  await click("link", "API 상세");
+  await click("link", "수정");
   await page.getByLabel("엔드포인트").selectOption("quota");
   await click("button", "저장");
   await click("link", "실행 준비");
@@ -127,7 +136,7 @@ try {
   await page.waitForURL("**/#library");
   const after = await get("dashboard");
   assert.equal(after.registered, before.registered);
-  assert.equal(after.calls, before.calls + 4);
+  assert.equal(after.calls, before.calls + 5);
   assert.equal(after.succeeded, before.succeeded + 3);
   const archived = (await get("executions?size=1"))[0];
   assert.equal(archived.apiId, id);
