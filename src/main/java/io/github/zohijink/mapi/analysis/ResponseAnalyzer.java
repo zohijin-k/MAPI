@@ -34,15 +34,23 @@ public class ResponseAnalyzer {
 
     public record Analysis(Shape shape, String format, boolean applicationError) {}
 
+    JsonNode readJson(byte[] body) { return mapper.readTree(body); }
+
+    Shape providerShape(JsonNode root) { return shape(root, true); }
+
+    private Shape shape(JsonNode root, boolean provider) {
+        List<Node> nodes = new ArrayList<>();
+        boolean complete = visit(root, null, null, null, 0, nodes, provider);
+        return new Shape(List.copyOf(nodes), !complete);
+    }
+
     public Analysis inspect(byte[] body, boolean checkDemoCode) {
         try {
             JsonNode root = mapper.readTree(body);
             if (root != null && !root.isMissingNode()) {
                 var code = root.at("/response/header/resultCode");
                 boolean error = checkDemoCode && code.isString() && !"00".equals(code.asString());
-                List<Node> nodes = new ArrayList<>();
-                boolean complete = visit(root, null, null, null, 0, nodes);
-                return new Analysis(new Shape(List.copyOf(nodes), !complete), "JSON", error);
+                return new Analysis(shape(root, false), "JSON", error);
             }
         } catch (JacksonException ignored) {
             // Classify only. Never parse XML, resolve entities, or expose a parser message.
@@ -60,9 +68,9 @@ public class ResponseAnalyzer {
 
     // Parent numbers refer to positions in this one observation, including the root at 0.
     private boolean visit(JsonNode value, Integer parent, String field, Integer index,
-                          int depth, List<Node> nodes) {
+                          int depth, List<Node> nodes, boolean provider) {
         if (nodes.size() == MAX_NODES || depth > MAX_DEPTH) return false;
-        if (field != null && SENSITIVE.matcher(field).find()) {
+        if (field != null && (provider ? !ProviderAnalyzer.FIELDS.contains(field) : SENSITIVE.matcher(field).find())) {
             nodes.add(new Node(parent, null, null, "MASKED", null));
             return false;
         }
@@ -75,12 +83,12 @@ public class ResponseAnalyzer {
         nodes.add(new Node(parent, field, index, value.getNodeType().name(), value.isArray() ? value.size() : null));
         if (value.isObject()) {
             for (var entry : value.properties()) {
-                complete &= visit(entry.getValue(), position, entry.getKey(), null, depth + 1, nodes);
+                complete &= visit(entry.getValue(), position, entry.getKey(), null, depth + 1, nodes, provider);
                 if (nodes.size() == MAX_NODES && !complete) break;
             }
         } else if (value.isArray()) {
             for (int i = 0; i < value.size(); i++) {
-                complete &= visit(value.get(i), position, null, i, depth + 1, nodes);
+                complete &= visit(value.get(i), position, null, i, depth + 1, nodes, provider);
                 if (nodes.size() == MAX_NODES && !complete) break;
             }
         }

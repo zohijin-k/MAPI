@@ -32,6 +32,7 @@ public class ExternalApiClient {
     private final CloseableHttpClient http;
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
     private final int timeoutMs;
+    private final TargetCatalog targets;
 
     public record Result(Instant start, Instant response, long durationMs, Integer status,
                          Map<String, String> headers, byte[] bytes, String failure) {}
@@ -39,6 +40,7 @@ public class ExternalApiClient {
     public ExternalApiClient(TargetCatalog targets, @Value("${mapi.timeout-ms:3000}") int timeoutMs) {
         if (timeoutMs < 100 || timeoutMs > 10000) throw new IllegalArgumentException("Invalid timeout");
         this.timeoutMs = timeoutMs;
+        this.targets = targets;
         Timeout timeout = Timeout.ofMilliseconds(timeoutMs);
         var limits = Http1Config.custom().setMaxHeaderCount(64).setMaxLineLength(4096).build();
         var pool = PoolingHttpClientConnectionManagerBuilder.create()
@@ -54,8 +56,22 @@ public class ExternalApiClient {
     }
 
     public Result get(URI target) {
+        return send(target, REQUEST_HEADERS.get("Accept"));
+    }
+
+    public Result get(Provider provider, Provider.Plan plan) {
+        URI base = targets.lookup(provider.id);
+        if (base == null || !plan.url().toASCIIString().startsWith(base + "?")) {
+            throw new IllegalStateException("Unapproved provider");
+        }
+        URI wire = targets.isDemo() ? plan.url()
+                : provider.authenticate(plan, System.getenv("MAPI_SERVICE_KEY"));
+        return send(wire, plan.accept());
+    }
+
+    private Result send(URI target, String accept) {
         HttpGet request = new HttpGet(target);
-        REQUEST_HEADERS.forEach(request::setHeader);
+        request.setHeader("Accept", accept);
         var body = new ByteArrayOutputStream();
         Instant start = now();
         long begin = System.nanoTime();
@@ -105,17 +121,30 @@ public class ExternalApiClient {
         var type = response.getFirstHeader("Content-Type");
         if (type != null && type.getValue() != null) {
             String media = type.getValue().split(";", 2)[0].strip();
-            if (media.matches("[a-zA-Z0-9.+_-]{1,32}/[a-zA-Z0-9.+_-]{1,64}")) headers.put("Content-Type", media);
+            if (media.matches("(?i)(application|text)/(json|xml|plain|html|problem[+]json|octet-stream)")) {
+                headers.put("Content-Type", media);
+            }
         }
         var length = response.getFirstHeader("Content-Length");
         if (length != null && length.getValue() != null && length.getValue().matches("[0-9]{1,19}")) {
             headers.put("Content-Length", length.getValue());
         }
         var retry = response.getFirstHeader("Retry-After");
-        if (retry != null && retry.getValue() != null && retry.getValue().matches("[0-9]{1,8}")) {
-            headers.put("Retry-After", retry.getValue());
+        if (retry != null && retry.getValue() != null) {
+            headers.put("Retry-After", Long.toString(retrySeconds(retry.getValue(), now())));
         }
         return Map.copyOf(headers);
+    }
+
+    static long retrySeconds(String value, Instant now) {
+        if (value.matches("[0-9]{1,12}")) return Long.parseLong(value);
+        if (value.matches("[0-9]+")) return 999999999999L;
+        try {
+            var date = java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME);
+            return Math.max(0, date.toEpochSecond() - now.getEpochSecond());
+        } catch (java.time.DateTimeException ignored) {
+            return 60;
+        }
     }
 
     private Instant now() { return Instant.now().truncatedTo(ChronoUnit.MICROS); }

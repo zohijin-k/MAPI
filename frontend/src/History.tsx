@@ -212,11 +212,11 @@ export function Comparison({ id, other }: { id: string; other: string }) {
       </section>
       <section>
         <header>
-          <h2>JSON 구조 변화</h2>
+          <h2>응답 구조 변화</h2>
           <small>값은 저장하지 않습니다.</small>
         </header>
         {coverage === "UNAVAILABLE" ? (
-          <Empty>한쪽 이상의 JSON 구조가 없어 비교할 수 없습니다.</Empty>
+          <Empty>한쪽 이상의 응답 구조가 없어 비교할 수 없습니다.</Empty>
         ) : (
           <>
             {coverage === "PARTIAL" && (
@@ -231,7 +231,7 @@ export function Comparison({ id, other }: { id: string; other: string }) {
                   <thead>
                     <tr>
                       <th>변화</th>
-                      <th>JSON 경로</th>
+                      <th>구조 경로</th>
                       <th>이전 타입</th>
                       <th>이후 타입</th>
                     </tr>

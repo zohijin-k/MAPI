@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Primary;
 @TestConfiguration(proxyBeanMethods = false)
 public class MockTargets {
     public static final String JSON = "{\"users\":[{\"name\":\"비밀값\",\"count\":3},true,null]}";
+    public static final AtomicInteger publicHits = new AtomicInteger();
     public static final AtomicInteger redirectHits = new AtomicInteger();
 
     @Bean(destroyMethod = "close")
@@ -31,7 +32,7 @@ public class MockTargets {
         var targets = new HashMap<String, URI>();
         for (String name : List.of("ok", "array", "bad", "error", "redirect", "large", "slow", "drip", "broken",
                 "limit", "missing", "empty", "protocol", "delay", "invalid", "quota", "server", "xml",
-                "business", "stations", "text")) {
+                "business", "stations", "text", "tago", "kma")) {
             targets.put(name, URI.create("http://mock.test:" + fixture.server.getAddress().getPort() + "/" + name));
         }
         return new TargetCatalog(targets, fixture.server.getAddress().getAddress());
@@ -51,6 +52,10 @@ public class MockTargets {
         private void respond(HttpExchange exchange) throws IOException {
             try (exchange) {
                 String path = exchange.getRequestURI().getPath();
+                if (path.equals("/tago") || path.equals("/kma")) {
+                    PublicFixtures.respond(exchange, path.equals("/kma"));
+                    return;
+                }
                 if (!exchange.getRequestMethod().equals("GET")
                         || !"application/json".equals(exchange.getRequestHeaders().getFirst("Accept"))
                         || exchange.getRequestHeaders().containsKey("Authorization")

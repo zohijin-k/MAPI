@@ -1,3 +1,4 @@
+import { ProviderPanel } from "./ProviderPanel";
 import { useState } from "react";
 import {
   Braces,
@@ -92,7 +93,7 @@ function Tree({ nodes }: { nodes: TreeNode[] }) {
           <Braces />
           노드 상세
         </h3>
-        <p>JSON 경로</p>
+        <p>구조 경로</p>
         <code>{path(nodes, current)}</code>
         <p>관찰 타입</p>
         <b className={"pill " + detail.type}>{detail.type}</b>
@@ -167,7 +168,10 @@ export function Explorer({ id }: { id: string }) {
             수신 크기 <b>{size(r)}</b>
           </span>
           <span>
-            형식 <b>{o.format || "미기록"}</b>
+            형식{" "}
+            <b>
+              {o.format === "UNPARSED" ? "분석 불가" : o.format || "미기록"}
+            </b>
           </span>
         </div>
         {r.failure && (
@@ -179,11 +183,16 @@ export function Explorer({ id }: { id: string }) {
           </div>
         )}
       </section>
+      <ProviderPanel run={r} />
       <section>
         <div className="tabs">
           <button aria-pressed={tab === "tree"} onClick={() => change("tree")}>
             <ListTree />
-            JSON 구조 맵
+            {o.format === "XML"
+              ? "XML 구조 맵"
+              : o.report && !o.shape
+                ? "구조 맵"
+                : "JSON 구조 맵"}
           </button>
           <button
             aria-pressed={tab === "headers"}
@@ -201,10 +210,16 @@ export function Explorer({ id }: { id: string }) {
                   민감 필드 마스킹 또는 분석 한도로 일부 구조만 표시합니다.
                 </div>
               )}
+              {o.format === "XML" && (
+                <div className="note">
+                  XML 요소를 객체로 변환했습니다. item은 배열로, 요소 내용은
+                  문자열로 표시합니다. 속성은 제외합니다.
+                </div>
+              )}
               <Tree nodes={o.shape.nodes} />
             </>
           ) : (
-            <Empty>분석 가능한 JSON 구조가 없습니다.</Empty>
+            <Empty>분석 가능한 응답 구조가 없습니다.</Empty>
           )
         ) : (
           <div className="pad stack">
