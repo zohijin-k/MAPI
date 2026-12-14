@@ -1,0 +1,165 @@
+import { useEffect, useState } from "react";
+export type Catalog = { demo: boolean; targets: Record<string, string> };
+export type Parameters = {
+  pageNo: number | null;
+  numOfRows: number | null;
+  type: string | null;
+};
+export type Api = {
+  id: number;
+  name: string;
+  description: string | null;
+  documentationUrl: string | null;
+  method: string;
+  target: string | null;
+  parameters: Parameters;
+};
+export type TreeNode = {
+  parent: number | null;
+  index: number | null;
+  field: string | null;
+  type: string;
+  length: number | null;
+};
+export type Run = {
+  id: number;
+  apiId: number;
+  active?: boolean;
+  method: string;
+  requestedAt: string;
+  respondedAt: string | null;
+  externalStatus: number | null;
+  durationMs: number;
+  success: boolean;
+  failure: string | null;
+  observation: {
+    requestHeaders: Record<string, string>;
+    responseHeaders: Record<string, string>;
+    shape: { nodes: TreeNode[]; truncated: boolean } | null;
+    requestUrl: string | null;
+    target: string | null;
+    apiName: string | null;
+    format: string | null;
+    bytesRead: number;
+    bodyComplete: boolean;
+  };
+};
+export type Stats = {
+  registered: number;
+  calls: number;
+  succeeded: number;
+  averageMs: number | null;
+};
+export type Diff = {
+  before: Run;
+  after: Run;
+  durationDeltaMs: number;
+  bytesDelta: number | null;
+  coverage: string;
+  changes: { path: string; kind: string; before: string[]; after: string[] }[];
+};
+export const labels: Record<string, string> = {
+  stations: "기상 관측 · 구조 변경",
+  ok: "중첩 JSON",
+  array: "배열",
+  delay: "지연 응답",
+  slow: "시간 초과",
+  quota: "429 호출 한도",
+  server: "500 서버 오류",
+  invalid: "400 잘못된 요청",
+  business: "200 업무 오류",
+  bad: "잘못된 JSON",
+  text: "일반 텍스트",
+  xml: "XML 응답",
+  redirect: "302 리다이렉트",
+  drip: "본문 수신 지연",
+  broken: "연결 끊김",
+  large: "크기 초과",
+  protocol: "비정상 상태",
+  empty: "빈 본문",
+  missing: "404 경로 없음",
+  limit: "64 KiB 경계",
+  error: "503 서비스 중지",
+};
+export const explain: Record<string, string> = {
+  TIMEOUT: "제한 시간 안에 수신을 마치지 못했습니다.",
+  NETWORK_ERROR: "연결이 끊겼거나 올바른 HTTP 응답을 받지 못했습니다.",
+  HTTP_ERROR: "대상 서버가 2xx 외의 상태를 반환했습니다.",
+  BODY_TOO_LARGE: "64 KiB를 넘어 수신을 중단했습니다.",
+  INVALID_JSON: "본문이 비어 있거나 유효한 JSON이 아닙니다.",
+  API_ERROR:
+    "HTTP 전송은 성공했지만 모의 응답의 resultCode가 성공 코드 00과 다릅니다.",
+  UNSUPPORTED_XML:
+    "XML로 추정됩니다. 외부 엔티티를 읽지 않고 분석을 중단했습니다.",
+};
+export async function request<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  const r = await fetch("/api/" + path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}));
+    const message =
+      r.status === 404
+        ? "저장된 항목을 찾을 수 없습니다."
+        : r.status === 422
+          ? "실행 가능한 GET 대상을 선택하세요."
+          : err.message || "요청을 처리하지 못했습니다.";
+    throw new Error(
+      `${r.status} · ${message} (요청 ${r.headers.get("X-Request-Id")})`,
+    );
+  }
+  if (r.status === 204) return undefined as T;
+  const data = await r.json();
+  if (r.headers.has("X-Api-Active"))
+    data.active = r.headers.get("X-Api-Active") === "true";
+  return data;
+}
+export function useData<T>(path: string) {
+  const [state, set] = useState<{ path: string; data?: T; error?: string }>({
+    path,
+  });
+  useEffect(() => {
+    let active = true;
+    request<T>(path)
+      .then((data) => {
+        if (active) set({ path, data });
+      })
+      .catch((e) => {
+        if (active) set({ path, error: e.message });
+      });
+    return () => {
+      active = false;
+    };
+  }, [path]);
+  return state.path === path ? state : { path };
+}
+export function time(utc: string) {
+  return new Date(utc)
+    .toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })
+    .slice(5);
+}
+export function size(run: Run) {
+  return (
+    run.observation.bytesRead.toLocaleString() +
+    " B" +
+    (run.observation.bodyComplete ? "" : " (부분)")
+  );
+}
+export function name(run: Run) {
+  return run.observation.apiName || "API #" + run.apiId;
+}
+export function url(base: string, values: Parameters) {
+  const query = new URLSearchParams();
+  if (values.pageNo != null) query.set("pageNo", String(values.pageNo));
+  if (values.numOfRows != null)
+    query.set("numOfRows", String(values.numOfRows));
+  if (values.type) query.set("_type", values.type);
+  return base + (query.size ? "?" + query : "");
+}

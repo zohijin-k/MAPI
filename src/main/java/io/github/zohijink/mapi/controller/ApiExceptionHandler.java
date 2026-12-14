@@ -12,6 +12,19 @@ import org.springframework.web.server.ResponseStatusException;
 public class ApiExceptionHandler {
     public record Error(String code, String message) {}
 
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    ResponseEntity<Error> conflict() {
+        return ResponseEntity.status(409).body(new Error("CONFLICT", "Reload and try again"));
+    }
+
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<Error> unexpected(Exception e) {
+        if (e instanceof org.springframework.web.ErrorResponse error) {
+            return ResponseEntity.status(error.getStatusCode()).body(new Error("HTTP_ERROR", "Check request"));
+        }
+        return ResponseEntity.internalServerError().body(new Error("INTERNAL_ERROR", "Request failed"));
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<Error> rejected(ResponseStatusException e) {
         return ResponseEntity.status(e.getStatusCode()).body(new Error("REQUEST_REJECTED", e.getReason()));

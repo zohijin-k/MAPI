@@ -30,7 +30,7 @@ public class TargetCatalog {
         if (!"https".equals(uri.getScheme()) || uri.getHost() == null
                 || !uri.getHost().matches("[a-z0-9.-]+\\.[a-z]{2,63}")
                 || uri.getHost().endsWith(".localhost") || uri.getHost().endsWith(".local")
-                || uri.getPort() != -1 || uri.getRawUserInfo() != null
+                || !uri.getHost().equals(uri.getRawAuthority()) || uri.getPort() != -1 || uri.getRawUserInfo() != null
                 || uri.getRawQuery() != null || uri.getRawFragment() != null) {
             throw invalidTarget();
         }
@@ -41,6 +41,12 @@ public class TargetCatalog {
     TargetCatalog(Map<String, URI> targets, InetAddress address) {
         this.targets = Map.copyOf(targets);
         targets.values().forEach(uri -> resolver.add(uri.getHost(), address));
+    }
+
+    public record Catalog(boolean demo, Map<String, URI> targets) {}
+
+    public Catalog describe() {
+        return new Catalog(targets.values().stream().anyMatch(uri -> "http".equals(uri.getScheme())), targets);
     }
 
     public URI lookup(String name) {
@@ -62,7 +68,7 @@ public class TargetCatalog {
             }
             InetAddress address = InetAddress.getByAddress(bytes);
             int a = bytes[0] & 255, b = bytes[1] & 255, c = bytes[2] & 255;
-            if (!address.getHostAddress().equals(ip) || a == 0 || a >= 224
+            if (!address.getHostAddress().equals(ip) || a == 0 || a >= 224 || "168.63.129.16".equals(ip)
                     || address.isLoopbackAddress() || address.isSiteLocalAddress()
                     || address.isLinkLocalAddress() || (a == 100 && b >= 64 && b <= 127)
                     || (a == 192 && ((b == 0 && (c == 0 || c == 2)) || (b == 88 && c == 99)))

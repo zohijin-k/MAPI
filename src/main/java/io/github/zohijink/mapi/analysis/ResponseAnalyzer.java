@@ -1,6 +1,8 @@
 package io.github.zohijink.mapi.analysis;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.regex.Pattern;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -20,32 +22,57 @@ public class ResponseAnalyzer {
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
             .build();
 
-    public record Node(Integer parent, String field, Integer index, String type) {}
+    public record Node(Integer parent, String field, Integer index, String type, Integer length) {
+        public Node {
+            if (field != null && SENSITIVE.matcher(field).find()) field = null;
+        }
+    }
     public record Shape(List<Node> nodes, boolean truncated) {}
 
-    public Shape analyze(byte[] body) {
+    private static final Pattern SENSITIVE = Pattern.compile(
+            "(?i)key|token|secret|password|passwd|auth|cookie|credential|signature|session|@|[a-z0-9_-]{32,}");
+
+    public record Analysis(Shape shape, String format, boolean applicationError) {}
+
+    public Analysis inspect(byte[] body, boolean checkDemoCode) {
         try {
             JsonNode root = mapper.readTree(body);
-            if (root == null || root.isMissingNode()) return null;
-            List<Node> nodes = new ArrayList<>();
-            boolean complete = visit(root, null, null, null, 0, nodes);
-            return new Shape(List.copyOf(nodes), !complete);
-        } catch (JacksonException e) {
-            return null;
+            if (root != null && !root.isMissingNode()) {
+                var code = root.at("/response/header/resultCode");
+                boolean error = checkDemoCode && code.isString() && !"00".equals(code.asString());
+                List<Node> nodes = new ArrayList<>();
+                boolean complete = visit(root, null, null, null, 0, nodes);
+                return new Analysis(new Shape(List.copyOf(nodes), !complete), "JSON", error);
+            }
+        } catch (JacksonException ignored) {
+            // Classify only. Never parse XML, resolve entities, or expose a parser message.
         }
+        String prefix = new String(body, 0, Math.min(512, body.length), StandardCharsets.UTF_8)
+                .replace("\uFEFF", "").stripLeading();
+        boolean xml = prefix.startsWith("<?xml") || prefix.startsWith("<!DOCTYPE")
+                || (prefix.matches("(?s)<[\\p{L}_].*") && !prefix.matches("(?is)<html\\b.*"));
+        return new Analysis(null, xml ? "XML_LIKE" : "OTHER", false);
+    }
+
+    public Shape analyze(byte[] body) {
+        return inspect(body, false).shape();
     }
 
     // Parent numbers refer to positions in this one observation, including the root at 0.
     private boolean visit(JsonNode value, Integer parent, String field, Integer index,
                           int depth, List<Node> nodes) {
         if (nodes.size() == MAX_NODES || depth > MAX_DEPTH) return false;
+        if (field != null && SENSITIVE.matcher(field).find()) {
+            nodes.add(new Node(parent, null, null, "MASKED", null));
+            return false;
+        }
         boolean complete = true;
         if (field != null && (field.length() > 64 || field.matches("(?s).*[\\p{Cc}\\p{Cs}].*"))) {
             field = null;
             complete = false;
         }
         int position = nodes.size();
-        nodes.add(new Node(parent, field, index, value.getNodeType().name()));
+        nodes.add(new Node(parent, field, index, value.getNodeType().name(), value.isArray() ? value.size() : null));
         if (value.isObject()) {
             for (var entry : value.properties()) {
                 complete &= visit(entry.getValue(), position, entry.getKey(), null, depth + 1, nodes);

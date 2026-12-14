@@ -1,0 +1,23 @@
+{
+  "name": "mapi-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "examples": "node examples.mjs",
+    "test:e2e": "node e2e.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.31.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "playwright": "1.65.2",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "vite": "8.0.13"
+  }
+}

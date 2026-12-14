@@ -7,7 +7,10 @@ import io.github.zohijink.mapi.dto.ExecutionResponse;
 import io.github.zohijink.mapi.dto.Observation;
 import io.github.zohijink.mapi.entity.ApiExecution;
 import io.github.zohijink.mapi.repository.ExecutionRepository;
+import java.net.URI;
 import java.util.List;
+import io.github.zohijink.mapi.dto.Parameters;
+import io.github.zohijink.mapi.analysis.ResponseComparison;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,25 +33,40 @@ public class ExecutionService {
         this.executions = executions;
     }
 
-    public ExecutionResponse execute(long apiId) {
+    public ExecutionResponse execute(long apiId, Parameters input) {
         var api = apis.get(apiId);
         var target = targets.lookup(api.target());
         if (!"GET".equals(api.method()) || target == null) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Configured GET target required");
         }
-        var result = client.get(target);
+        var parameters = api.parameters().override(input);
+        var url = URI.create(target.toASCIIString() + parameters.query());
+        var result = client.get(url);
         boolean complete = result.failure() == null;
-        var shape = complete ? analyzer.analyze(result.bytes()) : null;
+        var analysis = complete ? analyzer.inspect(result.bytes(), "business".equals(api.target()))
+                : new ResponseAnalyzer.Analysis(null, "INCOMPLETE", false);
         String failure = result.failure();
         if (complete) {
             if (result.status() < 200 || result.status() >= 300) failure = "HTTP_ERROR";
-            else if (shape == null) failure = "INVALID_JSON";
+            else if (analysis.applicationError()) failure = "API_ERROR";
+            else if ("XML_LIKE".equals(analysis.format())) failure = "UNSUPPORTED_XML";
+            else if (analysis.shape() == null) failure = "INVALID_JSON";
         }
         var observation = new Observation(ExternalApiClient.REQUEST_HEADERS, result.headers(),
-                result.bytes().length, complete, shape);
+                result.bytes().length, complete, analysis.shape(), analysis.format(), api.name(), api.target(), url.toASCIIString());
         var row = new ApiExecution(api.id(), api.method(), result.start(), result.response(),
                 result.durationMs(), result.status(), failure, observation);
         return ExecutionResponse.from(executions.save(row));
+    }
+
+    public ExecutionRepository.Dashboard dashboard() { return executions.dashboard(); }
+
+    public ResponseComparison compare(long id, long with) {
+        return ResponseComparison.compare(get(id), get(with));
+    }
+
+    public List<ExecutionResponse> all(Pageable page) {
+        return executions.findAllBy(page).stream().map(ExecutionResponse::from).toList();
     }
 
     public List<ExecutionResponse> history(long apiId, Pageable page) {

@@ -46,3 +46,24 @@ tasks.register('demo', JavaExec) {
 	mainClass = 'io.github.zohijink.mapi.DemoApplication'
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 }
+
+// Build the same UI for demo, tests and the Compose JAR.
+def npmExecutable = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
+tasks.register('frontendInstall', Exec) {
+    workingDir 'frontend'
+    inputs.files('frontend/package.json', 'frontend/package-lock.json')
+    outputs.dir('frontend/node_modules')
+    commandLine npmExecutable, 'ci', '--prefer-offline', '--no-audit', '--no-fund', '--ignore-scripts'
+}
+tasks.register('frontendBuild', Exec) {
+    dependsOn frontendInstall
+    workingDir 'frontend'
+    inputs.files('frontend/package-lock.json', 'frontend/index.html', 'frontend/tsconfig.json')
+    inputs.dir('frontend/src')
+    outputs.dir('frontend/dist')
+    commandLine npmExecutable, 'run', 'build'
+}
+tasks.named('processResources') {
+    dependsOn frontendBuild
+    from('frontend/dist') { into 'static' }
+}

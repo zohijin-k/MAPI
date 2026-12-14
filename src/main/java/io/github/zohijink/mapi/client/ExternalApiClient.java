@@ -111,6 +111,10 @@ public class ExternalApiClient {
         if (length != null && length.getValue() != null && length.getValue().matches("[0-9]{1,19}")) {
             headers.put("Content-Length", length.getValue());
         }
+        var retry = response.getFirstHeader("Retry-After");
+        if (retry != null && retry.getValue() != null && retry.getValue().matches("[0-9]{1,8}")) {
+            headers.put("Retry-After", retry.getValue());
+        }
         return Map.copyOf(headers);
     }
 
