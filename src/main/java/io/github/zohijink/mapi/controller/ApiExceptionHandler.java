@@ -1,0 +1,31 @@
+package io.github.zohijink.mapi.controller;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+    public record Error(String code, String message) {}
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Error> rejected(ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatusCode()).body(new Error("REQUEST_REJECTED", e.getReason()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<Error> invalidField(MethodArgumentNotValidException e) {
+        var error = e.getBindingResult().getFieldError();
+        String field = error == null ? "request" : error.getField();
+        return ResponseEntity.badRequest().body(new Error("INVALID_FIELD", "Invalid " + field));
+    }
+
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    ResponseEntity<Error> invalidRequest() {
+        return ResponseEntity.badRequest().body(new Error("INVALID_REQUEST", "Check JSON, path and parameters"));
+    }
+}

@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: mapi
+      POSTGRES_USER: mapi
+      POSTGRES_PASSWORD: ${MAPI_DB_PASSWORD:?Set MAPI_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - mapi-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mapi -d mapi"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      MAPI_DB_URL: jdbc:postgresql://db:5432/mapi
+      MAPI_DB_PASSWORD: ${MAPI_DB_PASSWORD:?Set MAPI_DB_PASSWORD in .env}
+      MAPI_SAMPLE_URL: ${MAPI_SAMPLE_URL:-}
+      MAPI_SAMPLE_IP: ${MAPI_SAMPLE_IP:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  mapi-data:
