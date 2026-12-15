@@ -66,11 +66,14 @@ try {
   await page.getByLabel("_type").selectOption("json");
   await shot("register");
   await click("button", "저장");
+  await page.waitForURL(/#api\/\d+$/);
   await wait("요청 설정");
   const id = Number(page.url().split("/").at(-1));
   await click("link", "수정");
+  await page.waitForURL(/#edit\/\d+$/);
   await page.getByLabel("설명").fill("페이지에 따른 필드와 타입 비교");
   await click("button", "저장");
+  await page.waitForURL(/#api\/\d+$/);
   await wait("페이지에 따른 필드와 타입 비교");
   for (const number of [1, 2]) {
     await click("link", "실행 준비");
@@ -115,8 +118,10 @@ try {
   await shot("mobile-explorer");
   await click("link", "API 상세");
   await click("link", "수정");
+  await page.waitForURL(/#edit\/\d+$/);
   await page.getByLabel("엔드포인트").selectOption("slow");
   await click("button", "저장");
+  await page.waitForURL(/#api\/\d+$/);
   await click("link", "실행 준비");
   await click("button", "요청 전송");
   await wait("응답 대기 중…");
@@ -124,8 +129,10 @@ try {
   await wait("TIMEOUT");
   await click("link", "API 상세");
   await click("link", "수정");
+  await page.waitForURL(/#edit\/\d+$/);
   await page.getByLabel("엔드포인트").selectOption("quota");
   await click("button", "저장");
+  await page.waitForURL(/#api\/\d+$/);
   await click("link", "실행 준비");
   await click("button", "요청 전송");
   await wait("HTTP_ERROR");

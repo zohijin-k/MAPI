@@ -15,15 +15,17 @@ export function Trend({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
+  const [height, setHeight] = useState(196);
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [hover, focus] = useState<number | null>(null);
   const [drag, grab] = useState<number | null>(null);
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setWidth(Math.max(220, Math.floor(entry.contentRect.width))),
-    );
+    const observer = new ResizeObserver(([entry]) => {
+      setWidth(Math.max(120, Math.floor(entry.contentRect.width)));
+      setHeight(Math.max(55, Math.floor(entry.contentRect.height)));
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -35,8 +37,8 @@ export function Trend({
   const ceiling = Math.ceil(peak / 4 / step) * 4 * step;
   const left = width < 380 ? 45 : 55,
     right = width - 27,
-    top = 22,
-    bottom = 165;
+    top = 13,
+    bottom = height - 23;
   const x = (i: number) =>
     items.length === 1
       ? (left + right) / 2
@@ -66,7 +68,9 @@ export function Trend({
   return (
     <section className="trend">
       <header>
-        <h2>응답 시간 추이</h2>
+        <h2>
+          응답 시간 추이 <small>ms</small>
+        </h2>
         <div className="chart-tools">
           <select
             aria-label="최근 호출 범위"
@@ -106,7 +110,7 @@ export function Trend({
         ) : (
           <svg
             width={width}
-            height="196"
+            height={height}
             className="trend-plot"
             tabIndex={0}
             role="group"
@@ -172,10 +176,8 @@ export function Trend({
                 />
               </linearGradient>
             </defs>
-            <text x={left - 10} y={12} textAnchor="end">
-              ms
-            </text>
-            {[0, 1, 2, 3, 4].map((k) => {
+
+            {(height < 120 ? [0, 2, 4] : [0, 1, 2, 3, 4]).map((k) => {
               const value = (ceiling * k) / 4;
               return (
                 <g key={k}>
@@ -213,7 +215,7 @@ export function Trend({
               points={points}
               fill="none"
               stroke="var(--violet)"
-              strokeWidth="2.3"
+              strokeWidth="2.5"
               strokeLinejoin="round"
             />
             {goal !== null && goal <= ceiling && (
@@ -232,13 +234,13 @@ export function Trend({
                 <circle
                   cx={x(i)}
                   cy={y(r.durationMs)}
-                  r={hover === i ? 6 : 4.5}
+                  r={hover === i ? 6 : 4}
                   fill={r.success ? "var(--violet)" : "var(--error)"}
                   stroke="white"
                   strokeWidth="1.5"
                 />
                 {i % tick === 0 && (
-                  <text x={x(i)} y="187" textAnchor="middle">
+                  <text x={x(i)} y={height - 4} textAnchor="middle">
                     #{r.id}
                   </text>
                 )}

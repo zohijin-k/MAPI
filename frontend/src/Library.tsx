@@ -9,12 +9,14 @@ import {
   useData,
   request,
 } from "./model";
-import { Add, Empty, Pager, Title, Wait } from "./shared";
+import { Add, Empty, Pager, Title, Wait, useCapacity } from "./shared";
 import { History } from "./History";
 
 export function Library({ catalog }: { catalog: Catalog }) {
-  const [page, set] = useState(0);
-  const { data, error } = useData<Api[]>(`apis?page=${page}&size=10`);
+  const [offset, set] = useState(0);
+  const [slot, capacity] = useCapacity();
+  const page = Math.floor(offset / capacity);
+  const { data, error } = useData<Api[]>(`apis?page=${page}&size=${capacity}`);
   return (
     <>
       <Title
@@ -23,70 +25,83 @@ export function Library({ catalog }: { catalog: Catalog }) {
       >
         <Add />
       </Title>
-      <section>
-        {!data ? (
-          <Wait error={error} />
-        ) : (
-          <>
-            {!data.length ? (
-              <Empty>등록한 API가 없습니다.</Empty>
-            ) : (
-              <div className="scroll">
-                <table className="library">
-                  <thead>
-                    <tr>
-                      <th>서비스명</th>
-                      <th>메서드</th>
-                      <th>엔드포인트</th>
-                      <th>작업</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.map((a) => (
-                      <tr key={a.id}>
-                        <td>
-                          <a className="rowName" href={"#api/" + a.id}>
-                            {a.name}
-                          </a>
-                          <p>{a.description}</p>
-                        </td>
-                        <td>
-                          <code className="method">{a.method}</code>
-                        </td>
-                        <td>
-                          <code>
-                            {catalog.targets[a.target || ""] || "미설정"}
-                          </code>
-                        </td>
-                        <td>
-                          <div className="actions">
-                            <a href={"#edit/" + a.id} className="button">
-                              수정
-                            </a>
-                            <a href={"#execute/" + a.id} className="button">
-                              실행
-                            </a>
-                          </div>
-                        </td>
-                        <td>
-                          <a
-                            className="link"
-                            aria-label={a.name + " 상세"}
-                            href={"#api/" + a.id}
-                          >
-                            상세
-                          </a>
-                        </td>
+      <section className="list catalog">
+        <div className="slot" ref={slot}>
+          {!data ? (
+            <Wait error={error} />
+          ) : (
+            <>
+              {!data.length ? (
+                <Empty>등록한 API가 없습니다.</Empty>
+              ) : (
+                <div className="scroll">
+                  <table className="library">
+                    <thead>
+                      <tr>
+                        <th>서비스명</th>
+                        <th>메서드</th>
+                        <th>엔드포인트</th>
+                        <th>작업</th>
+                        <th />
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <Pager page={page} more={data.length === 10} set={set} />
-          </>
-        )}
+                    </thead>
+                    <tbody>
+                      {data.map((a) => (
+                        <tr key={a.id}>
+                          <td>
+                            <a className="rowName" href={"#api/" + a.id}>
+                              {a.name}
+                            </a>
+                            {a.description && (
+                              <p title={a.description}>{a.description}</p>
+                            )}
+                          </td>
+                          <td>
+                            <code className="method">{a.method}</code>
+                          </td>
+                          <td>
+                            <span
+                              className="endpoint"
+                              title={catalog.targets[a.target || ""]}
+                            >
+                              {labels[a.target || ""] || a.target || "미설정"}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="actions">
+                              <a href={"#edit/" + a.id} className="button">
+                                수정
+                              </a>
+                              <a href={"#execute/" + a.id} className="button">
+                                실행
+                              </a>
+                            </div>
+                          </td>
+                          <td>
+                            <a
+                              className="link"
+                              aria-label={a.name + " 상세"}
+                              href={"#api/" + a.id}
+                            >
+                              상세
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <div className="list-foot">
+          <Pager
+            page={page}
+            more={data?.length === capacity}
+            set={(n) => set(n * capacity)}
+          />
+        </div>
       </section>
     </>
   );
@@ -108,7 +123,10 @@ function Fields({
       {(["pageNo", "numOfRows"] as const).map((key, i) =>
         execution && values[key] === null ? null : (
           <label key={key}>
-            {key} · {i ? "페이지당 건수" : "페이지 번호"}
+            <span>
+              <span className="param-name">{key} · </span>
+              {i ? "페이지당 건수" : "페이지 번호"}
+            </span>
             <input
               type="number"
               required={execution}
@@ -133,7 +151,12 @@ function Fields({
       )}
       {(!execution || values.type) && (
         <label>
-          {target === "kma" ? "dataType" : "_type"} · 응답 형식
+          <span>
+            <span className="param-name">
+              {target === "kma" ? "dataType" : "_type"} ·{" "}
+            </span>
+            응답 형식
+          </span>
           <select
             value={values.type || ""}
             onChange={(e) => set({ ...values, type: e.target.value || null })}
@@ -148,9 +171,27 @@ function Fields({
   );
 }
 const defaults: Parameters = { pageNo: null, numOfRows: null, type: null };
-export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
-  const [parameters, set] = useState(api?.parameters || defaults);
-  const [target, choose] = useState(api?.target || "");
+export function Editor({
+  api,
+  catalog,
+  preset,
+}: {
+  api?: Api;
+  catalog: Catalog;
+  preset?: string;
+}) {
+  const lesson = preset && catalog.targets[preset] ? preset : "";
+  const [parameters, set] = useState<Parameters>(
+    api?.parameters ||
+      (lesson
+        ? {
+            pageNo: lesson === "stations" ? 1 : lesson === "tago" ? 4 : 5,
+            numOfRows: 2,
+            type: "json",
+          }
+        : defaults),
+  );
+  const [target, choose] = useState(api?.target || lesson);
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -182,10 +223,10 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
     <>
       <Title
         title={api ? "API 수정" : "API 등록"}
-        sub="키와 개인정보는 입력하지 마세요. 이름과 설정은 데이터베이스에 저장됩니다."
+        sub="이름과 설정은 저장됩니다. 키와 개인정보는 입력하지 마세요."
       />
-      <form onSubmit={save} autoComplete="off">
-        <section className="pad stack">
+      <form className="editor" onSubmit={save} autoComplete="off">
+        <section className="stack">
           <h2>기본 정보</h2>
           <div className="fields">
             <label>
@@ -194,7 +235,7 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
                 name="name"
                 required
                 maxLength={100}
-                defaultValue={api?.name}
+                defaultValue={api?.name || (lesson ? labels[lesson] : "")}
                 placeholder="예) 지역 기상 관측"
               />
             </label>
@@ -221,7 +262,7 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
               name="description"
               maxLength={400}
               defaultValue={api?.description || ""}
-              placeholder="API 용도와 응답 내용을 적어 주세요."
+              placeholder="API 용도와 응답 내용"
             />
           </label>
           <label>
@@ -235,6 +276,9 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
               placeholder="https://example.org/docs"
             />
           </label>
+        </section>
+        <section className="stack">
+          <h2>요청 설정</h2>
           <label>
             엔드포인트
             <select
@@ -265,17 +309,18 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
             {catalog.targets[target] ||
               "서버가 허용한 대상의 GET만 실행할 수 있습니다."}
           </p>
-          <hr />
-          <h2>쿼리 파라미터</h2>
+          <h3>쿼리 파라미터</h3>
           <p>
             {catalog.previews[target]
-              ? "실행할 때 바꿀 항목에 기본값을 지정하세요. 빈 항목은 기관별 기본값을 사용합니다."
-              : "기본값을 지정한 항목만 요청에 포함됩니다. 서버가 요청 형식을 지원하는지 확인하세요."}
+              ? "빈 항목은 기관별 기본값으로 요청합니다."
+              : "값을 지정한 항목만 요청에 포함됩니다."}
           </p>
           <Fields target={target} values={parameters} set={set} />
           {catalog.previews[target] && (
             <ProviderNote demo={catalog.demo} target={target} />
           )}
+        </section>
+        <div className="save-bar">
           {error && <div role="alert">{error}</div>}
           <div className="actions end">
             <a href={api ? "#api/" + api.id : "#library"} className="button">
@@ -285,7 +330,7 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
               {busy ? "저장 중…" : "저장"}
             </button>
           </div>
-        </section>
+        </div>
       </form>
     </>
   );
@@ -320,7 +365,7 @@ function Detail({ api, catalog }: { api: Api; catalog: Catalog }) {
         </a>
       </Title>
       {error && <div role="alert">{error}</div>}
-      <section className="pad stack">
+      <section className="api-info">
         <h2>요청 설정</h2>
         <div className="url">
           <code className="method">{api.method}</code>
@@ -365,22 +410,29 @@ function ProviderNote({ demo, target }: { demo: boolean; target: string }) {
       </b>
       <div>
         {target === "kma"
-          ? "격자 55, 127과 실행 시점의 직전 정시(KST)를 사용합니다."
-          : "예제 위치는 위도 36.3, 경도 127.3으로 고정됩니다."}{" "}
-        비운 항목은 1페이지, 10건, JSON으로 요청합니다.
+          ? "격자 55, 127 · 직전 정시(KST)"
+          : "예제 좌표 36.3, 127.3"}{" "}
+        · 기본 1페이지, 10건, JSON
       </div>
       {demo && (
-        <div>
-          페이지당 2건으로 설정하고 pageNo를 바꿔 보세요. 1~2는 정상, 3은 업무
-          오류, 4는 인증 오류, 5는 503 재시도, 6은 429 대기입니다.
-        </div>
+        <div>1~2 정상 · 3 업무 오류 · 4 인증 오류 · 5 재시도 · 6 대기</div>
       )}
     </div>
   );
 }
 
-function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
-  const [parameters, set] = useState(api.parameters);
+export function Execution({
+  api,
+  catalog,
+  inline = false,
+  initial,
+}: {
+  api: Api;
+  catalog: Catalog;
+  inline?: boolean;
+  initial?: Parameters;
+}) {
+  const [parameters, set] = useState(initial || api.parameters);
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
   const base = catalog.targets[api.target || ""];
@@ -409,23 +461,16 @@ function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
   }
   return (
     <>
-      <Title title="API 실행" sub={api.name}>
-        <a href={"#api/" + api.id} className="button">
-          상세 설정
-        </a>
-      </Title>
-      <form onSubmit={execute}>
-        <section className="pad stack">
-          <h2>요청 미리보기</h2>
-          <div className="url">
-            <code className="method">{api.method}</code>
-            <code>
-              {base
-                ? url(base, parameters, catalog.previews[api.target || ""])
-                : "미설정"}
-            </code>
-          </div>
-          <h3>쿼리 파라미터</h3>
+      {!inline && (
+        <Title title="API 실행" sub={api.name}>
+          <a href={"#api/" + api.id} className="button">
+            상세 설정
+          </a>
+        </Title>
+      )}
+      <form className="execution" onSubmit={execute}>
+        <section className="stack">
+          <h2>쿼리 파라미터</h2>
           {Object.values(api.parameters).some((v) => v != null) ? (
             <Fields
               execution
@@ -441,10 +486,20 @@ function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
           )}
           {api.target === "stations" && (
             <div className="note">
-              학습용 기상 관측 데이터는 pageNo가 2일 때 필드와 타입이
-              달라집니다.
+              pageNo를 1에서 2로 바꾸면 기상 관측 필드와 타입이 달라집니다.
             </div>
           )}
+        </section>
+        <section className="stack preview">
+          <h2>요청 미리보기</h2>
+          <div className="url">
+            <code className="method">{api.method}</code>
+            <code>
+              {base
+                ? url(base, parameters, catalog.previews[api.target || ""])
+                : "미설정"}
+            </code>
+          </div>
           <h3>요청 헤더</h3>
           <dl>
             <dt>Accept</dt>
@@ -457,10 +512,9 @@ function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
               </code>
             </dd>
           </dl>
-          <hr />
           <p>
-            실행하면 요청 정보, 상태, 수신 크기, 시간과 구조가 저장됩니다. 응답
-            원문은 보관하지 않습니다.
+            이력에는 요청과 분석 결과만 저장합니다. 응답 원문은 보관하지
+            않습니다.
           </p>
           {!ready && (
             <div role="alert">

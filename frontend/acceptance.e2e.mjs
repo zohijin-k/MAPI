@@ -25,6 +25,7 @@ try {
   const screens = [
     ["dashboard", ".metrics"],
     ["library", "table.library"],
+    ["new/kma", "input[name=name]", "lesson"],
     ["new", "input[name=name]"],
     ["edit/" + station.id, "input[name=name]"],
     ["api/" + station.id, "table.runs"],
@@ -36,17 +37,40 @@ try {
     ["result/" + provider.id, ".provider-panel", "business"],
     ["result/99999999", "[role=alert]", "missing"],
   ];
-  for (const width of [1440, 768, 390, 320]) {
-    await page.setViewportSize({
-      width,
-      height: width === 1440 ? 960 : width === 768 ? 1024 : 844,
-    });
+  const sizes = [
+    [1440, 960],
+    [1366, 768],
+    [1280, 720],
+    [1024, 768],
+    [768, 1024],
+    [390, 844],
+    [375, 667],
+    [320, 844],
+  ];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
     for (const [route, selector, alias] of screens) {
       await page.goto(base + "?width=" + width + "#" + route);
       await page.reload();
       await page.locator(selector).first().waitFor();
       await page.evaluate(() => document.fonts.ready);
+      // Allow resize observers and the dynamically sized page of rows to settle.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      await page.locator(selector).first().waitFor();
       const report = await page.evaluate(() => ({
+        vertical: document.documentElement.scrollHeight - innerHeight,
+        clipped: [
+          ...document.querySelectorAll(
+            "main,.slot,.branches,.response-pane,.inspector,.editor,.execution,.guide,.provider-panel,.stack,.charts",
+          ),
+        ]
+          .filter((el) => el.scrollHeight > el.clientHeight + 1)
+          .map((el) => [el.className, el.scrollHeight - el.clientHeight]),
         overflow: document.documentElement.scrollWidth - innerWidth,
         scroll: [
           ...document.querySelectorAll(
@@ -63,6 +87,16 @@ try {
         width + " " + route + " internal overflow",
       );
       assert.equal(report.overflow, 0, route);
+      assert.equal(
+        report.vertical,
+        0,
+        width + " " + route + " document height",
+      );
+      assert.deepEqual(
+        report.clipped,
+        [],
+        width + " " + route + " content height",
+      );
       assert.equal(report.broken, 0);
       const name = alias || route.split("/")[0];
       await page.screenshot({
@@ -87,7 +121,28 @@ try {
         assert.equal(before.split('"').at(-2), after.split('"').at(-2));
       }
     }
-    console.log("PASS", width, screens.length, "views + reverse order");
+    await page.goto(base + "#guide");
+    if (width <= 740)
+      await page.getByRole("button", { name: "실습 B" }).click();
+    await page.locator('a[href="#new/tago"]').click();
+    assert.equal(await page.getByLabel("엔드포인트").inputValue(), "tago");
+    assert.equal(await page.getByLabel("페이지 번호").inputValue(), "4");
+    await page.goto(base + "#result/" + second.id);
+    await page.getByRole("button", { name: "다시 실행" }).click();
+    assert.equal(await page.getByLabel("페이지 번호").inputValue(), "2");
+    assert.ok(
+      await page
+        .locator(".execution button")
+        .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+    );
+    await page.getByRole("button", { name: "결과 보기" }).click();
+    await page.locator(".tree").waitFor();
+    console.log(
+      "PASS",
+      width + "x" + height,
+      screens.length,
+      "views, horizontal & vertical fit, reverse comparison, lesson B and rerun",
+    );
   }
   // Fault injection in Chrome only. No request reaches the execution endpoint.
   await page.route("**/api/apis/*/executions", (r) =>

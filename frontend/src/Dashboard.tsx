@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { request, type Run, type Stats, name } from "./model";
-import { Add, Empty, Title, Wait, Pager } from "./shared";
+import { Add, Empty, Title, Wait, Pager, useCapacity } from "./shared";
 import { Runs } from "./History";
 import {
   analyze,
@@ -120,9 +120,9 @@ function Results({
                       pathLength="100"
                       aria-label={label + " " + count + "건"}
                       stroke={
-                        id === "success" ? "var(--muted)" : "var(--error)"
+                        id === "success" ? "var(--violet)" : "var(--error)"
                       }
-                      strokeWidth={outcome === id ? 24 : 20}
+                      strokeWidth={outcome === id ? 20 : 15}
                       opacity={outcome === "all" || outcome === id ? 1 : 0.25}
                       strokeDasharray={(100 * count) / values.total + " 100"}
                       transform={
@@ -249,7 +249,7 @@ function Metrics({
   );
 }
 
-export function Dashboard() {
+export function Dashboard({ demo }: { demo: boolean }) {
   const { data, error, progress } = useSnapshot();
   if (!data)
     return progress && !error ? (
@@ -257,10 +257,10 @@ export function Dashboard() {
     ) : (
       <Wait error={error} />
     );
-  return <Analysis {...data} />;
+  return <Analysis {...data} demo={demo} />;
 }
 
-function Analysis({ registered, runs }: Snapshot) {
+function Analysis({ registered, runs, demo }: Snapshot & { demo: boolean }) {
   const [revision, resetTrend] = useState(0);
   const [filters, set] = useState<Filters>(() => ({
     ...initial(),
@@ -320,79 +320,87 @@ function Analysis({ registered, runs }: Snapshot) {
     0,
   );
   const filtered = !!api || range !== "all" || outcome !== "all";
-  const pageIndex = Math.min(page, Math.max(0, Math.ceil(stats.total / 6) - 1));
+  const [slot, countRows] = useCapacity(8);
+  const pageIndex = Math.min(
+    page,
+    Math.max(0, Math.ceil(stats.total / countRows) - 1),
+  );
   return (
     <>
-      <Title title="대시보드">
-        <Add />
-      </Title>
-      <div className="dashboard-controls">
-        <div className="dashboard-range">
-          <select
-            aria-label="조회 기간"
-            value={range}
-            onChange={(e) => {
-              const value = e.target.value;
-              patch({
-                range: value,
-                from: begin,
-                through: last,
-                compare: compare && value !== "all",
-                restoreAll: false,
-              });
-            }}
-          >
-            <option value="all">전체 기간</option>
-            <option value="1">오늘</option>
-            <option value="7">최근 7일</option>
-            <option value="30">최근 30일</option>
-            <option value="custom">직접 선택</option>
-          </select>
-        </div>
-        <select
-          aria-label="API 필터"
-          value={api}
-          onChange={(e) => patch({ api: +e.target.value })}
-        >
-          <option value={0}>전체 API</option>
-          {apis.map(([id, label]) => (
-            <option key={id} value={id}>
-              {label} · #{id}
-            </option>
-          ))}
-        </select>
-        <button
-          aria-pressed={compare}
-          onClick={() =>
-            patch({
-              compare: !compare,
-              range:
-                compare && filters.restoreAll
-                  ? "all"
-                  : range === "all"
-                    ? "7"
-                    : range,
-              restoreAll: range === "all",
-            })
-          }
-        >
-          기간 비교
-        </button>
-        <button
-          aria-pressed={simulation}
-          onClick={() => patch({ simulation: !simulation })}
-        >
-          응답 목표
-        </button>
-        <button
-          className="reset"
-          onClick={() => {
-            patch(initial());
-            resetTrend((v) => v + 1);
-          }}
-        >
-          초기화
-        </button>
+      <div className="dashboard-head">
+        <Title title="대시보드">
+          <Add />
+        </Title>
+        {runs.length > 0 && (
+          <div className="dashboard-controls">
+            <div className="dashboard-range">
+              <select
+                aria-label="조회 기간"
+                value={range}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  patch({
+                    range: value,
+                    from: begin,
+                    through: last,
+                    compare: compare && value !== "all",
+                    restoreAll: false,
+                  });
+                }}
+              >
+                <option value="all">전체 기간</option>
+                <option value="1">오늘</option>
+                <option value="7">최근 7일</option>
+                <option value="30">최근 30일</option>
+                <option value="custom">직접 선택</option>
+              </select>
+            </div>
+            <select
+              aria-label="API 필터"
+              value={api}
+              onChange={(e) => patch({ api: +e.target.value })}
+            >
+              <option value={0}>전체 API</option>
+              {apis.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label} · #{id}
+                </option>
+              ))}
+            </select>
+            <button
+              aria-pressed={compare}
+              onClick={() =>
+                patch({
+                  compare: !compare,
+                  range:
+                    compare && filters.restoreAll
+                      ? "all"
+                      : range === "all"
+                        ? "7"
+                        : range,
+                  restoreAll: range === "all",
+                })
+              }
+            >
+              기간 비교
+            </button>
+            <button
+              aria-pressed={simulation}
+              onClick={() => patch({ simulation: !simulation })}
+            >
+              응답 목표
+            </button>
+            <button
+              className="reset"
+              onClick={() => {
+                patch(initial());
+                resetTrend((v) => v + 1);
+              }}
+            >
+              초기화
+            </button>
+          </div>
+        )}
       </div>
       {(range === "custom" || compare || outcome !== "all") && (
         <div className="range-summary">
@@ -477,47 +485,88 @@ function Analysis({ registered, runs }: Snapshot) {
           </div>
         </section>
       )}
-      <div className="charts">
-        <Trend
-          key={[revision, api, outcome, begin, last, count].join("/")}
-          rows={current}
-          count={count}
-          setCount={(n) => patch({ count: n, page })}
-          goal={simulation ? goal : null}
-        />
-        <Results
-          values={distribution}
-          outcome={outcome}
-          select={(outcome) => patch({ outcome })}
-        />
-      </div>
-      <section>
+      {!runs.length ? (
+        <section className="start">
+          <div>
+            <h2>
+              {registered ? "첫 요청을 보내 보세요" : "첫 API를 등록해 보세요"}
+            </h2>
+            <p>
+              {registered
+                ? "라이브러리에서 실행할 API를 고르세요."
+                : demo
+                  ? "기상 관측 예제로 요청부터 응답 구조 비교까지 실습할 수 있습니다."
+                  : "이름과 요청 방식을 저장한 뒤 허용된 대상으로 실행할 수 있습니다."}
+            </p>
+            <div className="actions">
+              <a
+                className="button primary"
+                href={registered ? "#library" : demo ? "#new/stations" : "#new"}
+              >
+                {registered
+                  ? "API 선택"
+                  : demo
+                    ? "기상 관측 실습"
+                    : "등록 시작"}
+              </a>
+              <a className="button" href="#guide">
+                가이드 보기
+              </a>
+            </div>
+          </div>
+          <ol>
+            <li>API 설정 저장</li>
+            <li>요청 전송</li>
+            <li>응답 구조 확인</li>
+          </ol>
+        </section>
+      ) : (
+        <div className="charts">
+          <Trend
+            key={[revision, api, outcome, begin, last, count].join("/")}
+            rows={current}
+            count={count}
+            setCount={(n) => patch({ count: n, page })}
+            goal={simulation ? goal : null}
+          />
+          <Results
+            values={distribution}
+            outcome={outcome}
+            select={(outcome) => patch({ outcome })}
+          />
+        </div>
+      )}
+      <section className="recent list">
         <header>
           <h2>최근 호출</h2>
-          {attempts > 0 && (
-            <small>
-              선택 기간·조건의 기관 전송 {attempts}회 · 재시도 포함, 저장 이력
-              기준
-            </small>
-          )}
-          <a href="#history" className="link">
-            전체 이력
-          </a>
+          {attempts > 0 && <small>기관 전송 {attempts}회 · 재시도 포함</small>}
+          <div className="actions">
+            <Pager
+              page={pageIndex}
+              more={(pageIndex + 1) * countRows < stats.total}
+              set={(n) => patch({ page: n })}
+            />
+            <a href="#history" className="link">
+              전체 이력
+            </a>
+          </div>
         </header>
-        {current.length ? (
-          <Runs rows={current.slice(pageIndex * 6, pageIndex * 6 + 6)} />
-        ) : (
-          <Empty>
-            {runs.length
-              ? "해당 조건의 호출이 없습니다. 기간이나 필터를 변경하세요."
-              : "등록한 API를 실행하면 이력이 표시됩니다."}
-          </Empty>
-        )}
-        <Pager
-          page={pageIndex}
-          more={(pageIndex + 1) * 6 < stats.total}
-          set={(n) => patch({ page: n })}
-        />
+        <div ref={slot} className="slot">
+          {current.length ? (
+            <Runs
+              rows={current.slice(
+                pageIndex * countRows,
+                (pageIndex + 1) * countRows,
+              )}
+            />
+          ) : (
+            <Empty>
+              {runs.length
+                ? "해당 조건의 호출이 없습니다. 기간이나 필터를 변경하세요."
+                : "등록한 API를 실행하면 이력이 표시됩니다."}
+            </Empty>
+          )}
+        </div>
       </section>
     </>
   );

@@ -40,11 +40,15 @@ async function define(name, target) {
   if (target === "stations") await page.getByLabel("pageNo").fill("1");
   await pause(950);
   await click("button", "저장");
+  await page.waitForURL(/#api\/\d+$/);
   await page.getByText("요청 설정", { exact: true }).waitFor();
   return page.url().split("/").at(-1);
 }
-async function execute(n) {
-  await click("link", "실행 준비");
+async function execute(n, repeat = false) {
+  if (repeat) {
+    await click("button", "다시 실행");
+    assert.equal(await page.getByLabel("pageNo").inputValue(), "1");
+  } else await click("link", "실행 준비");
   await page.getByLabel("pageNo").fill(String(n));
   await pause(820);
   const saved = page.waitForResponse(
@@ -66,7 +70,7 @@ try {
   await pause(2800);
   await define("지역별 기온 비교", "stations");
   for (const n of [1, 2]) {
-    const run = await execute(n);
+    const run = await execute(n, n === 2);
     assert.equal(run.success, true);
     await page.getByText("temperature", { exact: true }).click();
     assert.match(
@@ -75,7 +79,7 @@ try {
     );
     await shot("temperature-" + n);
     await pause(1650);
-    await click("link", "API 상세");
+    if (n === 2) await click("link", "API 상세");
   }
   await page.getByRole("checkbox").nth(1).check();
   await pause(400);

@@ -38,9 +38,20 @@ try {
   });
   async function shot(file) {
     await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     assert.ok(
       await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          document.documentElement.scrollHeight <= innerHeight &&
+          [...document.querySelectorAll(".slot,.charts")].every(
+            (el) => el.scrollHeight <= el.clientHeight + 1,
+          ),
       ),
       file,
     );
@@ -57,8 +68,8 @@ try {
   await click("기간 비교");
   assert.equal(await label("조회 기간").inputValue(), "all");
   await click("기간 비교");
-  for (const width of [1024, 390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
+  for (const width of [1024, 390, 375, 320]) {
+    await page.setViewportSize({ width, height: width === 375 ? 667 : 844 });
     await page.reload();
     await ready();
     await shot("width" + width);

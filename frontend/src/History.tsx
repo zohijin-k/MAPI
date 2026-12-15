@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useData, type Diff, type Run, time, name, size } from "./model";
-import { Empty, Pager, Status, Title, Wait } from "./shared";
+import { Empty, Pager, Status, Title, Wait, useCapacity } from "./shared";
 
 export function Runs({
   rows,
@@ -82,12 +82,15 @@ export function Runs({
 }
 
 export function History({ apiId }: { apiId?: number }) {
-  const [page, setPage] = useState(0),
+  const [offset, setOffset] = useState(0),
     [sort, setSort] = useState("desc"),
     [selected, select] = useState<Run[]>([]);
+  const [slot, capacity] = useCapacity();
+  const page = Math.floor(offset / capacity);
+  const setPage = (n: number) => setOffset(n * capacity);
   const { data, error } = useData<Run[]>(
     (apiId ? "apis/" + apiId + "/" : "") +
-      `executions?page=${page}&size=10&sort=${sort}`,
+      `executions?page=${page}&size=${capacity}&sort=${sort}`,
   );
   function toggle(r: Run) {
     select(
@@ -97,7 +100,7 @@ export function History({ apiId }: { apiId?: number }) {
     );
   }
   return (
-    <section>
+    <section className="list history">
       <header>
         <h2>{apiId ? "호출 이력" : "전체 이력"}</h2>
         <div className="actions">
@@ -133,14 +136,16 @@ export function History({ apiId }: { apiId?: number }) {
           </button>
         </div>
       )}
-      {data ? (
-        <>
+      <div className="slot" ref={slot}>
+        {data ? (
           <Runs rows={data} selected={selected} toggle={toggle} />
-          <Pager page={page} more={data.length === 10} set={setPage} />
-        </>
-      ) : (
-        <Wait error={error} />
-      )}
+        ) : (
+          <Wait error={error} />
+        )}
+      </div>
+      <div className="list-foot">
+        <Pager page={page} more={data?.length === capacity} set={setPage} />
+      </div>
     </section>
   );
 }
@@ -152,14 +157,14 @@ export function Comparison({ id, other }: { id: string; other: string }) {
   const { data, error } = useData<Diff>(
     `executions/${id}/compare?with=${other}`,
   );
+  const [slot, capacity] = useCapacity();
+  const [index, move] = useState(0);
   if (!data) return <Wait error={error} />;
   const { before: a, after: b, coverage, changes } = data;
+  const page = Math.floor(index / capacity);
   return (
     <>
-      <Title
-        title="응답 비교"
-        sub={name(a) + " · 저장된 두 실행의 메타데이터와 구조를 비교합니다."}
-      >
+      <Title title="응답 비교" sub={name(a) + " · #" + id + " → #" + other}>
         <a href={"#compare/" + other + "/" + id} className="button">
           순서 바꾸기
         </a>
@@ -209,10 +214,14 @@ export function Comparison({ id, other }: { id: string; other: string }) {
           </tbody>
         </table>
       </section>
-      <section>
+      <section className="list comparison">
         <header>
           <h2>응답 구조 변화</h2>
-          <small>값은 저장하지 않습니다.</small>
+          <Pager
+            page={page}
+            set={(n) => move(n * capacity)}
+            more={(page + 1) * capacity < changes.length}
+          />
         </header>
         {coverage === "UNAVAILABLE" ? (
           <Empty>한쪽 이상의 응답 구조가 없어 비교할 수 없습니다.</Empty>
@@ -225,7 +234,7 @@ export function Comparison({ id, other }: { id: string; other: string }) {
               </div>
             )}
             {changes.length ? (
-              <div className="scroll">
+              <div className="slot" ref={slot}>
                 <table className="changes">
                   <thead>
                     <tr>
@@ -236,24 +245,26 @@ export function Comparison({ id, other }: { id: string; other: string }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {changes.map((c) => (
-                      <tr key={c.path}>
-                        <td>
-                          <b className={"pill " + c.kind}>
-                            {c.kind === "ADDED"
-                              ? "추가"
-                              : c.kind === "REMOVED"
-                                ? "미관찰"
-                                : "타입 변경"}
-                          </b>
-                        </td>
-                        <td>
-                          <code>{c.path}</code>
-                        </td>
-                        <td>{c.before.join(" | ") || "—"}</td>
-                        <td>{c.after.join(" | ") || "—"}</td>
-                      </tr>
-                    ))}
+                    {changes
+                      .slice(page * capacity, (page + 1) * capacity)
+                      .map((c) => (
+                        <tr key={c.path}>
+                          <td>
+                            <b className={"pill " + c.kind}>
+                              {c.kind === "ADDED"
+                                ? "추가"
+                                : c.kind === "REMOVED"
+                                  ? "미관찰"
+                                  : "타입 변경"}
+                            </b>
+                          </td>
+                          <td>
+                            <code>{c.path}</code>
+                          </td>
+                          <td>{c.before.join(" | ") || "—"}</td>
+                          <td>{c.after.join(" | ") || "—"}</td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -267,9 +278,8 @@ export function Comparison({ id, other }: { id: string; other: string }) {
           </>
         )}
         <p className="foot">
-          배열의 순서와 반복 횟수는 무시하고 [*]로 묶습니다. 빈 배열이나 표본
-          차이도 관찰 경로에 영향을 줍니다. 미관찰은 이번 응답에서 보이지
-          않았다는 뜻입니다.
+          배열은 [*]로 묶습니다. 미관찰은 이번 응답에서 보이지 않았다는
+          뜻입니다.
         </p>
       </section>
     </>

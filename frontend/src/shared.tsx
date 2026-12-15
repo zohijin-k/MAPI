@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { type Run } from "./model";
 export function Title({
   title,
@@ -22,6 +22,9 @@ export function Title({
 export function Add() {
   return (
     <a className="button primary" href="#new">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 12h14M12 5v14" />
+      </svg>
       API 등록
     </a>
   );
@@ -59,10 +62,37 @@ export function Pager({
       <button disabled={!page} onClick={() => set(page - 1)}>
         이전
       </button>
-      {page + 1} 페이지
+      <span>{page + 1} 페이지</span>
       <button disabled={!more} onClick={() => set(page + 1)}>
         다음
       </button>
     </div>
   ) : null;
+}
+
+// A table gets the space left after its toolbar and filters. Keep the pager
+// outside the measured slot so a resize never toggles the number of rows.
+export function useCapacity(max = 20) {
+  const [element, slot] = useState<HTMLDivElement | null>(null);
+  const [count, setCount] = useState(4);
+  useLayoutEffect(() => {
+    if (!element) return;
+    function measure() {
+      if (!element || !element.clientHeight) return;
+      const css = getComputedStyle(element);
+      const row = parseFloat(css.getPropertyValue("--row")) || 44;
+      const heading = parseFloat(css.getPropertyValue("--heading")) || 0;
+      setCount(
+        Math.max(
+          1,
+          Math.min(max, Math.floor((element.clientHeight - heading - 2) / row)),
+        ),
+      );
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, [max, element]);
+  return [slot, count] as const;
 }
