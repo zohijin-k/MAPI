@@ -405,21 +405,9 @@ td .button {
 .charts header {
   padding-bottom: 10px;
 }
-.chart {
-  width: 100%;
-  height: auto;
-  max-height: 246px;
-  display: block;
-  padding: 0 14px 10px;
-}
-.chart text,
 .donut text {
   fill: #65748b;
   font-size: 12px;
-}
-.chart circle:hover {
-  stroke: var(--blue);
-  stroke-width: 4px;
 }
 .donut {
   display: flex;
@@ -439,23 +427,10 @@ td .button {
   fill: var(--ink);
   letter-spacing: -0.8px;
 }
-.donut p {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 14px 0;
-  white-space: nowrap;
-}
-.donut b {
-  margin-left: 8px;
-}
 .donut i {
   background: #2766ec;
   width: 10px;
   height: 10px;
-}
-.donut p + p i {
-  background: #f38872;
 }
 .scroll {
   overflow: auto;
@@ -848,12 +823,6 @@ ul {
   }
   .fields {
     gap: 13px;
-  }
-  .chart {
-    padding: 0 5px 10px;
-  }
-  .chart text {
-    font-size: 17px;
   }
   .tree {
     padding: 10px;

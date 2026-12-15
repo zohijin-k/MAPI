@@ -19,6 +19,7 @@ import { Explorer } from "./Explorer";
 import { Title, Wait } from "./shared";
 import mark from "./mark.svg?no-inline";
 import "./style.css";
+import "./dashboard.css";
 const pages: Record<string, string> = {
   dashboard: "대시보드",
   library: "API 라이브러리",
