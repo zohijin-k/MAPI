@@ -44,6 +44,10 @@ try {
         const fit = await field.evaluate((el) => {
           const current = el.selectedOptions[0].getBoundingClientRect();
           return (
+            getComputedStyle(el).textAlign === "center" &&
+            getComputedStyle(el.selectedOptions[0]).textAlign === "center" &&
+            getComputedStyle(el.selectedOptions[0]).justifyContent ===
+              "center" &&
             current.width > 0 &&
             current.top >= 0 &&
             current.bottom <= innerHeight &&
@@ -66,6 +70,10 @@ try {
         await recent.press("ArrowDown");
         await menu.waitFor();
         const links = menu.locator("a");
+        assert.equal(
+          await links.first().evaluate((a) => getComputedStyle(a).textAlign),
+          "center",
+        );
         assert.ok(await links.first().evaluate((el) => el.matches(":focus")));
         await page.keyboard.press("End");
         assert.ok(await links.last().evaluate((el) => el.matches(":focus")));

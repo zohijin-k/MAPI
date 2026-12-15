@@ -169,7 +169,7 @@ function Workspace({ route }: { route: string }) {
         <div className="top">
           <a className="brand" href="#dashboard" aria-label="MAPI 홈">
             <img src={mark} alt="" />
-            MAPI<span>.</span>
+            MAPI
           </a>
           {["dashboard", "library", "history"].includes(page) && <Add />}
           <nav aria-label="주 메뉴">
@@ -273,7 +273,7 @@ function Workspace({ route }: { route: string }) {
       </main>
       <footer className="workspace-footer">
         <a className="brand" href="#dashboard">
-          MAPI<span>.</span>
+          MAPI
         </a>
         <a href="#guide" className="link">
           실습 안내
