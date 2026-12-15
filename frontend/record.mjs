@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
-const base = "http://127.0.0.1:18083/";
+const base =
+  "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18083) + "/";
 const stats = async () => (await fetch(base + "api/dashboard")).json();
 assert.equal((await (await fetch(base + "api/catalog")).json()).demo, true);
 const initial = await stats();
@@ -61,7 +62,7 @@ async function execute(n, repeat = false) {
   return response.json();
 }
 try {
-  await page.goto(base);
+  await page.goto(base + "#dashboard");
   await page.locator(".metrics").waitFor();
   await shot("dashboard");
   await pause(1800);

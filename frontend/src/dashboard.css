@@ -249,7 +249,7 @@
   gap: 10px;
 }
 .legend button:hover:enabled {
-  background: white;
+  background: var(--page);
 }
 .legend button:last-child span:before {
   background: var(--error);

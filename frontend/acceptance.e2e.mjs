@@ -1,7 +1,8 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-const base = "http://127.0.0.1:18083/";
+const base =
+  "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18083) + "/";
 const read = async (path) => (await fetch(base + "api/" + path)).json();
 assert.equal((await read("catalog")).demo, true);
 const out = "../build/browser/acceptance/";

@@ -1,0 +1,214 @@
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+const dir = "../build/browser/v2";
+await mkdir(dir, { recursive: true });
+const live = "http://127.0.0.1:8083/",
+  demo =
+    "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18086) + "/";
+let n = 0;
+const mock = createServer((req, res) => {
+  assert.equal(req.method, "GET");
+  assert.ok(!req.headers.authorization && !req.headers.cookie);
+  const fail = req.url === "/error";
+  res.writeHead(fail ? 503 : 200, { "Content-Type": "application/json" });
+  res.end(
+    JSON.stringify(
+      fail
+        ? { error: "temporary" }
+        : ++n === 1
+          ? { status: "ok", version: 1, count: 4 }
+          : { status: "ok", version: "2", items: [] },
+    ),
+  );
+});
+const browser = await chromium.launch({ channel: "chrome" });
+const errors = [];
+const setup = async (page, base) => {
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (r) =>
+    r.request().url().startsWith(base) &&
+    (base === demo || r.request().method() === "GET")
+      ? r.continue()
+      : r.abort(),
+  );
+};
+async function shot(page, name, save = true) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(160);
+  const excess = await page.evaluate(
+    () => document.documentElement.scrollWidth - innerWidth,
+  );
+  if (save)
+    await page.screenshot({
+      path: dir + "/" + name + ".png",
+      fullPage: page.viewportSize().width > 900,
+    });
+  assert.equal(excess, 0, name);
+}
+async function liveScreens() {
+  const page = await browser.newPage({ locale: "ko-KR" });
+  await setup(page, live);
+  const d = await (await fetch(live + "api/monitor")).json();
+  const step = d.services.find((s) => s.project.name === "StepNav");
+  const json = step.endpoints.find((e) => e.kind === "JSON");
+  const tr = d.services.find((s) => s.project.name === "TRIPICK API");
+  const logs = await (
+    await fetch(live + "api/monitor/history?service=" + tr.id)
+  ).json();
+  assert.ok(logs.some((l) => l.failure === "TIMEOUT"));
+  assert.ok(d.services.every((s) => !s.automatic));
+  let count = 0;
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 });
+    for (const theme of ["light", "dark"]) {
+      await page.goto(live + "#overview");
+      await page.locator(".serviceCard").first().waitFor();
+      if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+        await page.locator(".rail button").click();
+      for (const [hash, sel, title] of [
+        ["overview", ".cards", "overview"],
+        ["services", ".serviceCard", "services"],
+        ["register", ".opForm", "register"],
+        ["service/" + step.id, ".opEndpoint", "detail"],
+        ["observations", ".runRow", "history"],
+        ["observation/" + json.latest.id, ".treegrid", "explorer"],
+        ["observation/" + logs.at(-1).id, ".opError", "failure"],
+        ["dashboard", ".metrics", "playground"],
+      ]) {
+        await page.goto(live + "#" + hash);
+        await page.locator(sel).first().waitFor();
+        await shot(
+          page,
+          title + "-" + width + "-" + theme,
+          width !== 1024 && width !== 320,
+        );
+        count++;
+      }
+    }
+  }
+  console.log(
+    "Live UI",
+    count,
+    "viewport checks, stored services",
+    d.services.length,
+  );
+  await page.close();
+}
+async function localFlow() {
+  assert.equal((await (await fetch(demo + "api/catalog")).json()).demo, true);
+  const d = await (await fetch(demo + "api/monitor")).json();
+  assert.equal(d.services.length, 0, "Use an empty demo");
+  assert.ok(d.routes.some((r) => r.origin === "http://127.0.0.1:18191"));
+  await new Promise((resolve, reject) =>
+    mock.on("error", reject).listen(18191, "127.0.0.1", resolve),
+  );
+  const viewport = { width: 1366, height: 880 };
+  const ctx = await browser.newContext({
+    locale: "ko-KR",
+    viewport,
+    recordVideo: { dir, size: viewport },
+  });
+  const page = await ctx.newPage();
+  await setup(page, demo);
+  const wait = (ms) => page.waitForTimeout(ms);
+  const click = async (role, name) => {
+    await page.getByRole(role, { name, exact: true }).click();
+    await wait(650);
+  };
+  const button = (name) => click("button", name),
+    link = (name) => click("link", name);
+  await page.goto(demo);
+  await page.locator(".opEmpty").waitFor();
+  await shot(page, "empty");
+  await wait(900);
+  await link("서비스 등록");
+  await page.getByLabel("서비스명").fill("카탈로그 실습");
+  await page.getByLabel("서비스 유형").fill("모의 서버");
+  await page.locator("[name=route]").selectOption("1");
+  await wait(1000);
+  await button("등록");
+  await button("경로 추가");
+  await button("경로 추가");
+  await page
+    .locator(".opEndpoint")
+    .first()
+    .getByText("수동 확인", { exact: true })
+    .click();
+  await page.getByText("응답 분석").waitFor();
+  await wait(900);
+  await link("Overview");
+  await page.locator("[data-state=주의]").first().waitFor();
+  await shot(page, "partial");
+  await wait(900);
+  await page.locator(".serviceCard").click();
+  await page
+    .locator(".opEndpoint")
+    .first()
+    .getByText("수동 확인", { exact: true })
+    .click();
+  await page
+    .getByText(/구조 변화/)
+    .first()
+    .waitFor();
+  await wait(800);
+  await page
+    .locator(".opEndpoint")
+    .last()
+    .getByText("수동 확인", { exact: true })
+    .click();
+  await page.locator(".opError").waitFor();
+  await wait(1200);
+  await shot(page, "partial-error");
+  await page.locator(".opEndpoint").first().getByText("응답 분석").click();
+  await page.locator(".treegrid").waitFor();
+  await wait(1100);
+  await page.getByText("version", { exact: true }).click();
+  await wait(1200);
+  await link("이전 성공 응답과 비교");
+  await page.getByText("타입 변경").waitFor();
+  await shot(page, "comparison");
+  await wait(1700);
+  await link("History");
+  await page.getByLabel("결과").selectOption("success");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".runRow").length === 2,
+  );
+  await page.locator("input[type=checkbox]").first().check();
+  await page.locator("input[type=checkbox]").last().check();
+  await wait(900);
+  await link("두 실행 비교");
+  await page.getByText("미관찰").waitFor();
+  await wait(900);
+  await link("Overview");
+  await button("다크 모드");
+  await wait(900);
+  await page.locator(".serviceCard").click();
+  await page.getByLabel("자동 주기").selectOption("60");
+  await button("자동 관측 켜기");
+  await page.getByText(/다음 확인/).waitFor();
+  await button("일시중지");
+  await page.getByText("자동 관측 · 끔").waitFor();
+  await page.getByText("관측 재개").waitFor();
+  await wait(1000);
+  await button("라이트 모드");
+  await link("Playground");
+  await link("학습 가이드");
+  await page.locator(".guide").waitFor();
+  await wait(1800);
+  await ctx.close();
+  await page.video().saveAs(dir + "/MAPI-v2.webm");
+  console.log(
+    "Mock registration, partial success, 503, comparison, pause and Playground PASS",
+  );
+}
+try {
+  if (!process.argv.includes("--mock")) await liveScreens();
+  if (!process.argv.includes("--live")) await localFlow();
+  assert.deepEqual(errors, []);
+} finally {
+  mock.close();
+  await browser.close();
+}

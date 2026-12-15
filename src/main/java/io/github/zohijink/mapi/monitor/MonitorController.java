@@ -1,0 +1,64 @@
+package io.github.zohijink.mapi.monitor;
+
+import java.time.Instant;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/monitor")
+public class MonitorController {
+    private final Registry registry;
+    private final Observer observer;
+    private final Observations history;
+
+    public MonitorController(Registry registry, Observer observer, Observations history) {
+        this.registry=registry;
+        this.observer=observer;
+        this.history=history;
+    }
+
+    @GetMapping
+    public Registry.Dashboard dashboard() { return registry.dashboard(); }
+
+    @PostMapping("/services")
+    @ResponseStatus(HttpStatus.CREATED)
+    public long register(@RequestBody Registry.Project input) { return registry.register(input); }
+
+    @PostMapping("/services/{id}/endpoints")
+    @ResponseStatus(HttpStatus.CREATED)
+    public long add(@PathVariable long id, @RequestBody Registry.EndpointInput input) { return registry.add(id,input); }
+
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PutMapping("/services/{id}")
+    public void settings(@PathVariable long id, @RequestBody Registry.Settings input) { registry.settings(id,input); }
+
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PutMapping("/endpoints/{id}")
+    public void schedule(@PathVariable long id, @RequestBody Registry.Schedule input) { registry.schedule(id,input); }
+
+    @PostMapping("/endpoints/{id}/check")
+    public long check(@PathVariable long id) { return observer.check(id,false); }
+
+    @GetMapping("/history")
+    public List<Observations.Summary> list(@RequestParam(required=false) Long service,
+            @RequestParam(required=false) Long endpoint, @RequestParam(defaultValue="all") String result,
+            @RequestParam(required=false) Instant from, @RequestParam(required=false) Instant until,
+            @RequestParam(defaultValue="false") boolean ascending, @RequestParam(defaultValue="0") int page) {
+        return history.list(service,endpoint,result,from,until,ascending,page);
+    }
+
+    @GetMapping("/history/{id}")
+    public Observations.Detail detail(@PathVariable long id) { return history.get(id); }
+
+    @GetMapping("/history/{id}/compare")
+    public Observations.Comparison compare(@PathVariable long id,@RequestParam long with) {
+        return history.compare(id,with);
+    }
+
+    @ExceptionHandler(org.springframework.dao.DuplicateKeyException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public io.github.zohijink.mapi.controller.ApiExceptionHandler.Error duplicate() {
+        return new io.github.zohijink.mapi.controller.ApiExceptionHandler.Error("REQUEST_REJECTED","이미 등록된 항목입니다.");
+    }
+}

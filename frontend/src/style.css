@@ -653,7 +653,7 @@ dd {
 }
 .preview .url {
   padding: 15px;
-  background: white;
+  background: var(--page);
   border-radius: 10px;
 }
 .preview .end {

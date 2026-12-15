@@ -1,4 +1,4 @@
-name: mapi-phase3
+name: mapi-v2
 services:
   db:
     image: postgres:17-alpine
@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: mapi
       POSTGRES_PASSWORD: ${MAPI_DB_PASSWORD:?Set MAPI_DB_PASSWORD in .env}
     ports:
-      - "127.0.0.1:55435:5432"
+      - "127.0.0.1:${MAPI_DB_PORT:-55435}:5432"
     volumes:
       - mapi-data:/var/lib/postgresql/data
     healthcheck:
@@ -28,8 +28,9 @@ services:
       MAPI_DB_PASSWORD: ${MAPI_DB_PASSWORD:?Set MAPI_DB_PASSWORD in .env}
       MAPI_SAMPLE_URL: ${MAPI_SAMPLE_URL:-}
       MAPI_SAMPLE_IP: ${MAPI_SAMPLE_IP:-}
+      MAPI_MONITOR_ROUTES: ${MAPI_MONITOR_ROUTES:-Local,HEALTH,auto,http://127.0.0.1:8080/api/health,127.0.0.1}
     ports:
-      - "127.0.0.1:8083:8080"
+      - "127.0.0.1:${MAPI_PORT:-8083}:8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
       interval: 5s

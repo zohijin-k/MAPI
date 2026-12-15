@@ -35,7 +35,7 @@ function path(nodes: TreeNode[], i: number): string {
         : "[비공개]")
   );
 }
-function Tree({ nodes }: { nodes: TreeNode[] }) {
+export function Tree({ nodes }: { nodes: TreeNode[] }) {
   const [current, select] = useState(0);
   const [closed, collapse] = useState<number[]>([]);
   const detail = nodes[current];

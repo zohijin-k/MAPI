@@ -46,7 +46,7 @@
   border-radius: 9px;
 }
 .tabs button[aria-pressed="true"] {
-  background: white;
+  background: var(--page);
   color: var(--brand);
   box-shadow: 0 1px 4px #132f4c14;
 }

@@ -37,14 +37,19 @@ public class ExternalApiClient {
     public record Result(Instant start, Instant response, long durationMs, Integer status,
                          Map<String, String> headers, byte[] bytes, String failure) {}
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ExternalApiClient(TargetCatalog targets, @Value("${mapi.timeout-ms:3000}") int timeoutMs) {
+        this(targets, timeoutMs, targets.resolver());
+    }
+
+    ExternalApiClient(TargetCatalog targets, int timeoutMs, org.apache.hc.client5.http.DnsResolver resolver) {
         if (timeoutMs < 100 || timeoutMs > 10000) throw new IllegalArgumentException("Invalid timeout");
         this.timeoutMs = timeoutMs;
         this.targets = targets;
         Timeout timeout = Timeout.ofMilliseconds(timeoutMs);
         var limits = Http1Config.custom().setMaxHeaderCount(64).setMaxLineLength(4096).build();
         var pool = PoolingHttpClientConnectionManagerBuilder.create()
-                .setDnsResolver(targets.resolver())
+                .setDnsResolver(resolver)
                 .setConnectionFactory(ManagedHttpClientConnectionFactory.builder().http1Config(limits).build())
                 .setDefaultConnectionConfig(ConnectionConfig.custom()
                         .setConnectTimeout(timeout).setSocketTimeout(timeout).build()).build();
@@ -70,7 +75,7 @@ public class ExternalApiClient {
         return send(wire, plan.accept());
     }
 
-    private Result send(URI target, String accept) {
+    Result send(URI target, String accept) {
         HttpGet request = new HttpGet(target);
         request.setHeader("Accept", accept);
         var body = new ByteArrayOutputStream();

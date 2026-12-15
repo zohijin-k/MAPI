@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
-const base = "http://127.0.0.1:18083/";
+const base =
+  "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18083) + "/";
 const output = "../build/browser/dashboard/";
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome" });
@@ -57,7 +58,7 @@ try {
     );
     await page.screenshot({ path: output + file + ".png", fullPage: true });
   }
-  await page.goto(base);
+  await page.goto(base + "#dashboard");
   await ready();
   const before = await (await fetch(base + "api/dashboard")).json();
   assert.equal(await metric(1), before.calls + " 건");

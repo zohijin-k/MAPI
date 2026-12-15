@@ -13,6 +13,8 @@ import "./explorer.css";
 import "./compact.css";
 import "./dropdowns.css";
 import "./studio.css";
+import { Operations } from "./Operations";
+import "./operations.css";
 const pages: Record<string, string> = {
   dashboard: "대시보드",
   library: "API 라이브러리",
@@ -167,11 +169,14 @@ function Workspace({ route }: { route: string }) {
     <div className="app">
       <div className="masthead">
         <div className="top">
-          <a className="brand" href="#dashboard" aria-label="MAPI 홈">
+          <a className="brand" href="#overview" aria-label="MAPI 홈">
             <img src={wordmark} alt="MAPI" />
           </a>
+          <a className="return-home" href="#overview">
+            ‹ 운영
+          </a>
           {["dashboard", "library", "history"].includes(page) && <Add />}
-          <nav aria-label="주 메뉴">
+          <nav aria-label="Playground">
             {nav.map((key) => (
               <a
                 key={key}
@@ -292,11 +297,17 @@ function Workspace({ route }: { route: string }) {
 function App() {
   function read() {
     const hash = location.hash.slice(1);
+    if (
+      /^(overview|services|register|service\/\d+|observations(?:\/\d+(?:\/\d+)?)?|observation\/\d+|difference\/\d+\/\d+)$/.test(
+        hash,
+      )
+    )
+      return hash;
     return /^(dashboard|library|new(?:\/(?:stations|tago|kma))?|guide|history|(api|edit|execute|result)\/\d+|compare\/\d+\/\d+)$/.test(
       hash,
     )
       ? hash
-      : "dashboard";
+      : "overview";
   }
   const [route, change] = useState(read);
   useEffect(() => {
@@ -307,6 +318,10 @@ function App() {
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
+  if (
+    /^(overview|services?|register|observations?|difference)(\/|$)/.test(route)
+  )
+    return <Operations route={route} key={route} />;
   return <Workspace route={route} key={route} />;
 }
 createRoot(document.getElementById("root")!).render(<App />);

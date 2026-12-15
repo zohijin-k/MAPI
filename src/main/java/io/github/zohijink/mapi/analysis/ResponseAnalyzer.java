@@ -40,7 +40,7 @@ public class ResponseAnalyzer {
 
     private Shape shape(JsonNode root, boolean provider) {
         List<Node> nodes = new ArrayList<>();
-        boolean complete = visit(root, null, null, null, 0, nodes, provider);
+        boolean complete = visit(root, null, null, null, 0, nodes, provider ? ProviderAnalyzer.FIELDS : null);
         return new Shape(List.copyOf(nodes), !complete);
     }
 
@@ -62,16 +62,41 @@ public class ResponseAnalyzer {
         return new Analysis(null, xml ? "XML_LIKE" : "OTHER", false);
     }
 
+    // Operations discard values and arbitrary object keys, including dynamic identifiers.
+    private static final java.util.Set<String> PUBLIC_FIELDS = java.util.Set.of(
+            "status","service","version","uptime_seconds","environment","dataset","demo","storage",
+            "profileStorage","generatedAI","programs","schools","dataVersion","updatedAt","notice",
+            "error","code","message","time","timestamp","data","items","total","count","ok",
+            "apps","id","scope","label","task","platforms","memory","minGb","recommendedGb","diskFreeGb",
+            "os","source","sources","checkedAt","name","url","type","value","details","healthy");
+
+    public record Inspection(Shape shape, boolean healthy) {}
+
+    public Inspection inspectPublic(byte[] body) {
+        try {
+            var root = readJson(body);
+            if (root == null || root.isMissingNode()) return new Inspection(null, false);
+            var nodes = new ArrayList<Node>();
+            boolean complete = visit(root, null, null, null, 0, nodes, PUBLIC_FIELDS);
+            var status = root.get("status");
+            boolean healthy = status != null && status.isString()
+                    && status.asString().matches("(?i)up|ok|healthy");
+            return new Inspection(new Shape(List.copyOf(nodes), !complete), healthy);
+        } catch (JacksonException ignored) {
+            return new Inspection(null, false);
+        }
+    }
+
     public Shape analyze(byte[] body) {
         return inspect(body, false).shape();
     }
 
     // Parent numbers refer to positions in this one observation, including the root at 0.
     private boolean visit(JsonNode value, Integer parent, String field, Integer index,
-                          int depth, List<Node> nodes, boolean provider) {
+                          int depth, List<Node> nodes, java.util.Set<String> allowed) {
         if (nodes.size() == MAX_NODES || depth > MAX_DEPTH) return false;
         if (field != null && (field.length() > 64 || SENSITIVE.matcher(field).find()
-                || (provider && !ProviderAnalyzer.FIELDS.contains(field))
+                || (allowed != null && !allowed.contains(field))
                 || field.matches("(?s).*[\\p{Cc}\\p{Cs}].*"))) {
             nodes.add(new Node(parent, null, null, "MASKED", null));
             return false;
@@ -81,12 +106,12 @@ public class ResponseAnalyzer {
         nodes.add(new Node(parent, field, index, value.getNodeType().name(), value.isArray() ? value.size() : null));
         if (value.isObject()) {
             for (var entry : value.properties()) {
-                complete &= visit(entry.getValue(), position, entry.getKey(), null, depth + 1, nodes, provider);
+                complete &= visit(entry.getValue(), position, entry.getKey(), null, depth + 1, nodes, allowed);
                 if (nodes.size() == MAX_NODES && !complete) break;
             }
         } else if (value.isArray()) {
             for (int i = 0; i < value.size(); i++) {
-                complete &= visit(value.get(i), position, null, i, depth + 1, nodes, provider);
+                complete &= visit(value.get(i), position, null, i, depth + 1, nodes, allowed);
                 if (nodes.size() == MAX_NODES && !complete) break;
             }
         }

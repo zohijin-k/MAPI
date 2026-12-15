@@ -108,7 +108,7 @@ public class TargetCatalog {
 
     InMemoryDnsResolver resolver() { return resolver; }
 
-    private static InetAddress publicAddress(String ip) {
+    static InetAddress publicAddress(String ip) {
         if (!ip.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}")) throw invalidTarget();
         try {
             // Parse literals without a DNS fallback, even on malformed input.

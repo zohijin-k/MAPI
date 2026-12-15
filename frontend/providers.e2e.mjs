@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 
-const base = "http://127.0.0.1:18083/";
+const base =
+  "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18083) + "/";
 const catalog = await (await fetch(base + "api/catalog")).json();
 assert.equal(catalog.demo, true);
 assert.ok(catalog.previews.tago);

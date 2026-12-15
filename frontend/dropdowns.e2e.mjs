@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 
-const base = "http://127.0.0.1:18083/";
+const base =
+  "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18083) + "/";
 const dir = "../build/browser/dropdowns";
 await mkdir(dir, { recursive: true });
 assert.equal((await (await fetch(base + "api/catalog")).json()).demo, true);

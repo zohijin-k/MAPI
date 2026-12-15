@@ -215,7 +215,7 @@ h3 {
     max-width: none;
   }
   .outcomes .legend button {
-    background: white;
+    background: var(--page);
     border: 1px solid var(--line);
     border-radius: 10px;
     min-height: 36px;
@@ -504,7 +504,7 @@ h3 {
     max-width: none;
   }
   .page-dashboard .legend button {
-    background: white;
+    background: var(--page);
   }
 }
 @media (max-width: 610px) {
@@ -613,7 +613,7 @@ h3 {
     padding: 10px;
   }
   .page-dashboard .trend {
-    background: white;
+    background: var(--page);
     border: 1px solid var(--line);
     border-radius: 12px;
   }

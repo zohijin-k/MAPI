@@ -19,15 +19,23 @@ public record ResponseComparison(ExecutionResponse before, ExecutionResponse aft
         }
         var left = a.observation();
         var right = b.observation();
+        var diff = compareShapes(left.shape(), right.shape());
+        Integer delta = left.bodyComplete() && right.bodyComplete() ? right.bytesRead() - left.bytesRead() : null;
+        return new ResponseComparison(a, b, b.durationMs() - a.durationMs(), delta, diff.coverage(), diff.changes());
+    }
+
+    public record Difference(String coverage, List<Change> changes) {}
+
+    public static Difference compareShapes(ResponseAnalyzer.Shape left, ResponseAnalyzer.Shape right) {
         String coverage = "COMPLETE";
         List<Change> changes = new ArrayList<>();
-        if (left.shape() == null || right.shape() == null) {
+        if (left == null || right == null) {
             coverage = "UNAVAILABLE";
         } else {
-            if (left.shape().truncated() || right.shape().truncated()) coverage = "PARTIAL";
+            if (left.truncated() || right.truncated()) coverage = "PARTIAL";
             Set<String> arrayPaths = new HashSet<>();
-            var first = types(left.shape(), arrayPaths);
-            var second = types(right.shape(), arrayPaths);
+            var first = types(left, arrayPaths);
+            var second = types(right, arrayPaths);
             var paths = new TreeSet<>(first.keySet());
             paths.addAll(second.keySet());
             for (String path : paths) {
@@ -36,8 +44,8 @@ public record ResponseComparison(ExecutionResponse before, ExecutionResponse aft
                 // A missing path or array member type may be beyond the observation limit.
                 // Only a complete side can establish absence. A single non-array path
                 // observed on both sides still has an unambiguous type.
-                boolean added = !left.shape().truncated() && !oldTypes.containsAll(newTypes);
-                boolean removed = !right.shape().truncated() && !newTypes.containsAll(oldTypes);
+                boolean added = !left.truncated() && !oldTypes.containsAll(newTypes);
+                boolean removed = !right.truncated() && !newTypes.containsAll(oldTypes);
                 boolean direct = !arrayPaths.contains(path) && !oldTypes.isEmpty() && !newTypes.isEmpty()
                         && !oldTypes.equals(newTypes);
                 if (added || removed || direct) {
@@ -46,8 +54,7 @@ public record ResponseComparison(ExecutionResponse before, ExecutionResponse aft
                 }
             }
         }
-        Integer delta = left.bodyComplete() && right.bodyComplete() ? right.bytesRead() - left.bytesRead() : null;
-        return new ResponseComparison(a, b, b.durationMs() - a.durationMs(), delta, coverage, changes);
+        return new Difference(coverage, changes);
     }
 
     // Array order and repetition are data changes. Merge types seen at every wildcard path.

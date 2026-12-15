@@ -1,5 +1,6 @@
 // Only the test-classpath server may receive these requests.
-const base = "http://127.0.0.1:18083/api/";
+const base =
+  "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18083) + "/api/";
 const read = async (path) => (await fetch(base + path)).json();
 const post = async (path, body) => {
   const result = await fetch(base + path, {

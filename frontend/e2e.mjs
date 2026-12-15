@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
-const base = "http://127.0.0.1:18083/";
+const base =
+  "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18083) + "/";
 async function get(path) {
   const r = await fetch(base + "api/" + path);
   assert.equal(r.status, 200);
@@ -48,7 +49,7 @@ try {
       fullPage: true,
     });
   }
-  await page.goto(base);
+  await page.goto(base + "#dashboard");
   await wait("최근 호출");
   assert.equal(
     await page.locator(".metrics strong").nth(1).innerText(),

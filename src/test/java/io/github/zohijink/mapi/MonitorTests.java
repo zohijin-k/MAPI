@@ -1,0 +1,384 @@
+package io.github.zohijink.mapi;
+
+import com.sun.net.httpserver.HttpServer;
+import io.github.zohijink.mapi.analysis.ResponseAnalyzer;
+import io.github.zohijink.mapi.client.MonitorCatalog;
+import io.github.zohijink.mapi.client.TargetCatalog;
+import io.github.zohijink.mapi.monitor.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import static io.github.zohijink.mapi.TestDatabase.DB;
+import static org.assertj.core.api.Assertions.*;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class MonitorTests {
+    private HttpServer server;
+    private ConfigurableApplicationContext app;
+    private JdbcTemplate db;
+    private Registry registry;
+    private Observer observer;
+    private ApiHttp http;
+    private long service, endpoint;
+    private String origin;
+    private volatile String response;
+    private volatile int status;
+    private volatile CountDownLatch gate;
+    private final AtomicInteger hits = new AtomicInteger();
+    private final AtomicBoolean unsafe = new AtomicBoolean();
+
+    @BeforeAll
+    void start() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        origin = "http://127.0.0.1:"+server.getAddress().getPort();
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                if (!exchange.getRequestMethod().equals("GET") || exchange.getRequestHeaders().containsKey("Cookie")
+                        || exchange.getRequestHeaders().containsKey("Authorization") || exchange.getRequestURI().getRawQuery()!=null)
+                    unsafe.set(true);
+                int current=hits.incrementAndGet();
+                var body=response.getBytes(StandardCharsets.UTF_8);
+                var headers=exchange.getResponseHeaders();
+                headers.add("Set-Cookie","private-cookie");
+                headers.add("Location",origin+"/other");
+                headers.add("Content-Type","application/json");
+                int code = status==599 ? current==2 ? 503 : 200 : status;
+                if (code==598) return; // interrupted transport
+                if (code==429) headers.add("Retry-After","61");
+                if (!gate.await(2,TimeUnit.SECONDS)) return;
+                exchange.sendResponseHeaders(code,body.length);
+                exchange.getResponseBody().write(body);
+            } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+        });
+        server.start();
+        restart(600000);
+    }
+
+    private void restart(int tick) {
+        if (app!=null) app.close();
+        String routes="Local,HEALTH,auto,"+origin+"/health,127.0.0.1;Local,JSON,manual,"+origin+"/other,127.0.0.1;"
+                +"Mock,HEALTH,auto,"+origin+"/health,127.0.0.1";
+        app=new SpringApplicationBuilder(MapiApplication.class).run("--server.port=0",
+                "--spring.datasource.url="+DB.getJdbcUrl(),"--spring.datasource.username="+DB.getUsername(),
+                "--spring.datasource.password="+DB.getPassword(),"--mapi.monitor.routes="+routes,
+                "--mapi.timeout-ms=650","--mapi.monitor.tick="+tick,"--mapi.daily-limit=3");
+        db=app.getBean(JdbcTemplate.class);
+        registry=app.getBean(Registry.class);
+        observer=app.getBean(Observer.class);
+        http=new ApiHttp(app.getEnvironment().getRequiredProperty("local.server.port",Integer.class));
+    }
+
+    @AfterAll
+    void stop() {
+        if (app!=null) app.close();
+        if (server!=null) server.stop(0);
+    }
+
+    @BeforeEach
+    void seed() throws Exception {
+        db.update("truncate monitored_service, monitored_endpoint, observation");
+        db.update("delete from provider_budget where provider like 'ops:%'");
+        hits.set(0);
+        unsafe.set(false);
+        gate=new CountDownLatch(0);
+        status=200;
+        response="{\"status\":\"ok\",\"count\":1,\"version\":2}";
+        service=register("Local","상태");
+        endpoint=add(service,"/health","HEALTH");
+    }
+
+    private long register(String env,String name) throws Exception {
+        return http.request("monitor/services","""
+                {"environment":"%s","origin":"%s","name":"%s","description":"","project":"","category":"테스트"}
+                """.formatted(env,origin,name),201).asLong();
+    }
+
+    private long add(long id,String path,String kind) throws Exception {
+        return http.request("monitor/services/"+id+"/endpoints","""
+                {"path":"%s","kind":"%s"}
+                """.formatted(path,kind),201).asLong();
+    }
+
+    private JsonNode run(long id) throws Exception {
+        long n=http.request("monitor/endpoints/"+id+"/check","{}",200).asLong();
+        return http.get("monitor/history/"+n,200);
+    }
+
+    private void due() {
+        db.update("update monitored_endpoint set due=now()-interval '5 days'");
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+    }
+
+    private void enable() {
+        registry.schedule(endpoint,new Registry.Schedule(5));
+        registry.settings(service,new Registry.Settings("ACTIVE",true));
+        due();
+    }
+
+    private void conflict(Runnable fn) {
+        assertThatThrownBy(fn::run).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+    }
+
+    @Test
+    void registryUsesExactRoutesAndKeepsEnvironmentHistoriesSeparate() throws Exception {
+        long second=add(service,"/other","JSON");
+        long mock=register("Mock","모의");
+        long third=add(mock,"/health","HEALTH");
+        var initial=http.get("monitor",200);
+        assertThat(initial.at("/services/0/endpoints").size()).isEqualTo(2);
+        assertThat(initial.at("/services/0/automatic").asBoolean()).isFalse();
+        assertThat(initial.at("/services/0/endpoints/0/latest").isNull()).isTrue();
+        var a=run(endpoint);
+        run(second);
+        var b=run(third);
+        assertThat(http.get("monitor/history?service="+service,200).size()).isEqualTo(2);
+        assertThat(http.get("monitor/history?service="+mock+"&endpoint="+endpoint,200).size()).isZero();
+        http.get("monitor/history/"+a.at("/run/id").asLong()+"/compare?with="+b.at("/run/id").asLong(),400);
+        assertThat(unsafe).isFalse();
+    }
+
+    @Test
+    void compareTwoSamplesWithoutAssertingDeletion() throws Exception {
+        var first=run(endpoint);
+        due();
+        response="{\"status\":\"ok\",\"items\":[],\"version\":\"three\"}";
+        var last=run(endpoint);
+        var comparison=http.get("monitor/history/"+first.at("/run/id").asLong()+"/compare?with="+last.at("/run/id").asLong(),200);
+        assertThat(comparison.at("/diff/changes").toString()).contains("ADDED","REMOVED","TYPE");
+        assertThat(http.get("monitor/history?result=change",200).size()).isOne();
+        assertThat(http.get("monitor",200).at("/changes/0/changed").asBoolean()).isTrue();
+        assertThat(http.get("monitor/history?until=2000-01-01T00:00:00Z",200).size()).isZero();
+    }
+
+    @Test
+    void errorStructureUsesPreviousErrorAndDoesNotCompareToSuccess() throws Exception {
+        status=500;
+        var first=run(endpoint);
+        due();status=200;
+        var middle=run(endpoint);
+        assertThat(middle.at("/run/previous").isNull()).isTrue();
+        due();status=503;
+        response="{\"error\":\"down\"}";
+        var last=run(endpoint);
+        assertThat(last.at("/run/previous")).isEqualTo(first.at("/run/id"));
+        assertThat(last.at("/run/changed").asBoolean()).isTrue();
+        var diff=http.get("monitor/history/"+middle.at("/run/id").asLong()+"/compare?with="+last.at("/run/id").asLong(),200);
+        assertThat(diff.at("/diff/coverage").asString()).isEqualTo("UNAVAILABLE");
+    }
+
+    @Test
+    void privateValuesAndKeysAreNeverStored() throws Exception {
+        run(endpoint);
+        due();
+        response="{\"status\":\"UP\",\"privatePerson\":{\"token\":\"sentinel\"},\"service\":\"applicant\"}";
+        var last=run(endpoint);
+        assertThat(last.at("/shape/truncated").asBoolean()).isTrue();
+        assertThat(last.at("/run/scopeChanged").asBoolean()).isTrue();
+        assertThat(db.queryForList("select row_to_json(o)::text from observation o").toString())
+                .doesNotContain("sentinel","privatePerson","applicant","private-cookie","token");
+        assertThat(unsafe).isFalse();
+    }
+
+    @Test
+    void blockUnapprovedInputsAndDuplicatePaths() throws Exception {
+        String base="monitor/services/"+service+"/endpoints";
+        http.request(base,"{\"path\":\"/health\",\"kind\":\"HEALTH\"}",409);
+        http.request(base,"{\"path\":\"/health?token=text\",\"kind\":\"HEALTH\"}",403);
+        http.request(base,"{\"path\":\"/health\",\"kind\":\"WEB\"}",403);
+        http.request(base,"{\"path\":\"/other\",\"kind\":\"JSON\",\"method\":\"POST\"}",400);
+        http.request("monitor/services","""
+                {"environment":"Mock","origin":"%s","name":"Bearer mock-token","description":"","project":"","category":"test"}
+                """.formatted(origin),400);
+        assertThat(hits).hasValue(0);
+    }
+
+    @Test
+    void addressAloneDoesNotGrantPermission() throws Exception {
+        var id=http.request("monitor/services","""
+                {"environment":"Production","origin":"https://example.org","name":"Pending",
+                 "description":"","project":"","category":"test"}
+                """,201).asLong();
+        http.request("monitor/services/"+id+"/endpoints","{" + "\"path\":\"/health\",\"kind\":\"HEALTH\"}",403);
+        assertThat(hits).hasValue(0);
+    }
+
+    @Test
+    void pauseCancelsPendingRetry() throws Exception {
+        run(endpoint);enable();status=503;
+        var task=CompletableFuture.runAsync(observer::tick);
+        for (int i=0;i<100 && hits.get()<2;i++) Thread.sleep(5);
+        registry.settings(service,new Registry.Settings("PAUSED",false));
+        task.get(2,TimeUnit.SECONDS);
+        assertThat(hits).hasValue(2);
+    }
+
+    @Test
+    void deniedUntilManualSuccessAndPolicyGrant() throws Exception {
+        conflict(()->registry.schedule(endpoint,new Registry.Schedule(5)));
+        status=500;
+        run(endpoint);
+        conflict(()->registry.schedule(endpoint,new Registry.Schedule(5)));
+        status=200;
+        long manual=add(service,"/other","JSON");
+        run(manual);
+        conflict(()->registry.schedule(manual,new Registry.Schedule(5)));
+        conflict(()->registry.settings(service,new Registry.Settings("ACTIVE",true)));
+    }
+
+    @Test
+    void scheduledRetryUsesBudgetAndDoesNotBackfill() throws Exception {
+        run(endpoint);enable();status=599;
+        observer.tick();observer.tick();
+        var logs=http.get("monitor/history",200);
+        assertThat(logs.size()).isEqualTo(2);
+        assertThat(logs.at("/0/automatic").asBoolean()).isTrue();
+        assertThat(logs.at("/0/attempts").asInt()).isEqualTo(2);
+        assertThat(logs.at("/0/firstStatus").asInt()).isEqualTo(503);
+        assertThat(logs.at("/0/status").asInt()).isEqualTo(200);
+        due();
+        http.request("monitor/endpoints/"+endpoint+"/check","{}",429);
+        assertThat(hits).hasValue(3);
+    }
+
+    @Test
+    void runningManualCheckBlocksSchedulerAndDuplicates() throws Exception {
+        run(endpoint);enable();
+        gate=new CountDownLatch(1);
+        var manual=CompletableFuture.supplyAsync(()->observer.check(endpoint,false));
+        for (int i=0;i<50 && hits.get()<2;i++) Thread.sleep(5);
+        due();
+        observer.tick();
+        conflict(()->observer.check(endpoint,false));
+        gate.countDown();
+        manual.get(2,TimeUnit.SECONDS);
+        assertThat(hits).hasValue(2);
+    }
+
+    @Test
+    void pauseAndArchivePreserveHistory() throws Exception {
+        run(endpoint);enable();
+        for (String state:new String[]{"PAUSED","ARCHIVED"}) {
+            registry.settings(service,new Registry.Settings(state,false));
+            observer.tick();
+            conflict(()->observer.check(endpoint,false));
+        }
+        assertThat(http.get("monitor/history",200).size()).isOne();
+        assertThat(hits).hasValue(1);
+    }
+
+    @Test
+    void restartRecoversExpiredLeaseAndRunsOnceAfterGap() throws Exception {
+        run(endpoint);enable();
+        db.update("update provider_budget set lease_until=now()-interval '1 day' where provider like 'ops:%'");
+        try {
+            restart(150);
+            for (int i=0;i<60 && http.get("monitor/history",200).size()<2;i++) Thread.sleep(50);
+            Thread.sleep(350);
+            assertThat(hits).hasValue(2);
+            assertThat(http.get("monitor/history",200).at("/0/automatic").asBoolean()).isTrue();
+        } finally {
+            restart(600000);
+        }
+    }
+
+    @Test
+    void retryAfterBlocksAllPathsOnSameOrigin() throws Exception {
+        status=429;
+        var r=run(endpoint);
+        assertThat(r.at("/run/status").asInt()).isEqualTo(429);
+        long other=add(service,"/other","JSON");
+        http.request("monitor/endpoints/"+other+"/check","{}",429);
+        assertThat(hits).hasValue(1);
+    }
+
+    @Test
+    void transportFailureStaysDistinctFromHttpFailure() throws Exception {
+        status=598;
+        var row=run(endpoint);
+        assertThat(row.at("/run/failure").asString()).isEqualTo("NETWORK_ERROR");
+        assertThat(row.at("/run/status").isNull()).isTrue();
+    }
+
+    @Test
+    void upgradePopulatedV3Schema() {
+        String schema="upgrade_v3";
+        var flyway=org.flywaydb.core.Flyway.configure().dataSource(db.getDataSource()).schemas(schema);
+        flyway.target("3").load().migrate();
+        db.update("insert into upgrade_v3.api_definition(name,method) values ('training','GET')");
+        db.update("""
+                insert into upgrade_v3.api_execution(api_id,method,requested_at,duration_ms,success,failure,observation)
+                values(1,'GET',now(),220,false,'TIMEOUT','{}'::jsonb)
+                """);
+        db.update("insert into upgrade_v3.provider_budget(provider,budget_date,used) values('kma',current_date,4)");
+        flyway.target("4").load().migrate();
+        assertThat(db.queryForObject("select used from upgrade_v3.provider_budget",Integer.class)).isEqualTo(4);
+        assertThat(db.queryForObject("""
+                select failure from upgrade_v3.api_execution e join upgrade_v3.api_definition a on a.id=e.api_id
+                where a.name='training'
+                """,String.class)).isEqualTo("TIMEOUT");
+        assertThat(db.queryForObject("select count(*) from upgrade_v3.observation",Integer.class)).isZero();
+    }
+
+    @Test
+    void timeoutIsRecordedOnce() throws Exception {
+        gate=new CountDownLatch(1);
+        try { assertThat(run(endpoint).at("/run/failure").asString()).isEqualTo("TIMEOUT"); }
+        finally { gate.countDown(); }
+        assertThat(hits).hasValue(1);
+    }
+
+    @Test
+    void redirectsAreNotFollowed() throws Exception {
+        status=302;
+        assertThat(run(endpoint).at("/run/status").asInt()).isEqualTo(302);
+        assertThat(hits).hasValue(1);
+    }
+
+    @Test
+    void malformedAndOversizedBodiesHaveNoShape() throws Exception {
+        response="not-json";
+        assertThat(run(endpoint).at("/run/failure").asString()).isEqualTo("INVALID_JSON");
+        due();
+        response="a".repeat(70000);
+        var large=run(endpoint);
+        assertThat(large.at("/run/failure").asString()).isEqualTo("BODY_TOO_LARGE");
+        assertThat(large.get("shape").isNull()).isTrue();
+    }
+
+    @Test
+    void healthRequiresPositiveApplicationSignal() throws Exception {
+        response="{\"status\":\"down\"}";
+        assertThat(run(endpoint).at("/run/failure").asString()).isEqualTo("UNHEALTHY");
+        var inspection=new ResponseAnalyzer().inspectPublic(("[0"+",1".repeat(160)+"]").getBytes());
+        assertThat(inspection.shape().nodes()).hasSize(128);
+        assertThat(inspection.shape().truncated()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={
+            "Local,HEALTH,auto,http://127.0.0.2:8080/health,127.0.0.1",
+            "Production,JSON,manual,https://example.org/data,169.254.169.254",
+            "Production,JSON,manual,https://example.org/data,10.0.0.1",
+            "Production,JSON,manual,https://example.org/data,127.0.0.1",
+            "Production,JSON,manual,https://example.org/../data,1.1.1.1",
+            "Production,JSON,manual,https://example.org/data?token=abc,1.1.1.1",
+            "Production,JSON,manual,https://user@example.org/data,1.1.1.1",
+            "Preview,JSON,manual,http://example.org/data,1.1.1.1",
+            "Preview,JSON,manual,https://example.org/data,1.1.1.1;Preview,WEB,manual,https://example.org/,8.8.8.8"
+    })
+    void invalidPolicyNeverStarts(String routes) {
+        assertThatThrownBy(()->new MonitorCatalog(app.getBean(TargetCatalog.class),routes,200))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}
