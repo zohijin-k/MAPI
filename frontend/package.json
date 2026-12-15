@@ -6,7 +6,7 @@
     "build": "tsc --noEmit && vite build",
     "examples": "node examples.mjs",
     "test:e2e": "node e2e.mjs",
-    "test:flows": "node e2e.mjs && node providers.e2e.mjs && node dashboard.e2e.mjs && node acceptance.e2e.mjs",
+    "test:flows": "node e2e.mjs && node providers.e2e.mjs && node dashboard.e2e.mjs && node acceptance.e2e.mjs && node dropdowns.e2e.mjs",
     "record": "node record.mjs"
   },
   "dependencies": {

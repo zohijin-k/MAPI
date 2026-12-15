@@ -47,8 +47,8 @@
 }
 .tabs button[aria-pressed="true"] {
   background: white;
-  color: var(--violet);
-  box-shadow: 0 1px 4px #26203714;
+  color: var(--brand);
+  box-shadow: 0 1px 4px #132f4c14;
 }
 .treegrid {
   grid-template-columns: minmax(0, 1fr) minmax(239px, 32%);
@@ -124,11 +124,11 @@
   display: block;
 }
 .provider-panel {
-  background: #f6f4fa;
+  background: var(--hover);
 }
 .provider-panel header {
   padding-bottom: 10px;
-  border-bottom: 1px solid #ded9e7;
+  border-bottom: 1px solid #d9e5f1;
 }
 .provider-panel h3 {
   margin: 15px 0 9px;

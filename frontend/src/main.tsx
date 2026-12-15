@@ -5,13 +5,14 @@ import { Dashboard } from "./Dashboard";
 import { ApiPage, Editor, Library } from "./Library";
 import { Comparison, History } from "./History";
 import { Explorer } from "./Explorer";
-import { Title, Wait } from "./shared";
+import { Add, Title, Wait } from "./shared";
 import mark from "./mark.svg?no-inline";
-import wordmark from "./wordmark.svg?no-inline";
 import "./style.css";
 import "./dashboard.css";
 import "./explorer.css";
 import "./compact.css";
+import "./dropdowns.css";
+import "./studio.css";
 const pages: Record<string, string> = {
   dashboard: "대시보드",
   library: "API 라이브러리",
@@ -154,7 +155,7 @@ function Workspace({ route }: { route: string }) {
   const [page, id, other] = route.split("/");
   const catalog = useData<Catalog>("catalog"),
     apis = useData<Api[]>("apis?size=5");
-  const [open, toggle] = useState(false);
+
   const nav = ["dashboard", "library", "history", "guide"] as const;
   const section = ["api", "new", "edit", "execute"].includes(page)
     ? "library"
@@ -167,11 +168,10 @@ function Workspace({ route }: { route: string }) {
       <div className="masthead">
         <div className="top">
           <a className="brand" href="#dashboard" aria-label="MAPI 홈">
-            <picture>
-              <source media="(max-width: 700px)" srcSet={mark} />
-              <img src={wordmark} alt="MAPI" />
-            </picture>
+            <img src={mark} alt="" />
+            MAPI<span>.</span>
           </a>
+          {["dashboard", "library", "history"].includes(page) && <Add />}
           <nav aria-label="주 메뉴">
             {nav.map((key) => (
               <a
@@ -183,46 +183,77 @@ function Workspace({ route }: { route: string }) {
               </a>
             ))}
           </nav>
-          <span
-            className="mode"
-            data-short={catalog.data.demo ? "실습" : "로컬"}
-          >
+          <span className="mode">
             {catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용"}
           </span>
-          <div
-            className="quick"
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget)) toggle(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") toggle(false);
+          <button
+            className="icon quick"
+            aria-label="최근 등록 API"
+            title="최근 등록 API"
+            popoverTarget="recent-apis"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              const panel = event.currentTarget.popoverTargetElement;
+              if (!panel) return;
+              if (!panel.matches(":popover-open")) event.currentTarget.click();
+              const links = panel.querySelectorAll("a");
+              links[event.key === "ArrowDown" ? 0 : links.length - 1]?.focus();
             }}
           >
-            <button
-              className="icon"
-              aria-label="메뉴 전환"
-              title="최근 등록 API"
-              aria-expanded={open}
-              onClick={() => toggle(!open)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2" />
-              </svg>
-            </button>
-            {open && (
-              <div className="recent-menu">
-                <b>최근 등록 API</b>
-                {apis.data?.map((a) => (
-                  <a
-                    href={"#api/" + a.id}
-                    key={a.id}
-                    onClick={() => toggle(false)}
-                  >
-                    {a.name}
-                  </a>
-                ))}
-                {!apis.data?.length && <p>등록한 API가 없습니다.</p>}
-              </div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2" />
+            </svg>
+            <span>{catalog.data.demo ? "실습" : "로컬"}</span>
+          </button>
+          <div
+            className="recent-menu"
+            id="recent-apis"
+            popover="auto"
+            aria-label="최근 등록 API"
+            onKeyDown={(event) => {
+              const links = Array.from(
+                event.currentTarget.querySelectorAll("a"),
+              );
+              const index = links.indexOf(event.target as HTMLAnchorElement);
+              const next = {
+                ArrowDown: index + 1,
+                ArrowUp: index - 1,
+                Home: 0,
+                End: links.length - 1,
+              }[event.key];
+              if (next !== undefined && links.length) {
+                event.preventDefault();
+                links[(next + links.length) % links.length].focus();
+              }
+            }}
+          >
+            <b>
+              최근 등록 API{" "}
+              <small>
+                {catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용"}
+              </small>
+            </b>
+            {apis.data?.map((a) => (
+              <a
+                href={"#api/" + a.id}
+                key={a.id}
+                aria-current={route === "api/" + a.id ? "page" : undefined}
+                onClick={(e) =>
+                  e.currentTarget
+                    .closest<HTMLElement>("[popover]")
+                    ?.hidePopover()
+                }
+              >
+                <span>{a.name}</span>
+                <small>#{a.id}</small>
+              </a>
+            ))}
+            {!apis.data?.length && (
+              <p>
+                {apis.error ||
+                  (apis.data ? "등록한 API가 없습니다." : "불러오는 중…")}
+              </p>
             )}
           </div>
           <button
@@ -240,6 +271,22 @@ function Workspace({ route }: { route: string }) {
       <main className={"page-" + page}>
         <Screen page={page} id={id} other={other} catalog={catalog.data} />
       </main>
+      <footer className="workspace-footer">
+        <a className="brand" href="#dashboard">
+          MAPI<span>.</span>
+        </a>
+        <a href="#guide" className="link">
+          실습 안내
+        </a>
+        <span>
+          {catalog.data.demo
+            ? "모든 요청은 로컬 모의 서버로 전송됩니다."
+            : "서버에 등록된 대상만 호출할 수 있습니다."}
+        </span>
+        <a href="#library" className="link">
+          API 관리
+        </a>
+      </footer>
     </div>
   );
 }

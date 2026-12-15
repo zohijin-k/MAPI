@@ -105,7 +105,7 @@ try {
   await wait("미관찰");
   await wait("추가");
   await shot("comparison");
-  await click("button", "메뉴 전환");
+  await click("button", "최근 등록 API");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await wait("타입 변경");

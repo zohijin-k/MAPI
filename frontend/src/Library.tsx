@@ -9,7 +9,7 @@ import {
   useData,
   request,
 } from "./model";
-import { Add, Empty, Pager, Title, Wait, useCapacity } from "./shared";
+import { Empty, Pager, Title, Wait, useCapacity } from "./shared";
 import { History } from "./History";
 
 export function Library({ catalog }: { catalog: Catalog }) {
@@ -22,9 +22,7 @@ export function Library({ catalog }: { catalog: Catalog }) {
       <Title
         title="API 라이브러리"
         sub="API의 설정을 관리하고 요청을 실행하세요."
-      >
-        <Add />
-      </Title>
+      />
       <section className="list catalog">
         <div className="slot" ref={slot}>
           {!data ? (
@@ -162,8 +160,8 @@ function Fields({
             onChange={(e) => set({ ...values, type: e.target.value || null })}
           >
             {!execution && <option value="">사용 안 함</option>}
-            <option value="json">json</option>
-            <option value="xml">xml</option>
+            <option value="json">JSON</option>
+            <option value="xml">XML</option>
           </select>
         </label>
       )}
@@ -171,6 +169,36 @@ function Fields({
   );
 }
 const defaults: Parameters = { pageNo: null, numOfRows: null, type: null };
+function EndpointOptions({ catalog }: { catalog: Catalog }) {
+  const groups: [string, string[]][] = [
+    [catalog.demo ? "기관별 실습" : "기관 API", []],
+    [catalog.demo ? "응답 구조" : "허용된 대상", []],
+    ["오류와 경계 조건", []],
+  ];
+  const scenarios = new Set(["stations", "ok", "array", "xml", "text"]);
+  for (const key of Object.keys(catalog.targets)) {
+    const index = catalog.previews[key]
+      ? 0
+      : !catalog.demo || scenarios.has(key)
+        ? 1
+        : 2;
+    groups[index][1].push(key);
+  }
+  return groups.map(([label, keys]) => {
+    if (!keys.length) return null;
+    return (
+      <optgroup label={label} key={label}>
+        {keys
+          .sort((a, b) => (labels[a] || a).localeCompare(labels[b] || b, "ko"))
+          .map((key) => (
+            <option value={key} key={key}>
+              {labels[key] ? labels[key] + " · " + key : key}
+            </option>
+          ))}
+      </optgroup>
+    );
+  });
+}
 export function Editor({
   api,
   catalog,
@@ -296,13 +324,7 @@ export function Editor({
               }}
             >
               <option value="">미설정 · 등록만 하기</option>
-              {Object.keys(catalog.targets)
-                .sort()
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {labels[k] || k} · {k}
-                  </option>
-                ))}
+              <EndpointOptions catalog={catalog} />
             </select>
           </label>
           <p>

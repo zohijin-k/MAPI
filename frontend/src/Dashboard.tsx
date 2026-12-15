@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { request, type Run, type Stats, name } from "./model";
-import { Add, Empty, Title, Wait, Pager, useCapacity } from "./shared";
+import { Empty, Wait, Pager, useCapacity } from "./shared";
 import { Runs } from "./History";
 import {
   analyze,
@@ -120,7 +120,7 @@ function Results({
                       pathLength="100"
                       aria-label={label + " " + count + "건"}
                       stroke={
-                        id === "success" ? "var(--violet)" : "var(--error)"
+                        id === "success" ? "var(--brand)" : "var(--error)"
                       }
                       strokeWidth={outcome === id ? 20 : 15}
                       opacity={outcome === "all" || outcome === id ? 1 : 0.25}
@@ -157,7 +157,7 @@ function Results({
           </div>
           <div className="outcome-note">
             {outcome === "all" ? (
-              "범례를 선택해 지표와 이력을 필터링하세요."
+              "성공 또는 실패를 눌러 호출을 추려보세요."
             ) : (
               <button onClick={() => select("all")}>
                 {outcome === "success" ? "성공" : "실패"}만 표시 중 · 해제
@@ -327,164 +327,194 @@ function Analysis({ registered, runs, demo }: Snapshot & { demo: boolean }) {
   );
   return (
     <>
-      <div className="dashboard-head">
-        <Title title="대시보드">
-          <Add />
-        </Title>
-        {runs.length > 0 && (
-          <div className="dashboard-controls">
-            <div className="dashboard-range">
-              <select
-                aria-label="조회 기간"
-                value={range}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  patch({
-                    range: value,
-                    from: begin,
-                    through: last,
-                    compare: compare && value !== "all",
-                    restoreAll: false,
-                  });
-                }}
-              >
-                <option value="all">전체 기간</option>
-                <option value="1">오늘</option>
-                <option value="7">최근 7일</option>
-                <option value="30">최근 30일</option>
-                <option value="custom">직접 선택</option>
-              </select>
+      <h1 className="page-label">대시보드</h1>
+      {runs.length > 0 && (
+        <p className="studio-summary">
+          그래프에서 호출을 선택하면 요청 정보와 응답 구조를 확인할 수 있습니다.
+        </p>
+      )}
+      <div className={"charts" + (runs.length ? "" : " no-data")}>
+        <div className="visual">
+          <Metrics
+            registered={registered}
+            stats={stats}
+            prior={compare ? prior : null}
+            filtered={filtered}
+          />
+          {(range === "custom" || compare || outcome !== "all") && (
+            <div className="range-summary">
+              {range === "custom" ? (
+                <div className="custom-date">
+                  <input
+                    type="date"
+                    aria-label="시작일"
+                    value={from}
+                    max={through}
+                    min="1970-01-01"
+                    onChange={(e) => {
+                      if (e.target.value && e.target.validity.valid)
+                        patch({ from: e.target.value });
+                    }}
+                  />{" "}
+                  ~
+                  <input
+                    type="date"
+                    aria-label="종료일"
+                    value={through}
+                    min={from}
+                    max={today}
+                    onChange={(e) => {
+                      if (e.target.value && e.target.validity.valid)
+                        patch({ through: e.target.value });
+                    }}
+                  />{" "}
+                  KST
+                </div>
+              ) : (
+                <span>
+                  {begin} ~ {last} KST
+                </span>
+              )}
+              {compare && (
+                <span>
+                  직전 기간　{dates.previousLabel} · {prior.total}건
+                </span>
+              )}
+              {outcome !== "all" && (
+                <button
+                  aria-label="결과 필터 해제"
+                  onClick={() => patch({ outcome: "all" })}
+                >
+                  {outcome === "success" ? "성공" : "실패"}만 보기 해제
+                </button>
+              )}
             </div>
-            <select
-              aria-label="API 필터"
-              value={api}
-              onChange={(e) => patch({ api: +e.target.value })}
-            >
-              <option value={0}>전체 API</option>
-              {apis.map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label} · #{id}
-                </option>
-              ))}
-            </select>
-            <button
-              aria-pressed={compare}
-              onClick={() =>
-                patch({
-                  compare: !compare,
-                  range:
-                    compare && filters.restoreAll
-                      ? "all"
-                      : range === "all"
-                        ? "7"
-                        : range,
-                  restoreAll: range === "all",
-                })
-              }
-            >
-              기간 비교
-            </button>
-            <button
-              aria-pressed={simulation}
-              onClick={() => patch({ simulation: !simulation })}
-            >
-              응답 목표
-            </button>
-            <button
-              className="reset"
-              onClick={() => {
-                patch(initial());
-                resetTrend((v) => v + 1);
-              }}
-            >
-              초기화
-            </button>
-          </div>
-        )}
-      </div>
-      {(range === "custom" || compare || outcome !== "all") && (
-        <div className="range-summary">
-          {range === "custom" ? (
-            <div className="custom-date">
-              <input
-                type="date"
-                aria-label="시작일"
-                value={from}
-                max={through}
-                min="1970-01-01"
-                onChange={(e) => {
-                  if (e.target.value && e.target.validity.valid)
-                    patch({ from: e.target.value });
-                }}
-              />{" "}
-              ~
-              <input
-                type="date"
-                aria-label="종료일"
-                value={through}
-                min={from}
-                max={today}
-                onChange={(e) => {
-                  if (e.target.value && e.target.validity.valid)
-                    patch({ through: e.target.value });
-                }}
-              />{" "}
-              KST
-            </div>
-          ) : (
-            <span>
-              {begin} ~ {last} KST
-            </span>
           )}
-          {compare && (
-            <span>
-              직전 기간　{dates.previousLabel} · {prior.total}건
-            </span>
+          {simulation && (
+            <section className="what-if">
+              <div>
+                <h2>응답 목표 시뮬레이션</h2>
+                <small>실패 포함 · 실제 제한 시간은 유지됩니다.</small>
+              </div>
+              <label>
+                목표 <b>{goal.toLocaleString()} ms</b>
+                <input
+                  type="range"
+                  aria-label="목표 응답 시간"
+                  min={0}
+                  max={maxGoal}
+                  step={1}
+                  value={goal}
+                  onChange={(e) => set({ ...filters, goal: +e.target.value })}
+                  onBlur={() => patch({ goal, page })}
+                  onPointerUp={() => patch({ goal, page })}
+                />
+              </label>
+              <div className="projection">
+                <strong>{model.percent?.toFixed(1) ?? "—"}% 이내</strong>
+                <span>
+                  목표 이내 {model.within}건 · 초과 {model.over}건
+                </span>
+              </div>
+            </section>
           )}
-          {outcome !== "all" && (
-            <button
-              aria-label="결과 필터 해제"
-              onClick={() => patch({ outcome: "all" })}
-            >
-              {outcome === "success" ? "성공" : "실패"}만 보기 해제
-            </button>
+          {runs.length > 0 && (
+            <Trend
+              key={[revision, api, outcome, begin, last, count].join("/")}
+              rows={current}
+              count={count}
+              setCount={(n) => patch({ count: n, page })}
+              goal={simulation ? goal : null}
+            />
           )}
         </div>
-      )}
-      <Metrics
-        registered={registered}
-        stats={stats}
-        prior={compare ? prior : null}
-        filtered={filtered}
-      />
-      {simulation && (
-        <section className="what-if">
-          <div>
-            <h2>응답 목표 시뮬레이션</h2>
-            <small>실패 포함 · 실제 제한 시간은 유지됩니다.</small>
-          </div>
-          <label>
-            목표 <b>{goal.toLocaleString()} ms</b>
-            <input
-              type="range"
-              aria-label="목표 응답 시간"
-              min={0}
-              max={maxGoal}
-              step={1}
-              value={goal}
-              onChange={(e) => set({ ...filters, goal: +e.target.value })}
-              onBlur={() => patch({ goal, page })}
-              onPointerUp={() => patch({ goal, page })}
+        {runs.length > 0 && (
+          <aside className="settings">
+            <div className="dashboard-controls">
+              <h2>조회 설정</h2>
+              <div className="dashboard-range">
+                <select
+                  aria-label="조회 기간"
+                  value={range}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    patch({
+                      range: value,
+                      from: begin,
+                      through: last,
+                      compare: compare && value !== "all",
+                      restoreAll: false,
+                    });
+                  }}
+                >
+                  <option value="all">전체 기간</option>
+                  <option value="1">오늘</option>
+                  <option value="7">최근 7일</option>
+                  <option value="30">최근 30일</option>
+                  <option value="custom">직접 선택</option>
+                </select>
+              </div>
+              <select
+                aria-label="API 필터"
+                title={apis.find(([id]) => id === api)?.[1] || "전체 API"}
+                value={api}
+                onChange={(e) => patch({ api: +e.target.value })}
+              >
+                <option value={0}>전체 API</option>
+                {apis.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label} · #{id}
+                  </option>
+                ))}
+              </select>
+              <button
+                aria-pressed={compare}
+                onClick={() =>
+                  patch({
+                    compare: !compare,
+                    range:
+                      compare && filters.restoreAll
+                        ? "all"
+                        : range === "all"
+                          ? "7"
+                          : range,
+                    restoreAll: range === "all",
+                  })
+                }
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4" />
+                </svg>
+                기간 비교
+              </button>
+              <button
+                aria-pressed={simulation}
+                onClick={() => patch({ simulation: !simulation })}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="13.5" r="8" />
+                  <path d="M12 14l3-4M10 2h4M12 2v3M18 7l2-2" />
+                </svg>
+                응답 목표
+              </button>
+              <button
+                className="reset plain"
+                onClick={() => {
+                  patch(initial());
+                  resetTrend((v) => v + 1);
+                }}
+              >
+                초기화
+              </button>
+            </div>
+            <Results
+              values={distribution}
+              outcome={outcome}
+              select={(outcome) => patch({ outcome })}
             />
-          </label>
-          <div className="projection">
-            <strong>{model.percent?.toFixed(1) ?? "—"}% 이내</strong>
-            <span>
-              목표 이내 {model.within}건 · 초과 {model.over}건
-            </span>
-          </div>
-        </section>
-      )}
+          </aside>
+        )}
+      </div>
       {!runs.length ? (
         <section className="start">
           <div>
@@ -520,22 +550,7 @@ function Analysis({ registered, runs, demo }: Snapshot & { demo: boolean }) {
             <li>응답 구조 확인</li>
           </ol>
         </section>
-      ) : (
-        <div className="charts">
-          <Trend
-            key={[revision, api, outcome, begin, last, count].join("/")}
-            rows={current}
-            count={count}
-            setCount={(n) => patch({ count: n, page })}
-            goal={simulation ? goal : null}
-          />
-          <Results
-            values={distribution}
-            outcome={outcome}
-            select={(outcome) => patch({ outcome })}
-          />
-        </div>
-      )}
+      ) : null}
       <section className="recent list">
         <header>
           <h2>최근 호출</h2>

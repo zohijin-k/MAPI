@@ -168,12 +168,8 @@ export function Trend({
           >
             <defs>
               <linearGradient id="latency" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--violet)" stopOpacity=".21" />
-                <stop
-                  offset="100%"
-                  stopColor="var(--violet)"
-                  stopOpacity=".02"
-                />
+                <stop offset="0%" stopColor="var(--sky)" stopOpacity=".21" />
+                <stop offset="100%" stopColor="var(--sky)" stopOpacity=".02" />
               </linearGradient>
             </defs>
 
@@ -214,7 +210,7 @@ export function Trend({
             <polyline
               points={points}
               fill="none"
-              stroke="var(--violet)"
+              stroke="var(--brand)"
               strokeWidth="2.5"
               strokeLinejoin="round"
             />
@@ -235,7 +231,7 @@ export function Trend({
                   cx={x(i)}
                   cy={y(r.durationMs)}
                   r={hover === i ? 6 : 4}
-                  fill={r.success ? "var(--violet)" : "var(--error)"}
+                  fill={r.success ? "var(--brand)" : "var(--error)"}
                   stroke="white"
                   strokeWidth="1.5"
                 />
@@ -252,7 +248,7 @@ export function Trend({
                 y={top}
                 width={Math.abs(x(drag) - x(hover))}
                 height={bottom - top}
-                fill="var(--violet)"
+                fill="var(--brand)"
                 opacity=".15"
               />
             )}
@@ -293,7 +289,6 @@ export function Trend({
       </div>
       <div className="trend-foot">
         {zoom ? "차트 확대 중 · " + items.length + "건" : "드래그로 구간 확대"}{" "}
-        <span>점을 눌러 응답 보기</span>
         {goal !== null && (
           <small className="goal-key">
             {goal > ceiling

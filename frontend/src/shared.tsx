@@ -21,7 +21,7 @@ export function Title({
 }
 export function Add() {
   return (
-    <a className="button primary" href="#new">
+    <a className="button add-api" href="#new">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M5 12h14M12 5v14" />
       </svg>

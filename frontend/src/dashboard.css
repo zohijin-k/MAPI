@@ -1,4 +1,3 @@
-.dashboard-head,
 .dashboard-controls,
 .range-summary,
 .chart-tools,
@@ -10,16 +9,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.dashboard-head {
-  justify-content: space-between;
-  gap: 14px;
-}
-.dashboard-head .title {
-  display: contents;
-}
-.dashboard-head .actions {
-  order: 1;
 }
 .dashboard-controls {
   margin-left: auto;
@@ -44,7 +33,7 @@
 .legend [aria-pressed="true"],
 .range-summary button {
   background: var(--active);
-  color: var(--violet);
+  color: var(--brand);
   border-color: transparent;
 }
 .range-summary {
@@ -96,7 +85,7 @@
   color: var(--muted);
 }
 .metric-change b {
-  color: var(--violet);
+  color: var(--brand);
 }
 .what-if {
   gap: 24px;
@@ -117,7 +106,7 @@
 .what-if input {
   width: 100%;
   min-height: 26px;
-  accent-color: var(--violet);
+  accent-color: var(--brand);
 }
 .projection {
   display: grid;
@@ -125,13 +114,10 @@
 }
 .projection strong {
   font-size: 17px;
-  color: var(--violet);
+  color: var(--brand);
 }
 .charts {
   display: grid;
-  grid-template-columns: minmax(0, 2.05fr) minmax(303px, 1fr);
-  gap: 18px;
-  height: clamp(190px, 32dvh, 330px);
 }
 .trend,
 .outcomes {
@@ -191,7 +177,7 @@
   padding: 10px 14px;
   border-radius: 12px;
   font-size: 13px;
-  box-shadow: 0 8px 22px #15102218;
+  box-shadow: 0 8px 22px #10294418;
 }
 .trend-readout small {
   color: var(--line);
@@ -208,10 +194,6 @@
   color: var(--muted);
   min-height: 20px;
 }
-.trend-foot span:before {
-  content: "· ";
-  margin-right: 4px;
-}
 .goal-key {
   margin-left: auto;
   color: var(--warning-text);
@@ -221,7 +203,7 @@
   background: none;
   min-height: 0;
   padding: 0;
-  color: var(--violet);
+  color: var(--brand);
 }
 .donut {
   gap: 6%;
@@ -294,13 +276,7 @@
   --gap: 12px;
   --row: 38px;
 }
-.page-dashboard:has(.what-if, .range-summary) .charts {
-  height: clamp(164px, 26dvh, 260px);
-}
 @media (max-width: 1000px) {
-  .dashboard-head {
-    flex-wrap: wrap;
-  }
   .dashboard-controls {
     order: 2;
     width: 100%;
@@ -348,9 +324,6 @@
     --gap: 7px;
     padding-top: 10px;
   }
-  .page-dashboard:has(.what-if, .range-summary) .charts {
-    height: 155px;
-  }
   .what-if {
     padding-block: 4px;
   }
@@ -388,7 +361,7 @@
   counter-increment: steps;
   content: counter(steps);
   background: var(--active);
-  color: var(--violet);
+  color: var(--brand);
   display: grid;
   place-items: center;
   width: 28px;
