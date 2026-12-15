@@ -252,9 +252,9 @@ section > header,
   line-height: 1;
 }
 .brand img {
-  width: 22px;
-  height: 22px;
-  margin-right: 8px;
+  display: block;
+  width: auto;
+  height: 1em;
 }
 .top nav {
   position: absolute;

@@ -33,10 +33,6 @@ button.primary,
 .top .brand {
   margin-right: 0;
 }
-.top .brand img {
-  width: 22px;
-  height: 22px;
-}
 .top .mode {
   margin-right: 6px;
 }
@@ -526,11 +522,6 @@ h3 {
   .top nav {
     gap: 6px;
     justify-content: space-between;
-  }
-  .top .brand img {
-    width: 19px;
-    height: 19px;
-    margin-right: 6px;
   }
   .top .brand {
     font-size: 18px;

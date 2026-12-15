@@ -6,7 +6,7 @@ import { ApiPage, Editor, Library } from "./Library";
 import { Comparison, History } from "./History";
 import { Explorer } from "./Explorer";
 import { Add, Title, Wait } from "./shared";
-import mark from "./mark.svg?no-inline";
+import wordmark from "./wordmark.svg?no-inline";
 import "./style.css";
 import "./dashboard.css";
 import "./explorer.css";
@@ -168,8 +168,7 @@ function Workspace({ route }: { route: string }) {
       <div className="masthead">
         <div className="top">
           <a className="brand" href="#dashboard" aria-label="MAPI 홈">
-            <img src={mark} alt="" />
-            MAPI
+            <img src={wordmark} alt="MAPI" />
           </a>
           {["dashboard", "library", "history"].includes(page) && <Add />}
           <nav aria-label="주 메뉴">
