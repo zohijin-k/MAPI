@@ -48,7 +48,7 @@ function Plot({ runs }: { runs: Run[] }) {
                 x2="622"
                 y1={20 + i * 36.25}
                 y2={20 + i * 36.25}
-                stroke="#dfe5ee"
+                stroke="var(--line)"
                 strokeDasharray="4 4"
               />
               <text x="40" y={24 + i * 36.25} textAnchor="end">
@@ -67,12 +67,13 @@ function Plot({ runs }: { runs: Run[] }) {
               points.at(-1)?.x +
               ",165"
             }
-            fill="#edf4ff"
+            fill="var(--line)"
+            fillOpacity="0.45"
           />
           <polyline
             points={points.map((p) => p.x + "," + p.y).join(" ")}
             fill="none"
-            stroke="#2669ee"
+            stroke="var(--violet)"
             strokeWidth="2.5"
             strokeLinejoin="round"
           />
@@ -85,8 +86,8 @@ function Plot({ runs }: { runs: Run[] }) {
                 cx={x}
                 cy={y}
                 r="4"
-                fill={r.success ? "#2669ee" : "#ec705c"}
-                stroke="white"
+                fill={r.success ? "var(--violet)" : "var(--error)"}
+                stroke="var(--card)"
                 strokeWidth="1.4"
               />
               {i % Math.ceil(items.length / 7) === 0 && (
@@ -163,7 +164,7 @@ export function Dashboard() {
                   cx="90"
                   cy="90"
                   r="72"
-                  stroke="#f38872"
+                  stroke="var(--error)"
                   strokeWidth="21"
                   fill="none"
                 />
@@ -171,7 +172,7 @@ export function Dashboard() {
                   cx="90"
                   cy="90"
                   r="72"
-                  stroke="#2766ec"
+                  stroke="var(--muted)"
                   strokeWidth="21"
                   fill="none"
                   pathLength="100"

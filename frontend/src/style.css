@@ -5,13 +5,18 @@
     "Apple SD Gothic Neo",
     "Malgun Gothic",
     sans-serif;
-  color: #17243b;
-  background: #f6f8fc;
-  --blue: #155ae5;
-  --ink: #142039;
-  --muted: #5e6e86;
-  --line: #e2e7f0;
-  --soft: #f6f9fd;
+  --page: #fafafa;
+  --card: #f2f3f5;
+  --ink: #242424;
+  --muted: #545d66;
+  --line: #dde2e6;
+  --violet: #654890;
+  --active: color-mix(in srgb, var(--violet) 9%, var(--page));
+  --error: #9d343c;
+  --warning-bg: #f1e3b8;
+  --warning-text: #624711;
+  color: var(--ink);
+  background: var(--page);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
 }
@@ -64,10 +69,16 @@ a {
   color: inherit;
   text-decoration: none;
 }
-a:hover,
-.link,
-.rowName:hover {
-  color: var(--blue);
+.link {
+  color: var(--ink);
+}
+.link:hover,
+.rowName:hover,
+.guide .link,
+dd .link,
+[role="alert"] .link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 svg {
   height: 18px;
@@ -89,11 +100,11 @@ button,
 input,
 select,
 .button {
-  background: white;
+  background: var(--page);
   font: inherit;
   color: inherit;
   min-height: 39px;
-  border: 1px solid #d4dce9;
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 13px;
 }
@@ -116,19 +127,20 @@ button,
 }
 button:hover,
 .button:hover {
-  background: #f1f6ff;
-  border-color: #b8c9e6;
-  color: var(--blue);
+  background: var(--line);
+  border-color: var(--muted);
+  color: var(--ink);
 }
 .primary,
 .primary:hover {
-  background: var(--blue);
-  color: white;
-  border-color: var(--blue);
+  background: var(--ink);
+  color: var(--page);
+  border-color: var(--ink);
   padding-inline: 17px;
 }
 .primary:hover {
-  background: #1248bb;
+  background: var(--muted);
+  border-color: var(--muted);
 }
 button:disabled {
   cursor: not-allowed;
@@ -138,7 +150,7 @@ button:focus-visible,
 a:focus-visible,
 input:focus,
 select:focus {
-  outline: 3px solid #7daaff;
+  outline: 3px solid var(--muted);
   outline-offset: 2px;
 }
 input,
@@ -147,7 +159,7 @@ select {
   max-width: 100%;
 }
 input[type="checkbox"] {
-  accent-color: var(--blue);
+  accent-color: var(--ink);
   cursor: pointer;
   display: block;
   width: 18px;
@@ -169,13 +181,13 @@ hr {
   background: transparent;
 }
 .plain {
-  color: var(--blue);
+  color: var(--ink);
 }
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
   width: 226px;
-  background: white;
+  background: var(--page);
   z-index: 3;
   border-right: 1px solid var(--line);
   display: flex;
@@ -185,18 +197,18 @@ hr {
 }
 .brand {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 23px 12px 36px;
-  font: 850 25px/1.2 system-ui;
-  letter-spacing: -0.9px;
+  padding: 25px 12px 38px;
 }
 .brand img {
-  width: 33px;
+  width: 116px;
+}
+.compact-brand img {
+  display: block;
+  width: 48px;
 }
 .sidebar small {
   font-size: 11px;
-  color: #738098;
+  color: var(--muted);
   letter-spacing: 1.25px;
   font-weight: 650;
   padding: 0 12px 12px;
@@ -214,17 +226,19 @@ nav a {
   gap: 12px;
   padding: 12px 13px;
   border-radius: 8px;
-  color: #47566e;
+  color: var(--muted);
   font-size: 15px;
   font-weight: 550;
 }
-nav a:hover,
+nav a:hover {
+  background: var(--card);
+}
 tr:hover td {
-  background: #f7faff;
+  background: var(--page);
 }
 nav a.active {
-  background: #eaf2ff;
-  color: var(--blue);
+  background: var(--active);
+  color: var(--violet);
   font-weight: 700;
 }
 nav svg {
@@ -244,7 +258,7 @@ nav svg {
   white-space: nowrap;
 }
 .shortcuts svg {
-  color: #7d91ae;
+  color: var(--muted);
   width: 16px;
 }
 .local {
@@ -257,7 +271,7 @@ nav svg {
   font-size: 13px;
 }
 .local svg {
-  color: var(--blue);
+  color: var(--muted);
 }
 .local p {
   font-size: 12px;
@@ -274,7 +288,7 @@ nav svg {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: white;
+  background: var(--page);
   padding: 0 32px;
   font-size: 13px;
 }
@@ -292,8 +306,8 @@ nav svg {
 }
 .mode {
   margin-left: auto;
-  color: #27518d;
-  background: #eef5ff;
+  color: var(--muted);
+  background: var(--card);
   padding: 5px 10px;
   border-radius: 6px;
   font-size: 12px;
@@ -304,9 +318,6 @@ i {
   width: 7px;
   height: 7px;
   background: currentColor;
-}
-.mode i {
-  background: var(--blue);
 }
 main {
   max-width: 1420px;
@@ -345,10 +356,9 @@ header {
 }
 section {
   border-radius: 14px;
-  background: white;
+  background: var(--card);
   border: 1px solid var(--line);
   min-width: 0;
-  box-shadow: 0 2px 4px #0d224303;
 }
 header {
   padding: 20px 24px;
@@ -376,15 +386,11 @@ td .button {
   gap: 9px;
   align-items: center;
   font-weight: 550;
-  color: #51617b;
+  color: var(--muted);
 }
 .metrics svg {
-  color: #2063e5;
   width: 19px;
   height: 19px;
-}
-.metrics > div:nth-child(3) svg {
-  color: #039575;
 }
 .metrics strong {
   font-size: 30px;
@@ -414,11 +420,11 @@ td .button {
 }
 .chart text,
 .donut text {
-  fill: #65748b;
+  fill: var(--muted);
   font-size: 12px;
 }
 .chart circle:hover {
-  stroke: var(--blue);
+  stroke: var(--ink);
   stroke-width: 4px;
 }
 .donut {
@@ -450,12 +456,12 @@ td .button {
   margin-left: 8px;
 }
 .donut i {
-  background: #2766ec;
+  background: var(--muted);
   width: 10px;
   height: 10px;
 }
 .donut p + p i {
-  background: #f38872;
+  background: var(--error);
 }
 .scroll {
   overflow: auto;
@@ -469,12 +475,12 @@ table {
 th,
 td {
   padding: 14px 16px;
-  border-top: 1px solid #e9edf4;
+  border-top: 1px solid var(--line);
 }
 th {
-  color: #566781;
+  color: var(--muted);
   font-size: 13px;
-  background: #f8fafd;
+  background: var(--page);
   font-weight: 600;
   padding-block: 11px;
 }
@@ -487,7 +493,7 @@ td:last-child {
   padding-right: 24px;
 }
 td:last-child svg {
-  color: #7a8ba3;
+  color: var(--muted);
 }
 td p,
 .rowName {
@@ -506,9 +512,8 @@ section > .scroll:last-child,
 table:last-child {
   border-radius: 0 0 14px 14px;
 }
-.picked td,
-.note {
-  background: #f0f6ff;
+tr.picked td {
+  background: var(--line);
 }
 .method,
 .pill,
@@ -521,36 +526,43 @@ table:last-child {
 }
 .method,
 .pill,
-.note {
-  background: #edf4ff;
-  color: #1856b6;
-}
-.good,
-.STRING,
-.ADDED {
-  background: #e7f8f1;
-  color: #087556;
+.note,
+.good {
+  background: var(--line);
+  color: var(--ink);
 }
 .bad,
 .REMOVED,
 .warning,
 [role="alert"] {
-  background: #fff0ec;
-  color: #b63720;
+  background: color-mix(in srgb, var(--error) 9%, var(--page));
+  color: var(--error);
+}
+.warning b {
+  color: inherit;
+}
+.TYPE,
+.note.caution {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.STRING {
+  background: var(--page);
+  color: var(--ink);
+}
+.ADDED {
+  background: var(--ink);
+  color: var(--page);
 }
 .NUMBER,
-.TYPE {
-  background: #f3edff;
-  color: #7046bf;
+.ARRAY {
+  background: var(--muted);
+  color: var(--page);
 }
 .NULL,
 .MASKED {
-  background: #eef1f6;
-  color: #56647d;
-}
-.ARRAY {
-  background: #fff4df;
-  color: #945915;
+  background: var(--page);
+  color: var(--muted);
 }
 .empty,
 .pager {
@@ -569,7 +581,7 @@ table:last-child {
 .empty svg {
   width: 30px;
   height: 30px;
-  color: #8097b8;
+  color: var(--muted);
 }
 .pad {
   padding: 26px;
@@ -614,7 +626,7 @@ form {
 }
 .url {
   padding: 13px;
-  background: var(--soft);
+  background: var(--page);
   border: 1px solid var(--line);
   border-radius: 8px;
 }
@@ -649,6 +661,7 @@ dd a.link {
   padding: 0 18px;
 }
 .tabs button {
+  background: transparent;
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 0;
@@ -656,8 +669,8 @@ dd a.link {
   color: var(--muted);
 }
 .tabs [aria-pressed="true"] {
-  border-bottom-color: var(--blue);
-  color: var(--blue);
+  border-bottom-color: var(--violet);
+  color: var(--violet);
 }
 .treegrid {
   display: grid;
@@ -675,7 +688,7 @@ ul {
 .tree ul ul {
   margin-left: 16px;
   padding-left: 12px;
-  border-left: 1px solid #dde5f0;
+  border-left: 1px solid var(--line);
 }
 .node {
   display: flex;
@@ -684,11 +697,11 @@ ul {
 }
 .node:hover,
 .inspector {
-  background: #f8faff;
+  background: var(--page);
 }
 .selected,
 .selected:hover {
-  background: #e7f0ff;
+  background: var(--line);
 }
 .node button {
   border: 0;
@@ -768,13 +781,13 @@ ul {
     display: block;
     position: fixed;
     inset: 0;
-    background: #0b224455;
+    background: #24242455;
     z-index: 2;
     border: 0;
     border-radius: 0;
   }
   .scrim:hover {
-    background: #0b224455;
+    background: #24242455;
   }
   .top {
     padding: 0 16px;

@@ -18,6 +18,7 @@ import { Comparison, History } from "./History";
 import { Explorer } from "./Explorer";
 import { Title, Wait } from "./shared";
 import mark from "./mark.svg?no-inline";
+import wordmark from "./wordmark.svg?no-inline";
 import "./style.css";
 const pages: Record<string, string> = {
   dashboard: "대시보드",
@@ -142,8 +143,7 @@ function Workspace({ route }: { route: string }) {
           />
           <aside className="sidebar">
             <a className="brand" href="#dashboard">
-              <img src={mark} alt="" />
-              MAPI
+              <img src={wordmark} alt="MAPI" />
             </a>
             <small>WORKSPACE</small>
             <nav>
@@ -192,6 +192,11 @@ function Workspace({ route }: { route: string }) {
           >
             <PanelLeft />
           </button>
+          {!open && (
+            <a className="compact-brand" href="#dashboard">
+              <img src={mark} alt="MAPI" />
+            </a>
+          )}
           <span className="crumb">
             워크스페이스 <ChevronRight />
           </span>

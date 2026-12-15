@@ -220,7 +220,7 @@ export function Comparison({ id, other }: { id: string; other: string }) {
         ) : (
           <>
             {coverage === "PARTIAL" && (
-              <div className="note">
+              <div className="note caution">
                 마스킹 또는 분석 한도로 일부만 비교했습니다. 보이지 않는 경로는
                 실제 삭제와 구분할 수 없습니다.
               </div>

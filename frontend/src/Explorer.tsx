@@ -197,7 +197,7 @@ export function Explorer({ id }: { id: string }) {
           o.shape ? (
             <>
               {o.shape.truncated && (
-                <div className="note">
+                <div className="note caution">
                   민감 필드 마스킹 또는 분석 한도로 일부 구조만 표시합니다.
                 </div>
               )}
