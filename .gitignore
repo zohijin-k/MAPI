@@ -44,3 +44,6 @@ out/
 node_modules/
 frontend/dist/
 *.local
+
+# Local submission archives
+/release/
