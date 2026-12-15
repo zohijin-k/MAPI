@@ -65,6 +65,8 @@ tasks.register('frontendBuild', Exec) {
 }
 tasks.named('processResources') {
     dependsOn frontendBuild
+    // Git archives omit empty resource directories. Keep the local JAR identical.
+    includeEmptyDirs = false
     from('frontend/dist') { into 'static' }
 }
 
