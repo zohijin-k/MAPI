@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ArrowRight, ChevronRight, GitCompareArrows } from "lucide-react";
 import { useData, type Diff, type Run, time, name, size } from "./model";
 import { Empty, Pager, Status, Title, Wait } from "./shared";
 
@@ -65,8 +64,12 @@ export function Runs({
                 <td>{size(r)}</td>
                 <td className="muted">{time(r.requestedAt)}</td>
                 <td>
-                  <a href={"#result/" + r.id} aria-label={"응답 보기 " + r.id}>
-                    <ChevronRight />
+                  <a
+                    href={"#result/" + r.id}
+                    className="link"
+                    aria-label={"응답 보기 " + r.id}
+                  >
+                    응답 보기
                   </a>
                 </td>
               </tr>
@@ -117,7 +120,6 @@ export function History({ apiId }: { apiId?: number }) {
               (location.hash = "compare/" + selected.map((r) => r.id).join("/"))
             }
           >
-            <GitCompareArrows />
             응답 비교 ({selected.length}/2)
           </button>
         </div>
@@ -174,10 +176,7 @@ export function Comparison({ id, other }: { id: string; other: string }) {
                 <th key={r.id}>
                   <a className="link" href={"#result/" + r.id}>
                     #{r.id}
-                    <span>
-                      {" "}
-                      · {time(r.requestedAt)} <ArrowRight />
-                    </span>
+                    <span> · {time(r.requestedAt)}</span>
                   </a>
                 </th>
               ))}

@@ -1,5 +1,4 @@
 import { type Run, time } from "./model";
-import { Layers, ListChecks } from "lucide-react";
 
 const causes: Record<string, string> = {
   "00": "정상 코드",
@@ -38,9 +37,7 @@ export function ProviderPanel({ run }: { run: Run }) {
   return (
     <section className="provider-panel">
       <header>
-        <h2>
-          <Layers /> {report.provider}
-        </h2>
+        <h2>{report.provider}</h2>
         <span>
           실행 당시 일일 사용량{" "}
           <b>
@@ -119,9 +116,7 @@ export function ProviderPanel({ run }: { run: Run }) {
         </div>
       </div>
       <div className="attempts">
-        <h3>
-          <ListChecks /> 전송 {attempts.length}회
-        </h3>
+        <h3>전송 {attempts.length}회</h3>
         {attempts.map((a, i) => (
           <span key={i}>
             {i ? "재시도" : "최초"} · {a.status ?? a.failure} · {a.durationMs}{" "}

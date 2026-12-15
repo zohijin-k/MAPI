@@ -16,20 +16,6 @@
   width: 222px;
   text-overflow: ellipsis;
 }
-.dashboard-range {
-  position: relative;
-}
-.dashboard-range svg {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  left: 13px;
-  pointer-events: none;
-  color: var(--muted);
-}
-.dashboard-range select {
-  padding-left: 39px;
-}
 .dashboard-controls .reset {
   margin-left: auto;
   background: transparent;
@@ -59,11 +45,6 @@
   font-size: 15px;
   min-height: 28px;
   padding: 4px 9px;
-}
-.range-summary svg,
-.outcome-note svg {
-  width: 14px;
-  height: 14px;
 }
 .metric-change {
   color: var(--muted);
@@ -152,9 +133,6 @@
   content: "·";
   margin-right: 6px;
 }
-.trend-foot svg {
-  width: 15px;
-}
 .outcomes {
   display: flex;
   flex-direction: column;
@@ -181,14 +159,14 @@
   padding: 4px 7px;
   color: var(--muted);
 }
-.legend button + button i {
-  background: #ef806a;
+.legend button:first-child span {
+  color: var(--blue);
+}
+.legend button:last-child span {
+  color: #be432e;
 }
 .legend button b {
   margin-left: auto;
-}
-.legend button:first-child b {
-  padding-left: 5px;
 }
 .outcome-note {
   text-align: center;
@@ -254,13 +232,12 @@
     grid-template-columns: 1fr 1fr auto;
     gap: 7px;
   }
+  .dashboard-range select {
+    width: 100%;
+  }
   .dashboard-controls > select {
     grid-column: 2/-1;
     width: 100%;
-  }
-  .dashboard-range select {
-    width: 100%;
-    padding-right: 4px;
   }
   .dashboard-controls button {
     font-size: 15px;
@@ -268,9 +245,6 @@
   }
   .dashboard-controls .reset {
     padding-inline: 3px;
-  }
-  .dashboard-controls .reset svg {
-    width: 14px;
   }
   .what-if {
     grid-template-columns: minmax(0, 1fr);
@@ -356,12 +330,10 @@
   .dashboard-controls .reset {
     padding-inline: 2px;
   }
-  .dashboard-range select {
-    padding-left: 8px;
+  .chart-tools {
+    gap: 3px;
   }
-  .dashboard-range svg {
-    display: none;
-  }
+  .chart-tools button,
   .chart-tools select {
     padding-inline: 4px;
   }
@@ -374,8 +346,5 @@
   .trend-foot {
     font-size: 13px;
     gap: 4px;
-  }
-  .trend-foot svg {
-    display: none;
   }
 }

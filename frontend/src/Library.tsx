@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { ChevronRight, Pencil, Play, Trash2, LoaderCircle } from "lucide-react";
 import {
   type Api,
   type Parameters,
@@ -66,17 +65,17 @@ export function Library({ catalog }: { catalog: Catalog }) {
                               수정
                             </a>
                             <a href={"#execute/" + a.id} className="button">
-                              <Play />
                               실행
                             </a>
                           </div>
                         </td>
                         <td>
                           <a
+                            className="link"
                             aria-label={a.name + " 상세"}
                             href={"#api/" + a.id}
                           >
-                            <ChevronRight />
+                            상세
                           </a>
                         </td>
                       </tr>
@@ -311,16 +310,11 @@ function Detail({ api, catalog }: { api: Api; catalog: Catalog }) {
   return (
     <>
       <Title title={api.name} sub={api.description || "API #" + api.id}>
-        <button onClick={remove}>
-          <Trash2 />
-          삭제
-        </button>
+        <button onClick={remove}>삭제</button>
         <a className="button" href={"#edit/" + api.id}>
-          <Pencil />
           수정
         </a>
         <a href={"#execute/" + api.id} className="button primary">
-          <Play />
           실행 준비
         </a>
       </Title>
@@ -475,17 +469,7 @@ function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
           {error && <div role="alert">{error}</div>}
           <div className="actions end">
             <button className="primary" disabled={busy || !ready}>
-              {busy ? (
-                <>
-                  <LoaderCircle className="spin" />
-                  응답 대기 중…
-                </>
-              ) : (
-                <>
-                  <Play />
-                  요청 전송
-                </>
-              )}
+              {busy ? "응답 대기 중…" : "요청 전송"}
             </button>
           </div>
         </section>

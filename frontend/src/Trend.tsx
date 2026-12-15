@@ -1,5 +1,4 @@
 import { useRef, useState, useLayoutEffect } from "react";
-import { ZoomIn, ZoomOut, MousePointer2 } from "lucide-react";
 import { type Run, name, time } from "./model";
 import { Empty } from "./shared";
 
@@ -89,7 +88,7 @@ export function Trend({
             disabled={items.length < 3}
             onClick={() => change([start + Math.floor(items.length / 2), end])}
           >
-            <ZoomIn />
+            확대
           </button>
           <button
             aria-label="구간 확대 해제"
@@ -97,7 +96,7 @@ export function Trend({
             disabled={!zoom}
             onClick={() => change(null)}
           >
-            <ZoomOut />
+            복원
           </button>
         </div>
       </header>
@@ -283,10 +282,7 @@ export function Trend({
         )}
       </div>
       <div className="trend-foot">
-        <MousePointer2 />
-        {zoom
-          ? "차트 확대 중 · " + items.length + "건"
-          : "드래그로 구간 확대"}{" "}
+        {zoom ? "차트 확대 중 · " + items.length + "건" : "드래그로 구간 확대"}{" "}
         <span>점을 눌러 응답 보기</span>
         {goal !== null && (
           <small className="goal-key">

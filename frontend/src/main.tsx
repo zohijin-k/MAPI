@@ -1,23 +1,11 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  BookOpen,
-  ChevronRight,
-  Database,
-  History as HistoryIcon,
-  Layers,
-  LayoutDashboard,
-  PanelLeft,
-  RefreshCw,
-  SquareCode,
-} from "lucide-react";
 import { type Api, type Catalog, useData } from "./model";
 import { Dashboard } from "./Dashboard";
 import { ApiPage, Editor, Library } from "./Library";
 import { Comparison, History } from "./History";
 import { Explorer } from "./Explorer";
 import { Title, Wait } from "./shared";
-import mark from "./mark.svg?no-inline";
 import "./style.css";
 import "./dashboard.css";
 const pages: Record<string, string> = {
@@ -128,12 +116,7 @@ function Workspace({ route }: { route: string }) {
   const catalog = useData<Catalog>("catalog"),
     apis = useData<Api[]>("apis?size=5");
   const [open, toggle] = useState(window.innerWidth >= 960);
-  const nav = [
-    ["dashboard", LayoutDashboard],
-    ["library", Layers],
-    ["history", HistoryIcon],
-    ["guide", BookOpen],
-  ] as const;
+  const nav = ["dashboard", "library", "history", "guide"] as const;
   const section = ["api", "new", "edit", "execute"].includes(page)
     ? "library"
     : ["result", "compare"].includes(page)
@@ -151,18 +134,16 @@ function Workspace({ route }: { route: string }) {
           />
           <aside className="sidebar">
             <a className="brand" href="#dashboard">
-              <img src={mark} alt="" />
               MAPI
             </a>
             <small>WORKSPACE</small>
             <nav>
-              {nav.map(([key, Icon]) => (
+              {nav.map((key) => (
                 <a
                   key={key}
                   className={key === section ? "active" : ""}
                   href={"#" + key}
                 >
-                  <Icon />
                   {pages[key]}
                 </a>
               ))}
@@ -174,7 +155,6 @@ function Workspace({ route }: { route: string }) {
                 <nav className="shortcuts">
                   {apis.data.map((a) => (
                     <a key={a.id} href={"#api/" + a.id}>
-                      <SquareCode />
                       <span>{a.name}</span>
                     </a>
                   ))}
@@ -182,7 +162,6 @@ function Workspace({ route }: { route: string }) {
               </>
             )}
             <div className="local">
-              <Database />
               <div>
                 <b>로컬 워크스페이스</b>
                 <p>{catalog.data.demo ? "임시 PostgreSQL" : "PostgreSQL"}</p>
@@ -194,27 +173,24 @@ function Workspace({ route }: { route: string }) {
       <div className="shell">
         <div className="top">
           <button
-            className="icon"
+            className="plain"
             aria-label="메뉴 전환"
             aria-expanded={open}
             onClick={() => toggle(!open)}
           >
-            <PanelLeft />
+            메뉴
           </button>
-          <span className="crumb">
-            워크스페이스 <ChevronRight />
-          </span>
+          <span className="crumb">워크스페이스 /</span>
           <b>{pages[page]}</b>
           <span className="mode">
-            <i />
             {catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용"}
           </span>
           <button
-            className="icon"
+            className="plain"
             aria-label="새로고침"
             onClick={() => location.reload()}
           >
-            <RefreshCw />
+            새로고침
           </button>
         </div>
         <main>

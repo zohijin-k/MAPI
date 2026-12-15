@@ -56,7 +56,7 @@ try {
   );
   await shot("dashboard");
   await click("link", "API 라이브러리");
-  await page.locator("table,.empty:has(svg.lucide-inbox)").first().waitFor();
+  await page.locator("table,.empty:not([role=status])").first().waitFor();
   await shot("library");
   await click("link", "API 등록");
   await page.getByLabel("서비스명").fill("기상 관측 실습");

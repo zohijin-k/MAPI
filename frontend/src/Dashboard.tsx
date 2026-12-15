@@ -1,16 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowRight,
-  Activity,
-  Boxes,
-  CircleCheck,
-  Timer,
-  CalendarDays,
-  RotateCcw,
-  SlidersHorizontal,
-  GitCompareArrows,
-  X,
-} from "lucide-react";
 import { request, type Run, type Stats, name } from "./model";
 import { Add, Empty, Title, Wait, Pager } from "./shared";
 import { Runs } from "./History";
@@ -159,8 +147,7 @@ function Results({
                   aria-label={label + "만 보기"}
                   onClick={() => toggle(id)}
                 >
-                  <i />
-                  {label}
+                  <span>{label}</span>
                   <b>{count}건</b>
                 </button>
               ))}
@@ -171,7 +158,7 @@ function Results({
               "범례를 선택해 지표와 이력을 필터링하세요."
             ) : (
               <button onClick={() => select("all")}>
-                {outcome === "success" ? "성공" : "실패"}만 표시 중 · 해제 <X />
+                {outcome === "success" ? "성공" : "실패"}만 표시 중 · 해제
               </button>
             )}
           </div>
@@ -197,34 +184,30 @@ function Metrics({
       label: "등록 API",
       value: registered,
       unit: "개",
-      Icon: Boxes,
       previous: undefined,
     },
     {
       label: filtered ? "선택 호출" : "전체 호출",
       value: stats.total,
       unit: "건",
-      Icon: Activity,
       previous: prior?.total,
     },
     {
       label: "성공률",
       value: stats.rate,
       unit: "%",
-      Icon: CircleCheck,
       previous: prior?.rate,
     },
     {
       label: "평균 응답 시간",
       value: stats.mean,
       unit: "ms",
-      Icon: Timer,
       previous: prior?.mean,
     },
   ];
   return (
     <section className="metrics">
-      {metrics.map(({ label, value, unit, Icon, previous }, i) => {
+      {metrics.map(({ label, value, unit, previous }, i) => {
         const digits = i < 2 ? 0 : 1;
         const delta =
           value != null && previous != null
@@ -232,10 +215,7 @@ function Metrics({
             : null;
         return (
           <div key={label}>
-            <span>
-              <Icon />
-              {label}
-            </span>
+            <span>{label}</span>
             <strong>
               {value?.toFixed(digits) ?? "—"} <small>{unit}</small>
             </strong>
@@ -342,7 +322,6 @@ function Analysis({ registered, runs }: Snapshot) {
       </Title>
       <div className="dashboard-controls">
         <div className="dashboard-range">
-          <CalendarDays />
           <select
             aria-label="조회 기간"
             value={range}
@@ -391,14 +370,12 @@ function Analysis({ registered, runs }: Snapshot) {
             })
           }
         >
-          <GitCompareArrows />
           기간 비교
         </button>
         <button
           aria-pressed={simulation}
           onClick={() => patch({ simulation: !simulation })}
         >
-          <SlidersHorizontal />
           응답 목표
         </button>
         <button
@@ -408,7 +385,6 @@ function Analysis({ registered, runs }: Snapshot) {
             resetTrend((v) => v + 1);
           }}
         >
-          <RotateCcw />
           초기화
         </button>
       </div>
@@ -456,7 +432,7 @@ function Analysis({ registered, runs }: Snapshot) {
               aria-label="결과 필터 해제"
               onClick={() => patch({ outcome: "all" })}
             >
-              {outcome === "success" ? "성공" : "실패"}만 보기 <X />
+              {outcome === "success" ? "성공" : "실패"}만 보기 해제
             </button>
           )}
         </div>
@@ -513,7 +489,7 @@ function Analysis({ registered, runs }: Snapshot) {
         <header>
           <h2>최근 호출</h2>
           <a href="#history" className="link">
-            전체 이력 <ArrowRight />
+            전체 이력
           </a>
         </header>
         {current.length ? (

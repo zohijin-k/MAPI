@@ -1,13 +1,6 @@
 import { ProviderPanel } from "./ProviderPanel";
 import { useState } from "react";
 import {
-  Braces,
-  ChevronDown,
-  ChevronRight,
-  FileCode2,
-  ListTree,
-} from "lucide-react";
-import {
   type Run,
   type TreeNode,
   explain,
@@ -58,7 +51,7 @@ function Tree({ nodes }: { nodes: TreeNode[] }) {
         <div className={"node " + (current === i ? "selected" : "")}>
           {children.length ? (
             <button
-              aria-label={key + " 펼침 전환"}
+              aria-label={key + (expanded ? " 접기" : " 펼치기")}
               aria-expanded={expanded}
               onClick={() =>
                 collapse(
@@ -66,7 +59,7 @@ function Tree({ nodes }: { nodes: TreeNode[] }) {
                 )
               }
             >
-              {expanded ? <ChevronDown /> : <ChevronRight />}
+              {expanded ? "접기" : "펼치기"}
             </button>
           ) : (
             <span />
@@ -89,10 +82,7 @@ function Tree({ nodes }: { nodes: TreeNode[] }) {
         <ul>{branch(0)}</ul>
       </div>
       <aside className="inspector">
-        <h3>
-          <Braces />
-          노드 상세
-        </h3>
+        <h3>노드 상세</h3>
         <p>구조 경로</p>
         <code>{path(nodes, current)}</code>
         <p>관찰 타입</p>
@@ -187,7 +177,6 @@ export function Explorer({ id }: { id: string }) {
       <section>
         <div className="tabs">
           <button aria-pressed={tab === "tree"} onClick={() => change("tree")}>
-            <ListTree />
             {o.format === "XML"
               ? "XML 구조 맵"
               : o.report && !o.shape
@@ -198,7 +187,6 @@ export function Explorer({ id }: { id: string }) {
             aria-pressed={tab === "headers"}
             onClick={() => change("headers")}
           >
-            <FileCode2 />
             요청·응답 헤더
           </button>
         </div>

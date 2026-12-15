@@ -69,13 +69,6 @@ a:hover,
 .rowName:hover {
   color: var(--blue);
 }
-svg {
-  height: 18px;
-  width: 18px;
-  flex-shrink: 0;
-  vertical-align: middle;
-  stroke-width: 1.8;
-}
 code {
   font:
     15px/1.5 ui-monospace,
@@ -160,7 +153,6 @@ hr {
   border-top: 1px solid var(--line);
   margin: 0;
 }
-.icon,
 .plain {
   border: none;
   min-height: 34px;
@@ -184,15 +176,10 @@ hr {
   overflow: auto;
 }
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: block;
   padding: 15px 12px 20px;
   font: 850 25px/1.2 system-ui;
   letter-spacing: -0.9px;
-}
-.brand img {
-  width: 33px;
 }
 .sidebar small {
   font-size: 13px;
@@ -227,10 +214,6 @@ nav a.active {
   color: var(--blue);
   font-weight: 700;
 }
-nav svg {
-  width: 19px;
-  height: 19px;
-}
 .shortcuts a {
   padding-block: 7px;
   font-size: 16px;
@@ -243,10 +226,6 @@ nav svg {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.shortcuts svg {
-  color: #7d91ae;
-  width: 16px;
-}
 .local {
   margin-top: auto;
   border-top: 1px solid var(--line);
@@ -255,9 +234,6 @@ nav svg {
   gap: 12px;
   padding: 13px 8px;
   font-size: 15px;
-}
-.local svg {
-  color: var(--blue);
 }
 .local p {
   font-size: 14px;
@@ -286,10 +262,6 @@ nav svg {
   border-left: 1px solid var(--line);
   padding-left: 18px;
 }
-.crumb svg,
-.link svg {
-  width: 15px;
-}
 .mode {
   margin-left: auto;
   color: #27518d;
@@ -297,16 +269,6 @@ nav svg {
   padding: 5px 10px;
   border-radius: 6px;
   font-size: 14px;
-}
-i {
-  display: inline-block;
-  border-radius: 50%;
-  width: 7px;
-  height: 7px;
-  background: currentColor;
-}
-.mode i {
-  background: var(--blue);
 }
 main {
   max-width: 1640px;
@@ -378,14 +340,6 @@ td .button {
   font-weight: 550;
   color: #51617b;
 }
-.metrics svg {
-  color: #2063e5;
-  width: 19px;
-  height: 19px;
-}
-.metrics > div:nth-child(3) svg {
-  color: #039575;
-}
 .metrics strong {
   font-size: 34px;
   display: block;
@@ -427,11 +381,6 @@ td .button {
   fill: var(--ink);
   letter-spacing: -0.8px;
 }
-.donut i {
-  background: #2766ec;
-  width: 10px;
-  height: 10px;
-}
 .scroll {
   overflow: auto;
 }
@@ -460,9 +409,6 @@ td:first-child {
 th:last-child,
 td:last-child {
   padding-right: 18px;
-}
-td:last-child svg {
-  color: #7a8ba3;
 }
 td p,
 .rowName {
@@ -540,11 +486,6 @@ table:last-child {
   flex-direction: column;
   min-height: 128px;
   text-align: center;
-}
-.empty svg {
-  width: 30px;
-  height: 30px;
-  color: #8097b8;
 }
 .pad {
   padding: 17px;
@@ -679,7 +620,9 @@ ul {
 }
 .node span,
 .node button:first-child {
-  width: 32px;
+  width: 52px;
+  color: var(--blue);
+  font-size: 14px;
 }
 .node code {
   font-weight: 600;
@@ -705,14 +648,6 @@ ul {
   padding: 10px 16px;
   border-top: 1px solid var(--line);
   font-size: 15px;
-}
-.spin {
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 @media (max-width: 1180px) {
   main {
@@ -886,7 +821,6 @@ ul {
     overflow-wrap: anywhere;
   }
   .diff .link span,
-  .diff .status i,
   .changes thead,
   .runs thead,
   .library thead {
@@ -969,7 +903,6 @@ ul {
   align-items: center;
   gap: 10px;
 }
-.provider-panel svg,
 .page-count strong {
   color: var(--blue);
 }
@@ -1054,5 +987,14 @@ ul {
   }
   .runs td:has(.rowName) {
     flex-basis: calc(100% - 148px);
+  }
+}
+
+@media (max-width: 480px) {
+  .top > b {
+    display: none;
+  }
+  .top .plain {
+    padding-inline: 6px;
   }
 }
