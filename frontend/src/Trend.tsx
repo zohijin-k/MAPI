@@ -35,9 +35,9 @@ export function Trend({
   const step = 10 ** Math.floor(Math.log10(peak / 4));
   const ceiling = Math.ceil(peak / 4 / step) * 4 * step;
   const left = width < 380 ? 45 : 55,
-    right = width - 24,
-    top = 24,
-    bottom = 185;
+    right = width - 27,
+    top = 22,
+    bottom = 165;
   const x = (i: number) =>
     items.length === 1
       ? (left + right) / 2
@@ -62,7 +62,7 @@ export function Trend({
   const point = hover === null ? null : items[hover];
   const tick = Math.max(
     1,
-    Math.ceil(items.length / Math.max(2, Math.floor((right - left) / 58))),
+    Math.ceil(items.length / Math.max(2, Math.floor((right - left) / 65))),
   );
   return (
     <section className="trend">
@@ -107,7 +107,7 @@ export function Trend({
         ) : (
           <svg
             width={width}
-            height="218"
+            height="196"
             className="trend-plot"
             tabIndex={0}
             role="group"
@@ -169,7 +169,7 @@ export function Trend({
                 <stop offset="100%" stopColor="#3074ed" stopOpacity=".02" />
               </linearGradient>
             </defs>
-            <text x={left - 10} y={11} textAnchor="end">
+            <text x={left - 10} y={12} textAnchor="end">
               ms
             </text>
             {[0, 1, 2, 3, 4].map((k) => {
@@ -235,7 +235,7 @@ export function Trend({
                   strokeWidth="1.5"
                 />
                 {i % tick === 0 && (
-                  <text x={x(i)} y="206" textAnchor="middle">
+                  <text x={x(i)} y="187" textAnchor="middle">
                     #{r.id}
                   </text>
                 )}
@@ -252,7 +252,7 @@ export function Trend({
               />
             )}
             {point && hover !== null && (
-              <g stroke="#516683" strokeDasharray="4 3">
+              <g pointerEvents="none" stroke="#516683" strokeDasharray="4 3">
                 <line x1={x(hover)} x2={x(hover)} y1={top} y2={bottom} />
                 <line
                   x1={left}

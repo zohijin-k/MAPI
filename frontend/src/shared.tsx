@@ -13,14 +13,14 @@ export function Title({
   children,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
   children?: ReactNode;
 }) {
   return (
     <div className="title">
       <div>
         <h1>{title}</h1>
-        <p>{sub}</p>
+        {sub && <p>{sub}</p>}
       </div>
       <div className="actions">{children}</div>
     </div>

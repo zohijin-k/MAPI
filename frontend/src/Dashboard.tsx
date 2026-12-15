@@ -337,10 +337,7 @@ function Analysis({ registered, runs }: Snapshot) {
   const pageIndex = Math.min(page, Math.max(0, Math.ceil(stats.total / 6) - 1));
   return (
     <>
-      <Title
-        title="대시보드"
-        sub="저장된 실행 이력으로 응답 시간과 성공률을 살펴보세요."
-      >
+      <Title title="대시보드">
         <Add />
       </Title>
       <div className="dashboard-controls">
@@ -451,7 +448,7 @@ function Analysis({ registered, runs }: Snapshot) {
           )}
           {compare && (
             <span>
-              직전 동일 기간　{dates.previousLabel} · {prior.total}건
+              직전 기간　{dates.previousLabel} · {prior.total}건
             </span>
           )}
           {outcome !== "all" && (
@@ -474,9 +471,7 @@ function Analysis({ registered, runs }: Snapshot) {
         <section className="what-if">
           <div>
             <h2>응답 목표 시뮬레이션</h2>
-            <small>
-              실패한 호출도 포함합니다. 실제 제한 시간은 바뀌지 않습니다.
-            </small>
+            <small>실패 포함 · 실제 제한 시간은 유지됩니다.</small>
           </div>
           <label>
             목표 <b>{goal.toLocaleString()} ms</b>

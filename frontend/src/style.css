@@ -1,6 +1,6 @@
 :root {
   font:
-    14px/1.55 -apple-system,
+    17px/1.45 -apple-system,
     BlinkMacSystemFont,
     "Apple SD Gothic Neo",
     "Malgun Gothic",
@@ -9,7 +9,7 @@
   background: #f6f8fc;
   --blue: #155ae5;
   --ink: #142039;
-  --muted: #5e6e86;
+  --muted: #50617a;
   --line: #e2e7f0;
   --soft: #f6f9fd;
   font-variant-numeric: tabular-nums;
@@ -35,7 +35,7 @@ dt {
   color: var(--muted);
 }
 small {
-  font-size: 13px;
+  font-size: 15px;
 }
 h1,
 h2,
@@ -45,20 +45,20 @@ strong {
   color: var(--ink);
 }
 h1 {
-  font-size: 28px;
+  font-size: 30px;
   line-height: 1.35;
   letter-spacing: -1px;
   overflow-wrap: anywhere;
 }
 h2 {
-  font-size: 17px;
+  font-size: 20px;
   letter-spacing: -0.45px;
 }
 h3 {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 15px;
+  font-size: 17px;
 }
 a {
   color: inherit;
@@ -78,7 +78,7 @@ svg {
 }
 code {
   font:
-    13px/1.6 ui-monospace,
+    15px/1.5 ui-monospace,
     SFMono-Regular,
     Consolas,
     monospace;
@@ -95,7 +95,7 @@ select,
   min-height: 39px;
   border: 1px solid #d4dce9;
   border-radius: 8px;
-  padding: 8px 13px;
+  padding: 6px 12px;
 }
 button,
 select,
@@ -187,7 +187,7 @@ hr {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 23px 12px 36px;
+  padding: 15px 12px 20px;
   font: 850 25px/1.2 system-ui;
   letter-spacing: -0.9px;
 }
@@ -195,14 +195,14 @@ hr {
   width: 33px;
 }
 .sidebar small {
-  font-size: 11px;
+  font-size: 13px;
   color: #738098;
   letter-spacing: 1.25px;
   font-weight: 650;
-  padding: 0 12px 12px;
+  padding: 0 12px 7px;
 }
 .sidebar hr {
-  margin: 26px 0;
+  margin: 16px 0;
 }
 nav {
   display: grid;
@@ -212,10 +212,10 @@ nav a {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 13px;
+  padding: 9px 12px;
   border-radius: 8px;
   color: #47566e;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 550;
 }
 nav a:hover,
@@ -232,8 +232,8 @@ nav svg {
   height: 19px;
 }
 .shortcuts a {
-  padding-block: 9px;
-  font-size: 14px;
+  padding-block: 7px;
+  font-size: 16px;
   font-weight: 450;
   min-width: 0;
   gap: 10px;
@@ -253,14 +253,14 @@ nav svg {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 20px 10px;
-  font-size: 13px;
+  padding: 13px 8px;
+  font-size: 15px;
 }
 .local svg {
   color: var(--blue);
 }
 .local p {
-  font-size: 12px;
+  font-size: 14px;
 }
 .open .shell {
   margin-left: 226px;
@@ -269,14 +269,14 @@ nav svg {
   display: none;
 }
 .top {
-  height: 64px;
+  height: 52px;
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   gap: 12px;
   background: white;
-  padding: 0 32px;
-  font-size: 13px;
+  padding: 0 20px;
+  font-size: 15px;
 }
 .crumb {
   display: flex;
@@ -296,7 +296,7 @@ nav svg {
   background: #eef5ff;
   padding: 5px 10px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 14px;
 }
 i {
   display: inline-block;
@@ -309,12 +309,12 @@ i {
   background: var(--blue);
 }
 main {
-  max-width: 1420px;
-  padding: 32px 40px 64px;
+  max-width: 1640px;
+  padding: 16px 22px 32px;
   margin: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
+  gap: 14px;
 }
 .title,
 header,
@@ -333,7 +333,7 @@ header {
   justify-content: space-between;
 }
 .title p {
-  margin-top: 6px;
+  margin-top: 3px;
   overflow-wrap: anywhere;
 }
 .title > div,
@@ -351,21 +351,21 @@ section {
   box-shadow: 0 2px 4px #0d224303;
 }
 header {
-  padding: 20px 24px;
+  padding: 12px 18px;
 }
 header select,
 td .button {
-  font-size: 13px;
+  font-size: 15px;
   min-height: 34px;
   padding: 6px 10px;
 }
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  padding: 24px 0;
+  padding: 14px 0;
 }
 .metrics > div {
-  padding: 0 28px;
+  padding: 0 20px;
   border-left: 1px solid var(--line);
 }
 .metrics > div:first-child {
@@ -387,27 +387,27 @@ td .button {
   color: #039575;
 }
 .metrics strong {
-  font-size: 30px;
+  font-size: 34px;
   display: block;
   letter-spacing: -1px;
   line-height: 1.2;
-  margin-top: 12px;
+  margin-top: 4px;
 }
 .metrics small {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 500;
 }
 .charts {
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr);
-  gap: 22px;
+  gap: 14px;
 }
 .charts header {
-  padding-bottom: 10px;
+  padding-bottom: 6px;
 }
 .donut text {
-  fill: #65748b;
-  font-size: 12px;
+  fill: var(--muted);
+  font-size: 17px;
 }
 .donut {
   display: flex;
@@ -423,7 +423,7 @@ td .button {
 }
 .donut .percent {
   font-weight: 700;
-  font-size: 25px;
+  font-size: 26px;
   fill: var(--ink);
   letter-spacing: -0.8px;
 }
@@ -443,23 +443,23 @@ table {
 }
 th,
 td {
-  padding: 14px 16px;
+  padding: 9px 12px;
   border-top: 1px solid #e9edf4;
 }
 th {
   color: #566781;
-  font-size: 13px;
+  font-size: 15px;
   background: #f8fafd;
   font-weight: 600;
-  padding-block: 11px;
+  padding-block: 8px;
 }
 th:first-child,
 td:first-child {
-  padding-left: 24px;
+  padding-left: 18px;
 }
 th:last-child,
 td:last-child {
-  padding-right: 24px;
+  padding-right: 18px;
 }
 td:last-child svg {
   color: #7a8ba3;
@@ -475,7 +475,7 @@ td p,
   font-weight: 600;
 }
 td p {
-  font-size: 13px;
+  font-size: 15px;
 }
 section > .scroll:last-child,
 table:last-child {
@@ -489,8 +489,8 @@ table:last-child {
 .pill,
 .status {
   border-radius: 5px;
-  padding: 4px 8px;
-  font-size: 12px;
+  padding: 3px 8px;
+  font-size: 14px;
   font-weight: 650;
   letter-spacing: 0;
 }
@@ -534,11 +534,11 @@ table:last-child {
   justify-content: center;
   color: var(--muted);
   gap: 14px;
-  padding: 22px;
+  padding: 12px;
 }
 .empty {
   flex-direction: column;
-  min-height: 178px;
+  min-height: 128px;
   text-align: center;
 }
 .empty svg {
@@ -547,16 +547,16 @@ table:last-child {
   color: #8097b8;
 }
 .pad {
-  padding: 26px;
+  padding: 17px;
 }
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 19px;
+  gap: 13px;
 }
 .stack h2 + p,
 .stack label + p {
-  margin-top: -11px;
+  margin-top: -6px;
 }
 .fields {
   display: flex;
@@ -613,7 +613,7 @@ dd a.link {
   display: contents;
 }
 .summary {
-  gap: 14px 34px;
+  gap: 10px 22px;
   color: var(--muted);
 }
 .summary b {
@@ -621,13 +621,13 @@ dd a.link {
 }
 .tabs {
   border-bottom: 1px solid var(--line);
-  padding: 0 18px;
+  padding: 0 12px;
 }
 .tabs button {
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 0;
-  padding: 17px 10px;
+  padding: 11px 10px;
   color: var(--muted);
 }
 .tabs [aria-pressed="true"] {
@@ -639,7 +639,7 @@ dd a.link {
   grid-template-columns: minmax(0, 1fr) minmax(270px, 33%);
 }
 .tree {
-  padding: 15px 22px;
+  padding: 10px 15px;
   overflow: auto;
   max-height: 560px;
 }
@@ -686,25 +686,25 @@ ul {
 }
 .node b {
   font:
-    600 11px ui-monospace,
+    600 13px ui-monospace,
     monospace;
   padding: 3px 7px;
 }
 .inspector {
-  padding: 25px;
+  padding: 16px;
   border-left: 1px solid var(--line);
 }
 .inspector p {
-  margin: 22px 0 6px;
-  font-size: 13px;
+  margin: 14px 0 4px;
+  font-size: 15px;
 }
 .inspector hr {
-  margin: 22px 0;
+  margin: 14px 0;
 }
 .foot {
-  padding: 15px 23px;
+  padding: 10px 16px;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: 15px;
 }
 .spin {
   animation: spin 1s linear infinite;
@@ -716,10 +716,10 @@ ul {
 }
 @media (max-width: 1180px) {
   main {
-    padding: 24px;
+    padding: 14px 16px;
   }
   .metrics > div {
-    padding: 0 18px;
+    padding: 0 12px;
   }
   .charts {
     gap: 14px;
@@ -736,6 +736,9 @@ ul {
   }
 }
 @media (max-width: 959px) {
+  :root {
+    font-size: 16px;
+  }
   .open .shell {
     margin-left: 0;
   }
@@ -758,7 +761,7 @@ ul {
     grid-template-columns: 1fr;
   }
   .donut svg {
-    max-width: 143px;
+    max-width: 160px;
   }
   .donut {
     padding: 6px 0 18px;
@@ -777,46 +780,46 @@ ul {
 }
 @media (max-width: 650px) {
   main {
-    padding: 21px 14px;
-    gap: 15px;
+    padding: 12px 10px 22px;
+    gap: 11px;
   }
   .crumb {
     display: none;
   }
   .top {
     gap: 5px;
-    height: 56px;
+    height: 48px;
     padding: 0 9px;
   }
   .mode {
-    font-size: 11px;
+    font-size: 13px;
   }
   .metrics {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 0;
-    row-gap: 15px;
-    padding-block: 17px;
+    row-gap: 11px;
+    padding-block: 11px;
   }
   .metrics > div:nth-child(odd) {
     border: 0;
   }
   .metrics strong {
-    font-size: 24px;
-    margin-top: 7px;
+    font-size: 27px;
+    margin-top: 3px;
   }
   .metrics span {
-    font-size: 13px;
+    font-size: 15px;
   }
   h1 {
-    font-size: 24px;
+    font-size: 27px;
   }
   .title p {
-    font-size: 13px;
+    font-size: 15px;
   }
   .pad,
   header,
   .inspector {
-    padding: 17px;
+    padding: 13px;
   }
   .title .actions {
     gap: 5px;
@@ -832,15 +835,15 @@ ul {
     gap: 0;
   }
   .tabs button {
-    padding: 14px 7px;
-    font-size: 13px;
+    padding: 10px 7px;
+    font-size: 15px;
   }
   .button,
   button {
     padding-inline: 10px;
   }
   .summary {
-    gap: 15px;
+    gap: 11px;
   }
   .actions {
     gap: 7px;
@@ -849,7 +852,7 @@ ul {
     min-height: 41px;
   }
   .stack {
-    gap: 16px;
+    gap: 11px;
   }
   dl {
     grid-template-columns: 1fr;
@@ -873,7 +876,7 @@ ul {
 @media (max-width: 700px) {
   .diff {
     table-layout: fixed;
-    font-size: 12px;
+    font-size: 14px;
   }
   .diff td,
   .diff th {
@@ -898,8 +901,8 @@ ul {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 9px;
-    padding: 14px;
+    gap: 6px;
+    padding: 10px 12px;
     border-top: 1px solid var(--line);
   }
   .runs tr td,
@@ -921,7 +924,7 @@ ul {
   .runs td:nth-last-child(4),
   .runs td:nth-last-child(3),
   .runs td:nth-last-child(2) {
-    font-size: 12px;
+    font-size: 14px;
     color: var(--muted);
   }
   .runs td:nth-last-child(2) {
@@ -958,7 +961,7 @@ ul {
 .provider-panel header span,
 .attempts {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
 }
 .provider-panel h2,
 .attempts {
@@ -976,30 +979,30 @@ ul {
 }
 .provider-columns > div {
   min-width: 0;
-  padding: 20px 24px;
+  padding: 12px 18px;
 }
 .provider-columns > div + div {
   border-left: 1px solid var(--line);
 }
 .provider-columns h3 {
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 .provider-columns dl {
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 7px 14px;
+  gap: 5px 10px;
 }
 .provider-columns dd {
   text-align: right;
 }
 .provider-columns dt code {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   margin-left: 4px;
 }
 .provider-columns .note {
-  margin-top: 12px;
+  margin-top: 4px;
   padding: 9px 12px;
-  font-size: 13px;
+  font-size: 15px;
 }
 .page-count strong {
   font-size: 26px;
@@ -1010,7 +1013,7 @@ ul {
   flex-wrap: wrap;
   gap: 8px 22px;
   border-top: 1px solid var(--line);
-  padding: 13px 24px;
+  padding: 10px 16px;
   border-radius: 0 0 14px 14px;
 }
 .attempts b {
@@ -1022,10 +1025,34 @@ ul {
   }
   .provider-columns > div,
   .attempts {
-    padding: 14px 17px;
+    padding: 11px 13px;
   }
   .provider-columns > div + div {
     border-left: 0;
     border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 380px) {
+  .top {
+    font-size: 14px;
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .mode {
+    padding-inline: 5px;
+  }
+  .metrics > div {
+    padding-inline: 9px;
+  }
+  .metrics span {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .metrics strong {
+    font-size: 25px;
+  }
+  .runs td:has(.rowName) {
+    flex-basis: calc(100% - 148px);
   }
 }
