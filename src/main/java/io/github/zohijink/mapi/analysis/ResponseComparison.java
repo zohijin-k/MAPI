@@ -25,14 +25,22 @@ public record ResponseComparison(ExecutionResponse before, ExecutionResponse aft
             coverage = "UNAVAILABLE";
         } else {
             if (left.shape().truncated() || right.shape().truncated()) coverage = "PARTIAL";
-            var first = types(left.shape());
-            var second = types(right.shape());
+            Set<String> arrayPaths = new HashSet<>();
+            var first = types(left.shape(), arrayPaths);
+            var second = types(right.shape(), arrayPaths);
             var paths = new TreeSet<>(first.keySet());
             paths.addAll(second.keySet());
             for (String path : paths) {
                 var oldTypes = first.getOrDefault(path, Set.of());
                 var newTypes = second.getOrDefault(path, Set.of());
-                if (!oldTypes.equals(newTypes)) {
+                // A missing path or array member type may be beyond the observation limit.
+                // Only a complete side can establish absence. A single non-array path
+                // observed on both sides still has an unambiguous type.
+                boolean added = !left.shape().truncated() && !oldTypes.containsAll(newTypes);
+                boolean removed = !right.shape().truncated() && !newTypes.containsAll(oldTypes);
+                boolean direct = !arrayPaths.contains(path) && !oldTypes.isEmpty() && !newTypes.isEmpty()
+                        && !oldTypes.equals(newTypes);
+                if (added || removed || direct) {
                     String kind = oldTypes.isEmpty() ? "ADDED" : newTypes.isEmpty() ? "REMOVED" : "TYPE";
                     changes.add(new Change(path, kind, oldTypes, newTypes));
                 }
@@ -43,7 +51,7 @@ public record ResponseComparison(ExecutionResponse before, ExecutionResponse aft
     }
 
     // Array order and repetition are data changes. Merge types seen at every wildcard path.
-    private static Map<String, Set<String>> types(ResponseAnalyzer.Shape shape) {
+    private static Map<String, Set<String>> types(ResponseAnalyzer.Shape shape, Set<String> arrayPaths) {
         Map<String, Set<String>> result = new TreeMap<>();
         List<String> paths = new ArrayList<>();
         for (var node : shape.nodes()) {
@@ -51,7 +59,10 @@ public record ResponseComparison(ExecutionResponse before, ExecutionResponse aft
             if (node.parent() != null) {
                 String parent = paths.get(node.parent());
                 if (parent == null || (node.field() == null && node.index() == null)) path = null;
-                else path = parent + (node.index() != null ? "[*]" : "[" + JSON.writeValueAsString(node.field()) + "]");
+                else {
+                    path = parent + (node.index() != null ? "[*]" : "[" + JSON.writeValueAsString(node.field()) + "]");
+                    if (node.index() != null || arrayPaths.contains(parent)) arrayPaths.add(path);
+                }
             }
             paths.add(path);
             if (path != null) result.computeIfAbsent(path, key -> new TreeSet<>()).add(node.type());

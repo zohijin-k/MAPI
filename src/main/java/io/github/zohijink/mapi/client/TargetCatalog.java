@@ -3,14 +3,20 @@ package io.github.zohijink.mapi.client;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.apache.hc.client5.http.impl.InMemoryDnsResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriUtils;
 
 @Component
 public class TargetCatalog {
+    private static final Pattern CREDENTIAL = Pattern.compile(
+            "(?i)(?:service[-_]?key|api[-_]?key|(?:access[-_]?|refresh[-_]?)?token|authorization|cookie|password)"
+                    + "[\"']?\\s*[:=]|\\bbearer\\s+[a-z0-9._~+/-]+=*");
     private final Map<String, URI> targets;
     private final InMemoryDnsResolver resolver = new InMemoryDnsResolver();
 
@@ -50,7 +56,7 @@ public class TargetCatalog {
                 || !uri.getHost().matches("[a-z0-9.-]+\\.[a-z]{2,63}")
                 || uri.getHost().endsWith(".localhost") || uri.getHost().endsWith(".local")
                 || !uri.getHost().equals(uri.getRawAuthority()) || uri.getPort() != -1 || uri.getRawUserInfo() != null
-                || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+                || uri.getRawQuery() != null || uri.getRawFragment() != null || containsCredential(url)) {
             throw invalidTarget();
         }
         resolver.add(uri.getHost(), publicAddress(ip));
@@ -58,6 +64,7 @@ public class TargetCatalog {
     }
 
     TargetCatalog(Map<String, URI> targets, InetAddress address) {
+        if (!address.isLoopbackAddress()) throw invalidTarget();
         this.targets = Map.copyOf(targets);
         targets.values().forEach(uri -> resolver.add(uri.getHost(), address));
     }
@@ -81,8 +88,18 @@ public class TargetCatalog {
     public boolean containsCredential(String value) {
         if (value == null) return false;
         String key = System.getenv("MAPI_SERVICE_KEY");
-        return value.matches("(?is).*servicekey\\s*(=|:|%3d).*")
-                || (key != null && !key.isBlank() && (value.contains(key) || value.contains(Provider.encode(key))));
+        if (CREDENTIAL.matcher(value).find() || (key != null && !key.isBlank() && value.contains(key))) return true;
+        if (!value.contains("%")) return false;
+        // Decode percent escapes without treating '+' in credentials as a space.
+        String decoded = UriUtils.decode(value.replaceAll("%(?![0-9a-fA-F]{2})", "%25"), StandardCharsets.UTF_8);
+        return CREDENTIAL.matcher(decoded).find() || (key != null && !key.isBlank() && decoded.contains(key));
+    }
+
+    boolean permitsRegularGet(URI target) {
+        if (target.getRawFragment() != null || containsCredential(target.getRawQuery())) return false;
+        String requested = target.toASCIIString().split("[?]", 2)[0];
+        return targets.entrySet().stream().anyMatch(entry -> Provider.find(entry.getKey()) == null
+                && entry.getValue().toASCIIString().equals(requested));
     }
 
     public URI lookup(String name) {

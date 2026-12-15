@@ -47,7 +47,7 @@ public class ProviderExecution {
                 if (start == null) start = result.start();
                 var status = result.status();
                 var retryAfter = result.headers().get("Retry-After");
-                if (Integer.valueOf(429).equals(status) || (status != null && status >= 500 && retryAfter != null)) {
+                if (Integer.valueOf(429).equals(status) || retryAfter != null) {
                     delay = retryAfter == null ? 60 : Math.max(1, Long.parseLong(retryAfter));
                 }
                 analysis = result.failure() == null ? analyzer.inspect(provider, result.bytes())

@@ -17,6 +17,12 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(409).body(new Error("CONFLICT", "Reload and try again"));
     }
 
+    @ExceptionHandler(io.github.zohijink.mapi.service.ExecutionService.SaveFailed.class)
+    ResponseEntity<Error> saveFailed() {
+        return ResponseEntity.internalServerError().body(new Error("EXECUTION_SAVE_FAILED",
+                "Execution attempted. Check history before retrying."));
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Error> unexpected(Exception e) {
         if (e instanceof org.springframework.web.ErrorResponse error) {

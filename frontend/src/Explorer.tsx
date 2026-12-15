@@ -151,6 +151,7 @@ export function Explorer({ id }: { id: string }) {
         </div>
         <div className="summary">
           <Status run={r} />
+          <span>이력 저장 완료 · MAPI 201</span>
           <span>
             응답 시간 <b>{r.durationMs} ms</b>
           </span>
@@ -179,7 +180,7 @@ export function Explorer({ id }: { id: string }) {
           <button aria-pressed={tab === "tree"} onClick={() => change("tree")}>
             {o.format === "XML"
               ? "XML 구조 맵"
-              : o.report && !o.shape
+              : !o.shape
                 ? "구조 맵"
                 : "JSON 구조 맵"}
           </button>

@@ -138,13 +138,26 @@ export async function request<T>(
   if (!r.ok) {
     const err = await r.json().catch(() => ({}));
     const message =
-      r.status === 404
-        ? "저장된 항목을 찾을 수 없습니다."
-        : r.status === 422
-          ? "실행 가능한 GET 대상을 선택하세요."
-          : err.message || "요청을 처리하지 못했습니다.";
+      err.code === "EXECUTION_SAVE_FAILED"
+        ? "전송을 시도했지만 이력 저장을 확인하지 못했습니다. 예산이 차감됐을 수 있습니다. 재전송 전에 이력을 확인하세요."
+        : r.status >= 500
+          ? "처리 결과를 확인할 수 없습니다. 다시 보내기 전에 호출 이력을 확인하세요."
+          : r.status === 404
+            ? "저장된 항목을 찾을 수 없습니다."
+            : r.status === 422
+              ? "실행 가능한 GET 대상을 선택하세요."
+              : r.status === 409 || r.status === 429
+                ? err.code === "REQUEST_REJECTED"
+                  ? err.message
+                  : "변경 사항을 새로고침해 주세요."
+                : r.status === 400
+                  ? "입력값, 허용된 파라미터와 인증정보 포함 여부를 확인하세요."
+                  : "요청을 처리하지 못했습니다.";
     throw new Error(
-      `${r.status} · ${message} (요청 ${r.headers.get("X-Request-Id")})`,
+      `${r.status} · ${message}` +
+        (r.headers.has("X-Request-Id")
+          ? ` (요청 ${r.headers.get("X-Request-Id")})`
+          : ""),
     );
   }
   if (r.status === 204) return undefined as T;

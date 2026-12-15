@@ -243,7 +243,7 @@ export function Comparison({ id, other }: { id: string; other: string }) {
                             {c.kind === "ADDED"
                               ? "추가"
                               : c.kind === "REMOVED"
-                                ? "삭제"
+                                ? "미관찰"
                                 : "타입 변경"}
                           </b>
                         </td>
@@ -258,13 +258,18 @@ export function Comparison({ id, other }: { id: string; other: string }) {
                 </table>
               </div>
             ) : (
-              <Empty>관찰한 경로와 타입이 같습니다.</Empty>
+              <Empty>
+                {coverage === "PARTIAL"
+                  ? "분석 범위에서 확인 가능한 차이가 없습니다."
+                  : "관찰한 경로와 타입이 같습니다."}
+              </Empty>
             )}
           </>
         )}
         <p className="foot">
           배열의 순서와 반복 횟수는 무시하고 [*]로 묶습니다. 빈 배열이나 표본
-          차이도 관찰 경로에 영향을 줍니다.
+          차이도 관찰 경로에 영향을 줍니다. 미관찰은 이번 응답에서 보이지
+          않았다는 뜻입니다.
         </p>
       </section>
     </>

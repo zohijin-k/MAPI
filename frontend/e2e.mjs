@@ -99,7 +99,7 @@ try {
   await shot("history");
   await click("button", "응답 비교 (2/2)");
   await wait("타입 변경");
-  await wait("삭제");
+  await wait("미관찰");
   await wait("추가");
   await shot("comparison");
   await click("button", "메뉴 전환");

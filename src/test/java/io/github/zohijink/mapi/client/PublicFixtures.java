@@ -33,13 +33,14 @@ final class PublicFixtures {
         var headers = exchange.getResponseHeaders();
         headers.set("Set-Cookie", "sid=private-cookie");
         headers.set("X-Api-Key", "private-key");
-        if (page == 10) headers.set("Retry-After", "30");
+        if (page == 10 || page == 12) headers.set("Retry-After", "30");
         if (page == 6) headers.set("Retry-After", "60");
         if (page == 7) Thread.sleep(1700);
         if (page == 8) Thread.sleep(300);
         int status = switch (page) {
             case 5, 10 -> 503;
             case 6 -> 429;
+            case 13, 14 -> 504;
             case 9 -> intermittent.getAndIncrement() % 2 == 0 ? 502 : 200;
             default -> 200;
         };
@@ -51,6 +52,8 @@ final class PublicFixtures {
         if (page == 4) {
             body = "<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode>"
                     + "<errMsg>private-echo</errMsg></cmmMsgHeader></OpenAPI_ServiceResponse>";
+        } else if (page == 14) {
+            body = "{\"response\":{\"header\":{\"resultCode\":\"30\"}}}";
         } else if (status != 200) {
             body = "temporary";
         } else if (xml) {

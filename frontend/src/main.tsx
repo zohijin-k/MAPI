@@ -22,7 +22,23 @@ const pages: Record<string, string> = {
   compare: "응답 비교",
   guide: "학습 가이드",
 };
-function Guide() {
+function Guide({ demo }: { demo: boolean }) {
+  if (!demo)
+    return (
+      <>
+        <Title title="학습 가이드" sub="저장형 모드" />
+        <section className="pad stack guide">
+          <h2>로컬 실습 시작하기</h2>
+          <p>
+            프로젝트에서 <code>./gradlew demo</code>를 실행한 뒤{" "}
+            <a className="link" href="http://127.0.0.1:18083/#guide">
+              학습 서버
+            </a>
+            를 여세요. 실습용 페이지 번호는 모의 서버에서만 사용하세요.
+          </p>
+        </section>
+      </>
+    );
   return (
     <>
       <Title
@@ -30,37 +46,37 @@ function Guide() {
         sub="로컬 학습 서버에서 요청부터 저장까지 따라가 보세요."
       />
       <section className="pad stack guide">
-        <h2>01　요청 만들기</h2>
+        <h2>A　기상 관측의 구조 변화</h2>
         <p>
           <a href="#new" className="link">
             API 등록
           </a>
-          에서 GET과 기상 관측 대상을 고르고 pageNo에 1을 입력합니다. 이름을
-          정해 저장하고 실행 준비를 누르세요.
+          에서 이름을 정하고 GET과 ‘기상 관측 · 구조 변경’을 고릅니다. pageNo를
+          1로 저장하고 실행 준비 → 요청 전송을 누르세요. 응답 탐색기에서
+          temperature의 경로와 Java 타입 후보를 확인합니다.
         </p>
-        <h2>02　두 HTTP 상태 구분하기</h2>
         <p>
-          요청 전송을 누르면 브라우저는 MAPI에 POST하고, MAPI는 모의 서버로
-          GET을 보냅니다. 실행이 저장되면 POST는 201입니다. 화면의 상태는 GET
-          결과입니다. 429와 업무 오류 대상도 등록해 확인해 보세요.
+          API 상세로 돌아가 pageNo만 2로 바꿔 실행하세요. 상세에서 두 이력을
+          선택하고 응답 비교를 누릅니다. 온도의 타입, 습도와 풍속이 관찰된
+          페이지를 확인하세요. 한 번 보이지 않은 필드는 다른 표본에서도 확인해야
+          합니다.
         </p>
-        <h2>03　데이터 구조 읽기</h2>
+        <h2>B　HTTP 200인데 실패한 이유</h2>
         <p>
-          응답 탐색기에서 temperature를 선택하고 JSON 경로와 Java 타입 후보를
-          확인합니다. 헤더 탭에서 서버의 Content-Length와 읽은 바이트 수를
-          대조하세요.
+          국토교통부 · 주변 버스정류소를 새로 등록하세요. 2건씩 JSON을 선택하고
+          4페이지를 실행합니다. 이력 저장(201), 기관 HTTP 응답(200), XML의 인증
+          오류(30)를 구분하고 재전송 전에 확인할 설정을 찾아보세요.
         </p>
-        <h2>04　구조 변화 비교하기</h2>
+        <h2>C　실행 한 건과 전송 두 번</h2>
         <p>
-          같은 API에서 pageNo만 2로 바꿔 전송합니다. 상세 화면에서 두 이력을
-          선택하고 응답 비교를 눌러 삭제된 필드와 바뀐 타입을 찾아보세요.
+          기상청 · 초단기실황을 등록해 5페이지를 실행합니다. 대시보드의 API
+          필터에서 해당 API를 고르고 그래프의 점을 누르세요. 503 이후 재시도와
+          일일 사용량을 대조합니다. 6페이지에서 429를 받은 뒤에는 대기 종료 예정
+          시각을 확인하세요.
         </p>
-        <h2>05　공공데이터 규격 읽기</h2>
         <p>
-          국토교통부 또는 기상청을 등록하고 페이지당 2건으로 JSON과 XML을 각각
-          실행하세요. 결과 코드 00과 총 3건을 확인하고, 4페이지에서 요청 형식과
-          실제 오류 형식이 어떻게 달라지는지 살펴보세요. 실습 안내는
-          docs/PHASE3.md에 있습니다.
+          이 페이지 번호는 로컬 모의 서버 전용입니다. 실제 기관에는 적용되지
+          않습니다.
         </p>
         <hr />
         <p>
@@ -108,7 +124,7 @@ function Screen({
         </>
       );
     case "guide":
-      return <Guide />;
+      return <Guide demo={catalog.demo} />;
     default:
       return <Dashboard />;
   }
@@ -187,9 +203,7 @@ function Workspace({ route }: { route: string }) {
               <img src={mark} alt="MAPI" />
             </a>
           )}
-          <span className="crumb">
-            워크스페이스 /
-          </span>
+          <span className="crumb">워크스페이스 /</span>
           <b>{pages[page]}</b>
           <span className="mode">
             {catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용"}

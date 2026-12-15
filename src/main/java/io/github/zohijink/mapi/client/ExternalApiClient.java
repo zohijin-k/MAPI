@@ -56,6 +56,7 @@ public class ExternalApiClient {
     }
 
     public Result get(URI target) {
+        if (!targets.permitsRegularGet(target)) throw new IllegalStateException("Unapproved target");
         return send(target, REQUEST_HEADERS.get("Accept"));
     }
 
@@ -129,14 +130,20 @@ public class ExternalApiClient {
         if (length != null && length.getValue() != null && length.getValue().matches("[0-9]{1,19}")) {
             headers.put("Content-Length", length.getValue());
         }
-        var retry = response.getFirstHeader("Retry-After");
-        if (retry != null && retry.getValue() != null) {
-            headers.put("Retry-After", Long.toString(retrySeconds(retry.getValue(), now())));
+        // Never shorten a delay because an earlier duplicate header was empty or lower.
+        var retries = response.getHeaders("Retry-After");
+        if (retries.length > 0) {
+            long delay = 0;
+            var received = now();
+            for (var retry : retries) delay = Math.max(delay, retrySeconds(retry.getValue(), received));
+            headers.put("Retry-After", Long.toString(delay));
         }
         return Map.copyOf(headers);
     }
 
     static long retrySeconds(String value, Instant now) {
+        if (value == null) return 60;
+        value = value.strip().replaceFirst("^0+(?=[0-9])", "");
         if (value.matches("[0-9]{1,12}")) return Long.parseLong(value);
         if (value.matches("[0-9]+")) return 999999999999L;
         try {

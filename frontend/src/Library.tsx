@@ -268,8 +268,9 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
           <hr />
           <h2>쿼리 파라미터</h2>
           <p>
-            기본값을 지정한 항목만 요청에 포함됩니다. 서버가 요청 형식을
-            지원하는지 확인하세요.
+            {catalog.previews[target]
+              ? "실행할 때 바꿀 항목에 기본값을 지정하세요. 빈 항목은 기관별 기본값을 사용합니다."
+              : "기본값을 지정한 항목만 요청에 포함됩니다. 서버가 요청 형식을 지원하는지 확인하세요."}
           </p>
           <Fields target={target} values={parameters} set={set} />
           {catalog.previews[target] && (
@@ -397,7 +398,11 @@ function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
       );
       if (location.hash === route) location.hash = "result/" + result.id;
     } catch (e) {
-      fail((e as Error).message);
+      fail(
+        e instanceof TypeError || e instanceof SyntaxError
+          ? "실행 결과를 확인할 수 없습니다. 다시 보내기 전에 호출 이력을 확인하세요."
+          : (e as Error).message,
+      );
     } finally {
       wait(false);
     }

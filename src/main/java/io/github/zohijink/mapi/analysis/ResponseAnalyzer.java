@@ -70,15 +70,13 @@ public class ResponseAnalyzer {
     private boolean visit(JsonNode value, Integer parent, String field, Integer index,
                           int depth, List<Node> nodes, boolean provider) {
         if (nodes.size() == MAX_NODES || depth > MAX_DEPTH) return false;
-        if (field != null && (provider ? !ProviderAnalyzer.FIELDS.contains(field) : SENSITIVE.matcher(field).find())) {
+        if (field != null && (field.length() > 64 || SENSITIVE.matcher(field).find()
+                || (provider && !ProviderAnalyzer.FIELDS.contains(field))
+                || field.matches("(?s).*[\\p{Cc}\\p{Cs}].*"))) {
             nodes.add(new Node(parent, null, null, "MASKED", null));
             return false;
         }
         boolean complete = true;
-        if (field != null && (field.length() > 64 || field.matches("(?s).*[\\p{Cc}\\p{Cs}].*"))) {
-            field = null;
-            complete = false;
-        }
         int position = nodes.size();
         nodes.add(new Node(parent, field, index, value.getNodeType().name(), value.isArray() ? value.size() : null));
         if (value.isObject()) {

@@ -67,3 +67,11 @@ tasks.named('processResources') {
     dependsOn frontendBuild
     from('frontend/dist') { into 'static' }
 }
+
+tasks.register('measureLocal', JavaExec) {
+    group = 'verification'
+    description = 'Measure analysis and HTTP reads on an isolated mock workspace'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.zohijink.mapi.LocalMeasurements'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}

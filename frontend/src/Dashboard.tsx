@@ -119,7 +119,9 @@ function Results({
                       fill="none"
                       pathLength="100"
                       aria-label={label + " " + count + "건"}
-                      stroke={id === "success" ? "var(--muted)" : "var(--error)"}
+                      stroke={
+                        id === "success" ? "var(--muted)" : "var(--error)"
+                      }
                       strokeWidth={outcome === id ? 24 : 20}
                       opacity={outcome === "all" || outcome === id ? 1 : 0.25}
                       strokeDasharray={(100 * count) / values.total + " 100"}
@@ -313,6 +315,10 @@ function Analysis({ registered, runs }: Snapshot) {
     [runs],
   );
   const model = simulate(current, goal);
+  const attempts = current.reduce(
+    (total, run) => total + (run.observation.report?.attempts.length ?? 0),
+    0,
+  );
   const filtered = !!api || range !== "all" || outcome !== "all";
   const pageIndex = Math.min(page, Math.max(0, Math.ceil(stats.total / 6) - 1));
   return (
@@ -488,6 +494,12 @@ function Analysis({ registered, runs }: Snapshot) {
       <section>
         <header>
           <h2>최근 호출</h2>
+          {attempts > 0 && (
+            <small>
+              선택 기간·조건의 기관 전송 {attempts}회 · 재시도 포함, 저장 이력
+              기준
+            </small>
+          )}
           <a href="#history" className="link">
             전체 이력
           </a>

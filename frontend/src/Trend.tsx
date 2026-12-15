@@ -165,7 +165,11 @@ export function Trend({
             <defs>
               <linearGradient id="latency" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--violet)" stopOpacity=".21" />
-                <stop offset="100%" stopColor="var(--violet)" stopOpacity=".02" />
+                <stop
+                  offset="100%"
+                  stopColor="var(--violet)"
+                  stopOpacity=".02"
+                />
               </linearGradient>
             </defs>
             <text x={left - 10} y={12} textAnchor="end">
@@ -251,7 +255,11 @@ export function Trend({
               />
             )}
             {point && hover !== null && (
-              <g pointerEvents="none" stroke="var(--muted)" strokeDasharray="4 3">
+              <g
+                pointerEvents="none"
+                stroke="var(--muted)"
+                strokeDasharray="4 3"
+              >
                 <line x1={x(hover)} x2={x(hover)} y1={top} y2={bottom} />
                 <line
                   x1={left}

@@ -45,7 +45,7 @@ public class ExecutionService {
         var provider = io.github.zohijink.mapi.client.Provider.find(api.target());
         if (provider != null) {
             var row = providers.run(api, provider, target, parameters);
-            return ExecutionResponse.from(executions.save(row));
+            return persist(row);
         }
         var url = URI.create(target.toASCIIString() + parameters.query());
         var result = client.get(url);
@@ -63,7 +63,20 @@ public class ExecutionService {
                 result.bytes().length, complete, analysis.shape(), analysis.format(), api.name(), api.target(), url.toASCIIString());
         var row = new ApiExecution(api.id(), api.method(), result.start(), result.response(),
                 result.durationMs(), result.status(), failure, observation);
-        return ExecutionResponse.from(executions.save(row));
+        return persist(row);
+    }
+
+    // A failed commit cannot undo an HTTP attempt or refund its separate reservation.
+    public static final class SaveFailed extends RuntimeException {
+        SaveFailed(RuntimeException cause) { super(cause); }
+    }
+
+    private ExecutionResponse persist(ApiExecution row) {
+        try {
+            return ExecutionResponse.from(executions.save(row));
+        } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException e) {
+            throw new SaveFailed(e);
+        }
     }
 
     public ExecutionRepository.Dashboard dashboard() { return executions.dashboard(); }

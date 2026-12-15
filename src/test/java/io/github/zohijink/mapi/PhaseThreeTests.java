@@ -169,4 +169,85 @@ class PhaseThreeTests {
             assertThat(MockTargets.publicHits.get()).isEqualTo(1);
         }
     }
+
+    @Test
+    void successfulResponseCanAlsoRequireWaiting() throws Exception {
+        long id = register("tago");
+        var row = run(id, 12, "json", 201);
+        assertThat(row.at("/success").asBoolean()).isTrue();
+        assertThat(row.at("/observation/report/blockedUntil").isString()).isTrue();
+        run(id, 2, "json", 429);
+        assertThat(MockTargets.publicHits.get()).isOne();
+    }
+
+    @Test
+    void retryGatewayTimeoutUnlessBusinessError() throws Exception {
+        long id = register("kma");
+        var rejected = run(id, 14, "json", 201);
+        assertThat(rejected.at("/observation/report/code").asString()).isEqualTo("30");
+        assertThat(rejected.at("/observation/report/attempts").size()).isOne();
+        var twice = run(id, 13, "json", 201);
+        assertThat(twice.at("/externalStatus").asInt()).isEqualTo(504);
+        assertThat(twice.at("/observation/report/attempts").size()).isEqualTo(2);
+        assertThat(MockTargets.publicHits.get()).isEqualTo(3);
+    }
+
+    @Test
+    void failedHistoryInsertCannotUndoDeliveryBudgetOrCooldown() throws Exception {
+        long id = register("tago");
+        jdbc.execute("alter table api_execution add constraint fail_test_insert check (api_id <> " + id + ")");
+        try {
+            var err = run(id, 6, "json", 500);
+            assertThat(err.path("code").asString()).isEqualTo("EXECUTION_SAVE_FAILED");
+            assertThat(err.toString()).doesNotContain("fail_test_insert", "private-", "SQL");
+        } finally {
+            jdbc.execute("alter table api_execution drop constraint fail_test_insert");
+        }
+        assertThat(http.get("apis/" + id + "/executions", 200).size()).isZero();
+        run(id, 1, "json", 429);
+        assertThat(MockTargets.publicHits.get()).isOne();
+        assertThat(jdbc.queryForObject("select used from provider_budget where provider='tago'", Integer.class)).isOne();
+    }
+
+    @Test
+    void lastSlotSerializesEightConcurrentExecutions() throws Exception {
+        long id = register("tago");
+        run(id, 1, "json", 201);
+        run(id, 2, "json", 201);
+        var gate = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var results = new java.util.ArrayList<Future<Integer>>();
+            var client = java.net.http.HttpClient.newHttpClient();
+            var uri = java.net.URI.create("http://127.0.0.1:" + http.port() + "/api/apis/" + id + "/executions");
+            for (int i = 0; i < 8; i++) {
+                var req = java.net.http.HttpRequest.newBuilder(uri).timeout(java.time.Duration.ofSeconds(5))
+                        .header("Content-Type", "application/json")
+                        .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"pageNo\":8}")).build();
+                results.add(pool.submit(() -> {
+                    gate.await();
+                    return client.send(req, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+                }));
+            }
+            gate.countDown();
+            var codes = new java.util.ArrayList<Integer>();
+            for (var result : results) codes.add(result.get());
+            assertThat(codes).containsExactlyInAnyOrder(201,429,429,429,429,429,429,429);
+        }
+        assertThat(MockTargets.publicHits.get()).isEqualTo(3);
+        assertThat(http.get("apis/" + id + "/executions", 200).size()).isEqualTo(3);
+        assertThat(jdbc.queryForObject("select used from provider_budget where provider='tago'", Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void retryKeepsReservationWhileOtherProviderCanProgress() throws Exception {
+        long first = register("kma"), second = register("kma"), independent = register("tago");
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var call = pool.submit(() -> run(first, 5, "json", 201));
+            for (int i = 0; i < 100 && MockTargets.publicHits.get() == 0; i++) Thread.sleep(5);
+            run(second, 1, "json", 409);
+            assertThat(http.execute(independent).at("/success").asBoolean()).isTrue();
+            assertThat(call.get().at("/observation/report/used").asInt()).isEqualTo(2);
+            assertThat(MockTargets.publicHits.get()).isEqualTo(3);
+        }
+    }
 }

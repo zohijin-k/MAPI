@@ -20,7 +20,7 @@ public class ProviderAnalyzer {
     static final Set<String> FIELDS = Set.of("response", "header", "body", "resultCode", "resultMsg",
             "pageNo", "numOfRows", "totalCount", "dataType", "items", "item", "gpslati", "gpslong",
             "nodeid", "nodenm", "nodeno", "citycode", "baseDate", "baseTime", "nx", "ny", "category",
-            "obsrValue", "OpenAPI_ServiceResponse", "cmmMsgHeader", "errMsg", "returnAuthMsg", "returnReasonCode");
+            "obsrValue", "OpenAPI_ServiceResponse", "cmmMsgHeader", "errMsg", "returnReasonCode");
 
     public record Page(int pageNo, int numOfRows, long totalCount, long pages, boolean hasNext, int received) {}
     public record Analysis(ResponseAnalyzer.Shape shape, String format, String code, Page page, String failure) {}
@@ -71,6 +71,9 @@ public class ProviderAnalyzer {
         long pages = (total + rows - 1) / rows;
         var items = body.path("items");
         var item = items.isArray() ? items : items.path("item");
+        if (!items.isMissingNode() && !items.isNull() && !items.isArray() && !items.isObject()
+                && !(items.isString() && items.asString().isBlank())) return null;
+        if (!item.isMissingNode() && !item.isObject() && !item.isArray()) return null;
         int count = item.isArray() ? item.size() : item.isObject() ? 1 : 0;
         if (item.isArray()) {
             for (var value : item) if (!value.isObject()) return null;
