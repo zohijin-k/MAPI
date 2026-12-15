@@ -26,7 +26,10 @@
     gap: 3px;
   }
   .brand {
-    margin-right: 8px;
+    margin-right: 14px;
+  }
+  .brand img {
+    height: 18px;
   }
   .mode {
     margin-right: 0;
@@ -71,9 +74,6 @@
   .top nav a {
     white-space: nowrap;
     padding-inline: 0;
-  }
-  .top .brand img {
-    width: 32px;
   }
   main {
     padding: 14px 0 10px;
@@ -409,6 +409,15 @@
     padding-block: 0;
   }
 }
+@media (max-width: 700px) {
+  .brand {
+    min-width: 34px;
+    margin-right: 6px;
+  }
+  .brand img {
+    height: 12px;
+  }
+}
 @media (max-width: 610px) {
   .top nav {
     flex: 1;
@@ -590,11 +599,12 @@
   main {
     width: calc(100% - 20px);
   }
-  .top .brand img {
-    width: 25px;
-  }
   .brand {
-    margin-right: 5px;
+    min-width: 28px;
+    margin-right: 2px;
+  }
+  .brand img {
+    height: 10px;
   }
   button,
   .button,

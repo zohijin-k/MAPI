@@ -227,12 +227,17 @@ section > header,
   gap: 6px;
 }
 .brand {
-  margin-right: clamp(18px, 3.3vw, 52px);
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  margin-right: clamp(18px, 2.4vw, 32px);
+  border-radius: 6px;
 }
 .brand img {
   display: block;
-  width: 94px;
-  height: auto;
+  width: auto;
+  height: 20px;
 }
 .top nav {
   gap: clamp(16px, 2.6vw, 40px);
