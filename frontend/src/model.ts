@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-export type Catalog = { demo: boolean; targets: Record<string, string> };
+export type Catalog = {
+  demo: boolean;
+  targets: Record<string, string>;
+  previews: Record<string, Record<string, string>>;
+};
 export type Parameters = {
   pageNo: number | null;
   numOfRows: number | null;
@@ -33,6 +37,27 @@ export type Run = {
   success: boolean;
   failure: string | null;
   observation: {
+    report?: {
+      provider: string;
+      parameters: Record<string, string>;
+      code: string | null;
+      page: {
+        pageNo: number;
+        numOfRows: number;
+        totalCount: number;
+        pages: number;
+        received: number;
+        hasNext: boolean;
+      } | null;
+      attempts: {
+        status: number | null;
+        failure: string | null;
+        durationMs: number;
+      }[];
+      used: number;
+      limit: number;
+      blockedUntil: string | null;
+    } | null;
     requestHeaders: Record<string, string>;
     responseHeaders: Record<string, string>;
     shape: { nodes: TreeNode[]; truncated: boolean } | null;
@@ -59,6 +84,8 @@ export type Diff = {
   changes: { path: string; kind: string; before: string[]; after: string[] }[];
 };
 export const labels: Record<string, string> = {
+  tago: "국토교통부 · 주변 버스정류소",
+  kma: "기상청 · 초단기실황",
   stations: "기상 관측 · 구조 변경",
   ok: "중첩 JSON",
   array: "배열",
@@ -87,8 +114,13 @@ export const explain: Record<string, string> = {
   HTTP_ERROR: "대상 서버가 2xx 외의 상태를 반환했습니다.",
   BODY_TOO_LARGE: "64 KiB를 넘어 수신을 중단했습니다.",
   INVALID_JSON: "본문이 비어 있거나 유효한 JSON이 아닙니다.",
+  INVALID_XML:
+    "안전하게 읽을 수 없는 XML입니다. 문법, 외부 참조, 중복 요소와 문서 한도를 확인하세요.",
+  INVALID_ENVELOPE: "기관 응답에서 유효한 결과 코드를 찾지 못했습니다.",
+  INVALID_PAGE:
+    "결과 코드가 정상이지만 페이지 정보와 목록 건수를 확인할 수 없습니다.",
   API_ERROR:
-    "HTTP 전송은 성공했지만 모의 응답의 resultCode가 성공 코드 00과 다릅니다.",
+    "기관에서 업무 오류를 반환했습니다. 결과 코드와 요청 조건을 확인하세요.",
   UNSUPPORTED_XML:
     "XML로 추정됩니다. 외부 엔티티를 읽지 않고 분석을 중단했습니다.",
 };
@@ -155,7 +187,22 @@ export function size(run: Run) {
 export function name(run: Run) {
   return run.observation.apiName || "API #" + run.apiId;
 }
-export function url(base: string, values: Parameters) {
+export function url(
+  base: string,
+  values: Parameters,
+  preview?: Record<string, string>,
+) {
+  if (preview) {
+    const query = new URLSearchParams(preview);
+    query.set("pageNo", String(values.pageNo ?? preview.pageNo));
+    query.set("numOfRows", String(values.numOfRows ?? preview.numOfRows));
+    if (values.type) {
+      if (query.has("dataType"))
+        query.set("dataType", values.type.toUpperCase());
+      else query.set("_type", values.type);
+    }
+    return base + "?" + query;
+  }
   const query = new URLSearchParams();
   if (values.pageNo != null) query.set("pageNo", String(values.pageNo));
   if (values.numOfRows != null)

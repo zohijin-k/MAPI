@@ -16,7 +16,26 @@ public class TargetCatalog {
 
     @Autowired
     public TargetCatalog(@Value("${mapi.sample.url:}") String url,
-                         @Value("${mapi.sample.ip:}") String ip) {
+                         @Value("${mapi.sample.ip:}") String ip,
+                         @Value("${mapi.live.provider:}") String live,
+                         @Value("${mapi.live.ip:}") String pin) {
+        this(url, ip, live, pin, System.getenv("MAPI_SERVICE_KEY"));
+    }
+
+    TargetCatalog(String url, String ip) {
+        this(url, ip, "", "", null);
+    }
+
+    TargetCatalog(String url, String ip, String live, String pin, String key) {
+        if (!live.isEmpty() || !pin.isEmpty()) {
+            Provider provider = Provider.find(live);
+            if (provider == null || !provider.validKey(key) || !url.isEmpty() || !ip.isEmpty()) {
+                throw invalidTarget();
+            }
+            resolver.add(provider.endpoint.getHost(), publicAddress(pin));
+            targets = Map.of(provider.id, provider.endpoint);
+            return;
+        }
         if (url.isEmpty() && ip.isEmpty()) {
             targets = Map.of();
             return;
@@ -43,10 +62,27 @@ public class TargetCatalog {
         targets.values().forEach(uri -> resolver.add(uri.getHost(), address));
     }
 
-    public record Catalog(boolean demo, Map<String, URI> targets) {}
+    public record Catalog(boolean demo, Map<String, URI> targets, Map<String, Map<String, String>> previews) {}
 
     public Catalog describe() {
-        return new Catalog(targets.values().stream().anyMatch(uri -> "http".equals(uri.getScheme())), targets);
+        var previews = new java.util.HashMap<String, Map<String, String>>();
+        targets.forEach((name, base) -> {
+            var provider = Provider.find(name);
+            if (provider != null) previews.put(name, provider.plan(base,
+                    io.github.zohijink.mapi.dto.Parameters.EMPTY, java.time.Instant.now()).parameters());
+        });
+        return new Catalog(isDemo(), targets, Map.copyOf(previews));
+    }
+
+    boolean isDemo() {
+        return targets.values().stream().anyMatch(uri -> "http".equals(uri.getScheme()));
+    }
+
+    public boolean containsCredential(String value) {
+        if (value == null) return false;
+        String key = System.getenv("MAPI_SERVICE_KEY");
+        return value.matches("(?is).*servicekey\\s*(=|:|%3d).*")
+                || (key != null && !key.isBlank() && (value.contains(key) || value.contains(Provider.encode(key))));
     }
 
     public URI lookup(String name) {

@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ExecutionService {
+    private final ProviderExecution providers;
     private final ApiService apis;
     private final TargetCatalog targets;
     private final ExternalApiClient client;
@@ -25,7 +26,8 @@ public class ExecutionService {
     private final ExecutionRepository executions;
 
     public ExecutionService(ApiService apis, TargetCatalog targets, ExternalApiClient client,
-                            ResponseAnalyzer analyzer, ExecutionRepository executions) {
+                            ResponseAnalyzer analyzer, ExecutionRepository executions, ProviderExecution providers) {
+        this.providers = providers;
         this.apis = apis;
         this.targets = targets;
         this.client = client;
@@ -40,6 +42,11 @@ public class ExecutionService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Configured GET target required");
         }
         var parameters = api.parameters().override(input);
+        var provider = io.github.zohijink.mapi.client.Provider.find(api.target());
+        if (provider != null) {
+            var row = providers.run(api, provider, target, parameters);
+            return ExecutionResponse.from(executions.save(row));
+        }
         var url = URI.create(target.toASCIIString() + parameters.query());
         var result = client.get(url);
         boolean complete = result.failure() == null;

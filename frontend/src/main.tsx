@@ -1,16 +1,5 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  BookOpen,
-  ChevronRight,
-  Database,
-  History as HistoryIcon,
-  Layers,
-  LayoutDashboard,
-  PanelLeft,
-  RefreshCw,
-  SquareCode,
-} from "lucide-react";
 import { type Api, type Catalog, useData } from "./model";
 import { Dashboard } from "./Dashboard";
 import { ApiPage, Editor, Library } from "./Library";
@@ -20,6 +9,7 @@ import { Title, Wait } from "./shared";
 import mark from "./mark.svg?no-inline";
 import wordmark from "./wordmark.svg?no-inline";
 import "./style.css";
+import "./dashboard.css";
 const pages: Record<string, string> = {
   dashboard: "대시보드",
   library: "API 라이브러리",
@@ -65,11 +55,19 @@ function Guide() {
           같은 API에서 pageNo만 2로 바꿔 전송합니다. 상세 화면에서 두 이력을
           선택하고 응답 비교를 눌러 삭제된 필드와 바뀐 타입을 찾아보세요.
         </p>
+        <h2>05　공공데이터 규격 읽기</h2>
+        <p>
+          국토교통부 또는 기상청을 등록하고 페이지당 2건으로 JSON과 XML을 각각
+          실행하세요. 결과 코드 00과 총 3건을 확인하고, 4페이지에서 요청 형식과
+          실제 오류 형식이 어떻게 달라지는지 살펴보세요. 실습 안내는
+          docs/PHASE3.md에 있습니다.
+        </p>
         <hr />
         <p>
-          응답 시간은 HTTP 클라이언트 시작부터 본문 수신 종료 또는
-          중단까지입니다. 분석과 DB 저장 시간은 제외합니다. 코드 추적과 실습은
-          프로젝트의 docs/LEARNING_GUIDE.md에서 이어집니다.
+          기관 실습의 전체 시간에는 재시도 대기와 분석, 한도 갱신이 포함됩니다.
+          기존 모의 실습의 응답 시간은 HTTP 클라이언트 시작부터 본문 수신 종료
+          또는 중단까지입니다. 분석과 DB 저장 시간은 제외합니다. 코드 추적과
+          실습은 프로젝트의 docs/LEARNING_GUIDE.md에서 이어집니다.
         </p>
       </section>
     </>
@@ -120,12 +118,7 @@ function Workspace({ route }: { route: string }) {
   const catalog = useData<Catalog>("catalog"),
     apis = useData<Api[]>("apis?size=5");
   const [open, toggle] = useState(window.innerWidth >= 960);
-  const nav = [
-    ["dashboard", LayoutDashboard],
-    ["library", Layers],
-    ["history", HistoryIcon],
-    ["guide", BookOpen],
-  ] as const;
+  const nav = ["dashboard", "library", "history", "guide"] as const;
   const section = ["api", "new", "edit", "execute"].includes(page)
     ? "library"
     : ["result", "compare"].includes(page)
@@ -147,13 +140,12 @@ function Workspace({ route }: { route: string }) {
             </a>
             <small>WORKSPACE</small>
             <nav>
-              {nav.map(([key, Icon]) => (
+              {nav.map((key) => (
                 <a
                   key={key}
                   className={key === section ? "active" : ""}
                   href={"#" + key}
                 >
-                  <Icon />
                   {pages[key]}
                 </a>
               ))}
@@ -165,7 +157,6 @@ function Workspace({ route }: { route: string }) {
                 <nav className="shortcuts">
                   {apis.data.map((a) => (
                     <a key={a.id} href={"#api/" + a.id}>
-                      <SquareCode />
                       <span>{a.name}</span>
                     </a>
                   ))}
@@ -173,7 +164,6 @@ function Workspace({ route }: { route: string }) {
               </>
             )}
             <div className="local">
-              <Database />
               <div>
                 <b>로컬 워크스페이스</b>
                 <p>{catalog.data.demo ? "임시 PostgreSQL" : "PostgreSQL"}</p>
@@ -185,12 +175,12 @@ function Workspace({ route }: { route: string }) {
       <div className="shell">
         <div className="top">
           <button
-            className="icon"
+            className="plain"
             aria-label="메뉴 전환"
             aria-expanded={open}
             onClick={() => toggle(!open)}
           >
-            <PanelLeft />
+            메뉴
           </button>
           {!open && (
             <a className="compact-brand" href="#dashboard">
@@ -198,19 +188,18 @@ function Workspace({ route }: { route: string }) {
             </a>
           )}
           <span className="crumb">
-            워크스페이스 <ChevronRight />
+            워크스페이스 /
           </span>
           <b>{pages[page]}</b>
           <span className="mode">
-            <i />
             {catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용"}
           </span>
           <button
-            className="icon"
+            className="plain"
             aria-label="새로고침"
             onClick={() => location.reload()}
           >
-            <RefreshCw />
+            새로고침
           </button>
         </div>
         <main>

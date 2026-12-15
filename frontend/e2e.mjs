@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
-const base = "http://127.0.0.1:18080/";
+const base = "http://127.0.0.1:18083/";
 async function get(path) {
   const r = await fetch(base + "api/" + path);
   assert.equal(r.status, 200);
@@ -56,7 +56,7 @@ try {
   );
   await shot("dashboard");
   await click("link", "API 라이브러리");
-  await page.locator("table,.empty:has(svg.lucide-inbox)").first().waitFor();
+  await page.locator("table,.empty:not([role=status])").first().waitFor();
   await shot("library");
   await click("link", "API 등록");
   await page.getByLabel("서비스명").fill("기상 관측 실습");

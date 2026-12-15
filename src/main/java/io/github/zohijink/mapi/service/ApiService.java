@@ -36,6 +36,10 @@ public class ApiService {
     }
 
     private ApiResponse configure(ApiDefinition api, ApiRequest request) {
+        if (targets.containsCredential(request.name()) || targets.containsCredential(request.description())
+                || targets.containsCredential(request.documentationUrl())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Credentials are not allowed");
+        }
         if (request.target() != null && targets.lookup(request.target()) == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown target");
         }

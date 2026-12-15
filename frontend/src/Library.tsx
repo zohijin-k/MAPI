@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { ChevronRight, Pencil, Play, Trash2, LoaderCircle } from "lucide-react";
 import {
   type Api,
   type Parameters,
@@ -66,17 +65,17 @@ export function Library({ catalog }: { catalog: Catalog }) {
                               수정
                             </a>
                             <a href={"#execute/" + a.id} className="button">
-                              <Play />
                               실행
                             </a>
                           </div>
                         </td>
                         <td>
                           <a
+                            className="link"
                             aria-label={a.name + " 상세"}
                             href={"#api/" + a.id}
                           >
-                            <ChevronRight />
+                            상세
                           </a>
                         </td>
                       </tr>
@@ -97,10 +96,12 @@ function Fields({
   values,
   set,
   execution = false,
+  target,
 }: {
   values: Parameters;
   set: (p: Parameters) => void;
   execution?: boolean;
+  target?: string | null;
 }) {
   return (
     <div className="fields">
@@ -132,7 +133,7 @@ function Fields({
       )}
       {(!execution || values.type) && (
         <label>
-          _type · 응답 형식
+          {target === "kma" ? "dataType" : "_type"} · 응답 형식
           <select
             value={values.type || ""}
             onChange={(e) => set({ ...values, type: e.target.value || null })}
@@ -239,7 +240,16 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
             <select
               name="target"
               value={target}
-              onChange={(e) => choose(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                choose(value);
+                if (catalog.previews[value])
+                  set({
+                    pageNo: parameters.pageNo ?? 1,
+                    numOfRows: parameters.numOfRows ?? (catalog.demo ? 2 : 10),
+                    type: parameters.type ?? "json",
+                  });
+              }}
             >
               <option value="">미설정 · 등록만 하기</option>
               {Object.keys(catalog.targets)
@@ -261,7 +271,10 @@ export function Editor({ api, catalog }: { api?: Api; catalog: Catalog }) {
             기본값을 지정한 항목만 요청에 포함됩니다. 서버가 요청 형식을
             지원하는지 확인하세요.
           </p>
-          <Fields values={parameters} set={set} />
+          <Fields target={target} values={parameters} set={set} />
+          {catalog.previews[target] && (
+            <ProviderNote demo={catalog.demo} target={target} />
+          )}
           {error && <div role="alert">{error}</div>}
           <div className="actions end">
             <a href={api ? "#api/" + api.id : "#library"} className="button">
@@ -297,16 +310,11 @@ function Detail({ api, catalog }: { api: Api; catalog: Catalog }) {
   return (
     <>
       <Title title={api.name} sub={api.description || "API #" + api.id}>
-        <button onClick={remove}>
-          <Trash2 />
-          삭제
-        </button>
+        <button onClick={remove}>삭제</button>
         <a className="button" href={"#edit/" + api.id}>
-          <Pencil />
           수정
         </a>
         <a href={"#execute/" + api.id} className="button primary">
-          <Play />
           실행 준비
         </a>
       </Title>
@@ -315,7 +323,11 @@ function Detail({ api, catalog }: { api: Api; catalog: Catalog }) {
         <h2>요청 설정</h2>
         <div className="url">
           <code className="method">{api.method}</code>
-          <code>{base ? url(base, api.parameters) : "실행 대상 없음"}</code>
+          <code>
+            {base
+              ? url(base, api.parameters, catalog.previews[api.target || ""])
+              : "실행 대상 없음"}
+          </code>
         </div>
         <dl>
           <dt>대상 별칭</dt>
@@ -339,6 +351,30 @@ function Detail({ api, catalog }: { api: Api; catalog: Catalog }) {
       </section>
       <History apiId={api.id} />
     </>
+  );
+}
+
+function ProviderNote({ demo, target }: { demo: boolean; target: string }) {
+  return (
+    <div className={demo ? "note" : "warning"}>
+      <b>
+        {demo
+          ? "기관 규격 실습 · 외부 전송 없음"
+          : "실제 기관으로 전송 · 재시도 포함 최대 2회 차감"}
+      </b>
+      <div>
+        {target === "kma"
+          ? "격자 55, 127과 실행 시점의 직전 정시(KST)를 사용합니다."
+          : "예제 위치는 위도 36.3, 경도 127.3으로 고정됩니다."}{" "}
+        비운 항목은 1페이지, 10건, JSON으로 요청합니다.
+      </div>
+      {demo && (
+        <div>
+          페이지당 2건으로 설정하고 pageNo를 바꿔 보세요. 1~2는 정상, 3은 업무
+          오류, 4는 인증 오류, 5는 503 재시도, 6은 429 대기입니다.
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -378,13 +414,25 @@ function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
           <h2>요청 미리보기</h2>
           <div className="url">
             <code className="method">{api.method}</code>
-            <code>{base ? url(base, parameters) : "미설정"}</code>
+            <code>
+              {base
+                ? url(base, parameters, catalog.previews[api.target || ""])
+                : "미설정"}
+            </code>
           </div>
           <h3>쿼리 파라미터</h3>
           {Object.values(api.parameters).some((v) => v != null) ? (
-            <Fields execution values={parameters} set={set} />
+            <Fields
+              execution
+              target={api.target}
+              values={parameters}
+              set={set}
+            />
           ) : (
             <p>정의된 파라미터가 없습니다. 설정에서 추가할 수 있습니다.</p>
+          )}
+          {api.target && catalog.previews[api.target] && (
+            <ProviderNote demo={catalog.demo} target={api.target} />
           )}
           {api.target === "stations" && (
             <div className="note">
@@ -396,7 +444,12 @@ function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
           <dl>
             <dt>Accept</dt>
             <dd>
-              <code>application/json</code>
+              <code>
+                application/
+                {catalog.previews[api.target || ""]
+                  ? parameters.type || "json"
+                  : "json"}
+              </code>
             </dd>
           </dl>
           <hr />
@@ -416,17 +469,7 @@ function Execution({ api, catalog }: { api: Api; catalog: Catalog }) {
           {error && <div role="alert">{error}</div>}
           <div className="actions end">
             <button className="primary" disabled={busy || !ready}>
-              {busy ? (
-                <>
-                  <LoaderCircle className="spin" />
-                  응답 대기 중…
-                </>
-              ) : (
-                <>
-                  <Play />
-                  요청 전송
-                </>
-              )}
+              {busy ? "응답 대기 중…" : "요청 전송"}
             </button>
           </div>
         </section>
