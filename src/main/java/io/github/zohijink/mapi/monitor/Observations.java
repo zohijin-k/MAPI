@@ -61,7 +61,7 @@ public class Observations {
     public record Page(List<Summary> items, long total) {}
 
     @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
-    public Page list(Long project, String environment, String type, Long service, Long endpoint, String result, Instant from, Instant until,
+    public Page list(Long project, String environment, String type, String kind, Long service, Long endpoint, String result, Instant from, Instant until,
                               boolean ascending, int page, int size, Long maxId, boolean withTotal) {
         if (page < 0 || page > 100000 || size < 1 || size > 30 || (maxId != null && maxId < 0))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -71,6 +71,7 @@ public class Observations {
         if (project != null) { sql.append(" and project_id=?"); params.add(project); }
         if (environment != null) { sql.append(" and environment=?"); params.add(environment); }
         if (type != null) { sql.append(" and observation_type=?"); params.add(type); }
+        if (kind != null) { sql.append(" and kind=?"); params.add(kind); }
         if (service != null) { sql.append(" and service_id=?"); params.add(service); }
         if (endpoint != null) { sql.append(" and endpoint_id=?"); params.add(endpoint); }
         if (from != null) { sql.append(" and requested_at>=?"); params.add(Timestamp.from(from)); }

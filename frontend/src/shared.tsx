@@ -12,7 +12,7 @@ export function PageHeader({
   return (
     <header className="opHead">
       <div>
-        <h1>{title}</h1>
+        <h1 lang={/[가-힣]/.test(title) ? "ko" : "en"}>{title}</h1>
         {sub && <p>{sub}</p>}
       </div>
       <div className="opActions">{children}</div>

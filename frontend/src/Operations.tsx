@@ -115,6 +115,10 @@ const icons: Record<string, string> = {
   add: "M12 5v14M5 12h14",
   arrow: "M9 6l6 6-6 6",
   back: "M15 6l-6 6 6 6",
+  close: "M6 6l12 12M18 6 6 18",
+  down: "M6 9l6 6 6-6",
+  calendar:
+    "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4M17 3v4M3 10h18",
   filter:
     "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   refresh: "M20 10a8 8 0 1 0-1 7 M20 4v6h-6",
@@ -853,6 +857,13 @@ function Origin({ d, s, act }: { d: Data; s: Entry; act: Action }) {
     </div>
   );
 }
+const periods: Record<string, string> = {
+  1: "최근 24시간",
+  7: "최근 7일",
+  30: "최근 30일",
+  0: "전체 기간",
+};
+const results = { all: "전체", success: "성공", failure: "실패" };
 function History({
   d,
   service,
@@ -870,6 +881,7 @@ function History({
     );
   const [query, set] = useState(() => ({
     maxId: latestId(),
+    asOf: Date.now(),
     project: String(
       d.services.find((s) => s.id === Number(service))?.project.projectId ?? "",
     ),
@@ -877,35 +889,17 @@ function History({
     type: "",
     endpoint,
     result: "all",
+    period: "1",
     start: "",
     end: "",
     ascending: "false",
   }));
-  const [filtersOpen, showFilters] = useState(false);
-  const activeFilters = [
-    query.project,
-    query.environment,
-    query.type,
-    query.endpoint,
-    query.start,
-    query.end,
-    query.result !== "all",
-    query.ascending === "true",
-  ].filter(Boolean).length;
   const [slot, capacity, measured] = useCapacity(30);
   const [offset, move] = useState(0);
   const [picked, pick] = useState<Run[]>([]);
   const page = Math.floor(offset / capacity);
-  function change(k: string, v: string) {
-    set({
-      ...query,
-      maxId: latestId(),
-      [k]: v,
-      ...(k === "project" ? { type: "", environment: "" } : {}),
-      ...(["project", "environment", "type"].includes(k)
-        ? { endpoint: "" }
-        : {}),
-    });
+  function change(patch: Partial<typeof query>) {
+    set({ ...query, maxId: latestId(), asOf: Date.now(), ...patch });
     pick([]);
     move(0);
   }
@@ -918,9 +912,14 @@ function History({
     page: String(page),
   });
   if (query.project) params.set("project", query.project);
-  if (query.type) params.set("type", query.type);
+  if (query.type) params.set(query.type in kinds ? "kind" : "type", query.type);
   if (query.environment) params.set("environment", query.environment);
   if (query.endpoint) params.set("endpoint", query.endpoint);
+  if (Number(query.period) > 0)
+    params.set(
+      "from",
+      new Date(query.asOf - Number(query.period) * 86400000).toISOString(),
+    );
   if (query.start) params.set("from", query.start + "T00:00:00+09:00");
   if (query.end)
     params.set(
@@ -937,38 +936,47 @@ function History({
   const inProject = d.services.filter(
     (s) => !query.project || s.project.projectId === Number(query.project),
   );
-  const es = inProject
-    .filter(
-      (s) => !query.environment || s.project.environment === query.environment,
-    )
-    .flatMap((s) =>
-      s.endpoints
-        .filter((e) => !query.type || e.observationType === query.type)
-        .map((e) => ({
-          id: e.id,
-          name: s.project.name,
-          environment: s.project.environment,
-          path: e.path,
-          origin: s.project.origin,
-        })),
-    );
-  const selectedEndpoint = es.find((e) => e.id === Number(query.endpoint));
+  const available = targets(inProject);
+  const es = available.filter(
+    ({ s, e }) =>
+      (!query.environment || s.project.environment === query.environment) &&
+      (!query.type ||
+        e.observationType === query.type ||
+        e.kind === query.type),
+  );
+  const selected = es.find(({ e }) => e.id === Number(query.endpoint));
   const ids = picked.map((r) => r.id).sort((a, b) => a - b);
+  const chips = [
+    { label: "환경", value: query.environment, clear: { environment: "" } },
+    {
+      label: "유형",
+      value: kinds[query.type] ?? query.type,
+      clear: { type: "" },
+    },
+    {
+      label: "경로",
+      value: selected && selected.s.project.name + " " + selected.e.path,
+      clear: { endpoint: "" },
+    },
+    {
+      label: "결과",
+      value: query.result === "change" && "구조·범위 변화",
+      clear: { result: "all" },
+    },
+  ].filter((c) => c.value);
+  const clearDetails = {
+    environment: "",
+    type: "",
+    endpoint: "",
+    ...(query.result === "change" ? { result: "all" } : {}),
+  };
+  const custom = query.start || query.end;
   return (
     <>
       <PageHeader
         title="관측 이력"
         sub="같은 경로의 두 실행 비교 · 한국 시간 기준"
       >
-        <button
-          className="filterToggle"
-          aria-expanded={filtersOpen}
-          aria-controls="historyFilters"
-          onClick={() => showFilters(!filtersOpen)}
-        >
-          <Icon name="filter" />
-          필터{activeFilters > 0 && <span>{activeFilters}</span>}
-        </button>
         {ids.length === 2 ? (
           <a className="button primary" href={"#difference/" + ids.join("/")}>
             두 실행 비교
@@ -977,12 +985,20 @@ function History({
           <button disabled>비교 {ids.length}/2</button>
         )}
       </PageHeader>
-      <div className="opFilters" id="historyFilters" hidden={!filtersOpen}>
-        <label>
-          프로젝트
+      <div className="historyTools">
+        <label className="projectChoice">
+          <span>프로젝트</span>
           <select
+            aria-label="프로젝트"
             value={query.project}
-            onChange={(e) => change("project", e.target.value)}
+            onChange={(e) =>
+              change({
+                project: e.target.value,
+                type: "",
+                environment: "",
+                endpoint: "",
+              })
+            }
           >
             <option value="">전체</option>
             {projects(d.services).map(([s]) => (
@@ -992,107 +1008,209 @@ function History({
             ))}
           </select>
         </label>
-        <label>
-          실행 환경
-          <select
-            value={query.environment}
-            onChange={(e) => change("environment", e.target.value)}
-          >
-            <option value="">전체</option>
-            {[...new Set(inProject.map((s) => s.project.environment))].map(
-              (env) => (
-                <option key={env}>{env}</option>
-              ),
-            )}
-          </select>
-        </label>
-        <label>
-          관측 유형
-          <select
-            value={query.type}
-            onChange={(e) => change("type", e.target.value)}
-          >
-            <option value="">전체</option>
-            {[
-              ...new Set(targets(inProject).map(({ e }) => e.observationType)),
-            ].map((type) => (
-              <option key={type}>{type}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          엔드포인트
-          <select
-            className="endpointFilter"
-            title={
-              selectedEndpoint &&
-              selectedEndpoint.origin + selectedEndpoint.path
-            }
-            value={query.endpoint}
-            onChange={(e) => change("endpoint", e.target.value)}
-          >
-            <option value="">전체</option>
-            {es.map(({ id, name, environment, path, origin }) => (
-              <option
-                key={id}
-                value={id}
-                aria-label={name + " · " + environment + " " + origin + path}
-              >
-                <span data-environment={environment}>{name}</span>{" "}
-                <span data-origin={origin}>{path}</span>
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          시작일
-          <input
-            type="date"
-            value={query.start}
-            max={query.end}
-            onChange={(e) => change("start", e.target.value)}
-          />
-        </label>
-        <label>
-          종료일
-          <input
-            type="date"
-            value={query.end}
-            min={query.start}
-            onChange={(e) => change("end", e.target.value)}
-          />
-        </label>
-        <label>
-          결과
-          <select
-            value={query.result}
-            onChange={(e) => change("result", e.target.value)}
-          >
-            <option value="all">전체</option>
-            <option value="success">성공</option>
-            <option value="failure">실패·불완전</option>
-            <option value="change">구조·범위 변화</option>
-          </select>
-        </label>
-        <label>
-          정렬
-          <select
-            value={query.ascending}
-            onChange={(e) => change("ascending", e.target.value)}
-          >
-            <option value="false">최신순</option>
-            <option value="true">과거순</option>
-          </select>
-        </label>
+        <button
+          className="periodChoice"
+          popoverTarget="historyPeriod"
+          aria-label={"기간 " + (custom ? "직접 지정" : periods[query.period])}
+        >
+          <Icon name="calendar" />
+          <span>기간</span>
+          {custom ? "직접 지정" : periods[query.period]}
+          <Icon name="down" />
+        </button>
+        <div
+          className="historyPopup periodPopup"
+          id="historyPeriod"
+          popover="auto"
+          aria-label="조회 기간"
+        >
+          {Object.entries(periods).map(([v, label]) => (
+            <button
+              key={v}
+              aria-pressed={!custom && query.period === v}
+              popoverTarget="historyPeriod"
+              popoverTargetAction="hide"
+              onClick={() => change({ period: v, start: "", end: "" })}
+            >
+              {label}
+            </button>
+          ))}
+          <label>
+            시작일
+            <input
+              type="date"
+              value={query.start}
+              max={query.end}
+              onChange={(e) => change({ period: "0", start: e.target.value })}
+            />
+          </label>
+          <label>
+            종료일
+            <input
+              type="date"
+              value={query.end}
+              min={query.start}
+              onChange={(e) => change({ period: "0", end: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="resultChoices" role="group" aria-label="결과">
+          {Object.entries(results).map(([v, label]) => (
+            <button
+              key={v}
+              aria-pressed={query.result === v}
+              onClick={() => change({ result: v })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <button className="filterToggle" popoverTarget="historyFilters">
+          <Icon name="filter" />
+          필터{chips.length > 0 && <span>{chips.length}</span>}
+        </button>
+        <div
+          className="historyPopup opFilters"
+          id="historyFilters"
+          popover="auto"
+          aria-label="상세 필터"
+        >
+          <label>
+            실행 환경
+            <select
+              value={query.environment}
+              onChange={(e) =>
+                change({ environment: e.target.value, endpoint: "" })
+              }
+            >
+              <option value="">전체</option>
+              {[...new Set(inProject.map((s) => s.project.environment))].map(
+                (env) => (
+                  <option key={env}>{env}</option>
+                ),
+              )}
+            </select>
+          </label>
+          <label>
+            관측 유형
+            <select
+              value={query.type}
+              onChange={(e) => change({ type: e.target.value, endpoint: "" })}
+            >
+              <option value="">전체</option>
+              {[...new Set(available.map(({ e }) => e.observationType))].map(
+                (type) => (
+                  <option key={type}>{type}</option>
+                ),
+              )}
+              <optgroup label="세부 유형">
+                {[...new Set(available.map(({ e }) => e.kind))].map((kind) => (
+                  <option key={kind} value={kind}>
+                    {kinds[kind]}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+          <label>
+            엔드포인트
+            <select
+              className="endpointFilter"
+              title={selected && selected.s.project.origin + selected.e.path}
+              value={query.endpoint}
+              onChange={(e) => change({ endpoint: e.target.value })}
+            >
+              <option value="">전체</option>
+              {es.map(
+                ({
+                  s: {
+                    project: { name, environment, origin },
+                  },
+                  e: { id, path },
+                }) => (
+                  <option
+                    key={id}
+                    value={id}
+                    aria-label={
+                      name + " · " + environment + " " + origin + path
+                    }
+                  >
+                    <span data-environment={environment}>{name}</span>{" "}
+                    <span data-origin={origin}>{path}</span>
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <label className="changeOnly">
+            <input
+              type="checkbox"
+              checked={query.result === "change"}
+              onChange={(e) =>
+                change({ result: e.target.checked ? "change" : "all" })
+              }
+            />
+            구조·범위 변화만
+          </label>
+        </div>
       </div>
+      {(chips.length > 0 || custom) && (
+        <div className="historyChips">
+          <div>
+            {custom && (
+              <button
+                onClick={() => change({ start: "", end: "" })}
+                aria-label="날짜 조건 삭제"
+              >
+                <span>
+                  {query.start || "처음"} ~ {query.end || "현재"}
+                </span>
+                <Icon name="close" />
+              </button>
+            )}
+            {chips.map(({ label, value, clear }) => (
+              <button
+                key={label}
+                onClick={() => change(clear)}
+                aria-label={label + " 조건 삭제"}
+                title={label + ": " + value}
+              >
+                <span>
+                  {label}: {value}
+                </span>
+                <Icon name="close" />
+              </button>
+            ))}
+          </div>
+          <button
+            className="clearChips"
+            onClick={() => change({ ...clearDetails, start: "", end: "" })}
+          >
+            모두 지우기
+          </button>
+        </div>
+      )}
       <div className="historyRows" ref={slot} aria-busy={!data && !error}>
-        {!data ? (
-          <Wait error={error} />
-        ) : !data.items.length ? (
-          <Empty>조건에 맞는 관측이 없습니다.</Empty>
-        ) : (
-          <div className="opList">
-            {data.items.map((r) => {
+        <div className="opList">
+          <div className="historyListHead">
+            <span aria-live="polite">
+              결과 {data ? data.total.toLocaleString("ko-KR") : "—"}건
+            </span>
+            <select
+              aria-label="정렬"
+              value={query.ascending}
+              onChange={(e) => change({ ascending: e.target.value })}
+            >
+              <option value="false">최신순</option>
+              <option value="true">과거순</option>
+            </select>
+          </div>
+          {!data ? (
+            <Wait error={error} />
+          ) : !data.items.length ? (
+            <Empty>조건에 맞는 관측이 없습니다.</Empty>
+          ) : (
+            data.items.map((r) => {
               const { service: s, endpoint: e } = find(d, r),
                 checked = ids.includes(r.id);
               return (
@@ -1141,9 +1259,9 @@ function History({
                   </a>
                 </div>
               );
-            })}
-          </div>
-        )}
+            })
+          )}
+        </div>
       </div>
       <nav className="historyPages" aria-label="관측 이력 페이지">
         {pages > 0 && (

@@ -53,11 +53,24 @@ async function checkHistoryPage(page) {
   const ids = () => rows.evaluateAll((links) => links.map((link) => link.hash));
   const first = await ids();
   const filters = page.locator(".filterToggle");
-  assert.equal(await filters.getAttribute("aria-expanded"), "false");
+  assert.match(
+    await page.locator(".periodChoice").textContent(),
+    /최근 24시간/,
+  );
+  assert.match(
+    await page.locator(".historyListHead span").innerText(),
+    /결과 [\d,]+건/,
+  );
+  assert.equal(
+    await page.locator(".historyListHead select").inputValue(),
+    "false",
+  );
   assert.equal(await page.locator(".opFilters").isVisible(), false);
   const fits = await page.evaluate(() => {
     const controls = [
-      ...document.querySelectorAll(".opFilters :is(input,select)"),
+      ...document.querySelectorAll(
+        ".historyTools > :is(button,.resultChoices),.projectChoice select",
+      ),
     ];
     const last = document
       .querySelector(".runRow:last-child")
@@ -66,12 +79,8 @@ async function checkHistoryPage(page) {
       .querySelector(".historyPages")
       .getBoundingClientRect();
     return (
-      controls.length === 8 &&
-      controls.every(
-        (el) =>
-          el.offsetHeight === controls[0].offsetHeight &&
-          getComputedStyle(el).textAlign === "center",
-      ) &&
+      controls.length === 4 &&
+      controls.every((el) => el.offsetHeight === controls[0].offsetHeight) &&
       last.bottom <= pager.top &&
       pager.bottom <= innerHeight &&
       document.documentElement.scrollHeight <= innerHeight
@@ -99,29 +108,20 @@ async function checkHistoryPage(page) {
   assert.ok(await checkbox.isChecked());
   await checkbox.uncheck();
   await filters.click();
-  await page.waitForFunction((n) => {
-    const rows = document.querySelectorAll(".runRow");
-    return rows.length > 0 && rows.length < n;
-  }, first.length);
-  const layout = await page.locator(".opFilters").evaluate((el) => {
-    const controls = [...el.querySelectorAll("input,select")];
-    const boxes = controls.map((control) => control.getBoundingClientRect());
-    return {
-      rows: new Set(boxes.map((box) => box.top)).size,
-      aligned: boxes.every(
-        (box) => box.height > 0 && box.height === boxes[0].height,
-      ),
-      fits:
-        el.scrollWidth <= el.clientWidth &&
-        document.documentElement.scrollHeight <= innerHeight,
-    };
-  });
-  const { width } = page.viewportSize();
-  assert.deepEqual(layout, {
-    rows: width >= 1270 ? 1 : width > 740 ? 2 : 4,
-    aligned: true,
-    fits: true,
-  });
+  const panel = page.locator(".opFilters");
+  await panel.waitFor();
+  assert.deepEqual(await ids(), first);
+  assert.ok(
+    await panel.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return (
+        box.left >= 0 &&
+        box.top >= 0 &&
+        box.right <= innerWidth + 1 &&
+        box.bottom <= innerHeight + 1
+      );
+    }),
+  );
 }
 async function liveScreens() {
   const page = await browser.newPage({ locale: "ko-KR" });
@@ -162,15 +162,46 @@ async function liveScreens() {
     /API Endpoints|Preview/,
   );
   await page.goto(live + "#observations");
-  await page.locator(".filterToggle").click();
+  const toggle = page.locator(".filterToggle");
+  await toggle.click();
   await page.locator(".opFilters").waitFor();
   assert.doesNotMatch(
     await page.getByLabel("실행 환경").textContent(),
     /Preview/,
   );
+  await page.getByLabel("실행 환경").selectOption("Production");
+  await page.getByLabel("관측 유형").selectOption("HEALTH");
+  await page.keyboard.press("Escape");
+  await page.locator(".runRow").first().waitFor();
+  assert.match(await toggle.textContent(), /필터\s*2/);
+  assert.equal(await page.locator(".historyChips > div button").count(), 2);
+  assert.ok(
+    (await page.locator(".runSummary p").allTextContents()).every((s) =>
+      s.includes("상태 API"),
+    ),
+  );
+  await shot(page, "active-filters");
+  await page.getByRole("button", { name: "환경 조건 삭제" }).click();
+  assert.match(await toggle.textContent(), /필터\s*1/);
+  await page.getByText("모두 지우기").click();
+  assert.equal(await page.locator(".historyChips").count(), 0);
+  await page.locator(".periodChoice").click();
+  await page.getByLabel("시작일").fill("2000-01-01");
+  await page.getByLabel("종료일").fill("2000-01-02");
+  await page.keyboard.press("Escape");
+  await page.getByText("결과 0건").waitFor();
+  await page.getByRole("button", { name: "날짜 조건 삭제" }).click();
+  await page.locator(".periodChoice").click();
+  await page.getByRole("button", { name: "최근 24시간", exact: true }).click();
+  await page.getByLabel("정렬").selectOption("true");
+  await page.locator(".runRow").first().waitFor();
+  const times = await page.locator(".runRow time").allTextContents();
+  assert.deepEqual(times, [...times].sort());
+  await page.getByLabel("정렬").selectOption("false");
   await page
     .getByLabel("프로젝트")
     .selectOption(String(step.project.projectId));
+  await toggle.click();
   await page.getByLabel("관측 유형").selectOption("Deployment");
   await page.getByLabel("실행 환경").selectOption("Production");
   await page.getByLabel("엔드포인트").selectOption(String(web.id));
@@ -388,21 +419,23 @@ async function localFlow() {
   await shot(page, "comparison");
   await wait(1700);
   await link("History");
-  await page.locator(".filterToggle").click();
-  await page.getByLabel("결과").selectOption("success");
-  await page.waitForFunction(
-    () => document.querySelectorAll(".runRow").length === 2,
-  );
-  const toggle = page.locator(".filterToggle");
-  await toggle.click();
-  assert.match(await toggle.textContent(), /필터\s*1/);
+  const success = page
+    .locator(".resultChoices")
+    .getByRole("button", { name: "성공" });
+  await success.click();
+  await page.getByText("결과 2건").waitFor();
+  assert.equal(await success.getAttribute("aria-pressed"), "true");
   await page.locator(".historyPages").getByText("1/1").waitFor();
   assert.equal(await page.locator(".historyPages button:disabled").count(), 2);
-  await toggle.click();
-  assert.equal(await page.getByLabel("결과").inputValue(), "success");
-  await toggle.click();
-  await page.locator("input[type=checkbox]").first().check();
-  await page.locator("input[type=checkbox]").last().check();
+  await page
+    .locator(".resultChoices")
+    .getByRole("button", { name: "실패" })
+    .click();
+  await page.getByText("결과 1건").waitFor();
+  await success.click();
+  await page.getByText("결과 2건").waitFor();
+  await page.locator(".runRow input").first().check();
+  await page.locator(".runRow input").last().check();
   await wait(900);
   await link("두 실행 비교");
   await page.getByText("미관찰").waitFor();

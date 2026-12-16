@@ -176,6 +176,11 @@ class MonitorTests {
         run(second);
         var b=run(third);
         assertThat(http.get("monitor/history?service="+service,200).size()).isEqualTo(2);
+        var resources = http.get("monitor/history?kind=JSON&type=Deployment&withTotal=true",200);
+        assertThat(resources.get("total").asLong()).isOne();
+        assertThat(resources.at("/items/0/endpoint").asLong()).isEqualTo(second);
+        assertThat(http.get("monitor/history?kind=HEALTH&type=Deployment",200).size()).isZero();
+        assertThat(http.get("monitor/history?kind=HEALTH&service="+mock,200).size()).isOne();
         assertThat(http.get("monitor/history?service="+mock+"&endpoint="+endpoint,200).size()).isZero();
         http.get("monitor/history/"+a.at("/run/id").asLong()+"/compare?with="+b.at("/run/id").asLong(),400);
         assertThat(unsafe).isFalse();

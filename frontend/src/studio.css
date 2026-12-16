@@ -10,7 +10,7 @@ main {
 h1,
 h2,
 h3 {
-  letter-spacing: -0.025em;
+  letter-spacing: 0.005em;
 }
 .page-dashboard {
   padding-top: 8px;

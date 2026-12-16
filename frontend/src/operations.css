@@ -10,7 +10,7 @@
 .ops,
 .opHead {
   font-size: 15px;
-  letter-spacing: -0.015em;
+  letter-spacing: 0.012em;
 }
 .ops svg,
 .opHead svg,
@@ -111,6 +111,9 @@
 }
 .opHead h1 {
   font-size: 30px;
+  letter-spacing: 0.01em;
+}
+.opHead h1:lang(en) {
   letter-spacing: -0.045em;
 }
 .opHead p,
@@ -887,6 +890,12 @@
   .opHead h1 {
     font-size: 20px;
   }
+  .app .opHead h1:lang(en) {
+    font-size: 18px;
+  }
+  .app .opHead p {
+    font-size: 12px;
+  }
   .app .opHead .opActions > button {
     width: 32px;
   }
@@ -927,68 +936,368 @@
   padding-bottom: 18px;
   gap: min(16px, var(--page-gap));
 }
-.opFilters[hidden] {
-  display: none;
+.historyTools,
+.historyChips,
+.historyChips > div,
+.historyListHead,
+.resultChoices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.ops .filterToggle:is([aria-expanded="true"], :has(span)) {
-  color: var(--brand);
+.historyTools {
+  flex-wrap: wrap;
+  font-size: 14px;
+  --control-height: 40px;
+}
+.historyTools svg,
+.historyChips svg {
+  width: 16px;
+  height: 16px;
+}
+.ops .historyTools :is(button, select, input) {
+  font-size: inherit;
+  font-weight: 500;
+}
+.historyTools :is(.periodChoice, .filterToggle),
+.ops .projectChoice select {
+  border-color: var(--line-strong);
+}
+.projectChoice {
+  position: relative;
+  min-width: 0;
+}
+.projectChoice span {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.projectChoice span,
+.periodChoice :is(span, svg) {
+  color: var(--muted);
+}
+.ops .projectChoice select {
+  field-sizing: content;
+  height: var(--control-height);
+  padding: 0 28px 0 5em;
+  min-width: 132px;
+  max-width: 228px;
+  --arrow-space: 27px;
+  text-align-last: center;
+}
+.ops .projectChoice select::picker(select) {
+  min-width: 156px;
+}
+.periodChoice {
+  anchor-name: --history-period;
+}
+.filterToggle {
+  anchor-name: --history-filters;
+}
+.historyTools .filterToggle:is(:has(span), :has(+ :popover-open)),
+.historyTools .periodChoice:has(+ :popover-open) {
   background: var(--active);
-  border-color: transparent;
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
 }
-.filterToggle span {
-  font-weight: 700;
+.resultChoices {
+  padding: 3px;
+  height: var(--control-height);
+  gap: 2px;
+  background: var(--line);
+  background: color-mix(in srgb, var(--line) 65%, var(--card));
+  border-radius: 11px;
 }
-@media (max-width: 390px) {
-  .filterToggle svg {
-    display: none;
-  }
-  .ops .historyPage .opHead .opActions > :is(button, .button) {
-    padding-inline: 6px;
-    gap: 4px;
-  }
+.ops .resultChoices button {
+  --control-height: 0px;
+  background: transparent;
+  border: 1px solid transparent;
+  height: 100%;
+  flex: 1;
+  color: var(--muted);
+  padding: 0 18px;
+  border-radius: 8px;
 }
-.opFilters {
+.ops .resultChoices button[aria-pressed="true"] {
+  background: var(--page);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #1018281a;
+  font-weight: 600;
+}
+.ops .resultChoices button:hover {
+  color: var(--brand);
+}
+.historyPopup {
+  --panel-width: min(322px, 100vw - var(--rail-width) - 20px);
+  position: fixed;
+  inset: 18vh 12px auto auto;
+  margin: 0;
+  width: var(--panel-width);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 16px;
+  background: var(--page);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: var(--menu-shadow);
+  --control-height: 38px;
+}
+.historyPopup:popover-open {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  --control-height: 42px;
   gap: 12px;
 }
-.opFilters label {
+@supports (position-anchor: --history-filters) {
+  .historyPopup {
+    position-anchor: --history-filters;
+    inset: auto;
+    top: min(calc(anchor(bottom) + 7px), max(10px, 100dvh - 318px));
+    left: clamp(
+      calc(var(--rail-width) + 10px),
+      calc(anchor(right) - var(--panel-width)),
+      calc(100vw - var(--panel-width) - 10px)
+    );
+  }
+  .periodPopup {
+    position-anchor: --history-period;
+    left: clamp(
+      calc(var(--rail-width) + 10px),
+      anchor(left),
+      calc(100vw - var(--panel-width) - 10px)
+    );
+  }
+}
+.historyPopup label {
+  display: grid;
+  min-width: 0;
   gap: 5px;
   font-size: 13px;
   color: var(--muted);
 }
-.ops .opFilters :is(input, select) {
+.ops .historyPopup :is(input, select) {
   color: var(--ink);
-  font-weight: 400;
-  height: var(--control-height);
+  font-size: 14px;
   padding-block: 0;
-  text-align: center;
 }
-.ops .opFilters select {
+.ops .historyPopup select {
+  --arrow-space: 24px;
+  padding-inline: var(--arrow-space);
+  text-align: center;
   text-align-last: center;
-  padding-inline: var(--arrow-space, 12px);
+}
+.ops .historyTools option,
+.ops .historyListHead option {
+  justify-content: center;
+  text-align: center;
+  padding-inline: 23px;
 }
 .ops .opFilters .endpointFilter::picker(select) {
   width: max(anchor-size(width), 292px);
 }
-.ops .opFilters option {
-  text-align: center;
-  justify-content: center;
-  padding-inline: 28px;
+.opFilters label.changeOnly {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 500;
+  cursor: pointer;
 }
-.opFilters input[type="date"] {
-  border-color: var(--line-strong);
+.ops .changeOnly input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
 }
-.opFilters input[type="date"]::-webkit-datetime-edit {
-  text-align: center;
-  padding-inline-start: 18px;
+.periodPopup:popover-open {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ops .periodPopup button {
+  font-size: 13px;
+  padding: 0 4px;
+}
+.ops .periodPopup button[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--brand);
+  border-color: transparent;
+}
+.ops .periodPopup input {
+  padding: 0 6px;
+  font-size: 13px;
+}
+.historyChips {
+  --control-height: 30px;
+  margin-top: -4px;
+  min-width: 0;
+}
+.historyChips > div {
+  min-width: 0;
+  flex-wrap: wrap;
+  max-height: calc(3 * var(--control-height) + 16px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ops .historyChips button {
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0 10px;
+  gap: 8px;
+  background: var(--line);
+  background: color-mix(in srgb, var(--line) 60%, var(--card));
+  border-color: transparent;
+  border-radius: 99px;
+  max-width: 100%;
+  flex: none;
+}
+.historyChips span {
+  max-width: min(260px, 46vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ops .historyChips .clearChips {
+  background: none;
+  color: var(--brand);
+  padding: 0 4px;
+}
+.ops .historyChips button:hover {
+  background: var(--active);
+  color: var(--brand);
 }
 .historyRows {
   flex: 1;
   min-height: 0;
-  --heading: 0px;
+  --heading: 44px;
   --row: 68px;
+}
+.historyListHead {
+  height: var(--heading);
+  padding: 0 12px 0 18px;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 14px;
+}
+.ops .historyListHead select {
+  width: auto;
+  --control-height: 30px;
+  padding: 2px 22px 2px 6px;
+  font-size: 13px;
+  --arrow-space: 20px;
+  color: var(--ink);
+  border-color: transparent;
+}
+.ops .historyListHead select::picker(select) {
+  min-width: 104px;
+}
+.historyRows .opList :is(.empty, .opEmpty) {
+  padding: 14px 8px;
+  font-size: 13px;
+}
+.historyPage .runIdentity,
+.historyPage time,
+.historyPage .runSummary span {
+  letter-spacing: 0;
+}
+@container (max-width: 710px) {
+  .historyTools {
+    --control-height: 36px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .ops .historyTools > button {
+    padding: 0 10px;
+    gap: 5px;
+  }
+  .ops .resultChoices button {
+    padding: 0 12px;
+  }
+  .ops .projectChoice select {
+    min-width: 114px;
+    padding-left: 5em;
+  }
+  .historyRows {
+    --heading: 38px;
+  }
+}
+@container (max-width: 560px) {
+  .historyTools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .ops .projectChoice select {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .historyTools .resultChoices {
+    grid-column: 1/3;
+    grid-row: 2;
+    margin-right: 94px;
+  }
+  .historyTools .filterToggle {
+    grid-column: 1/3;
+    grid-row: 2;
+    justify-self: end;
+    width: 88px;
+  }
+  .historyTools .resultChoices button {
+    padding: 0;
+  }
+  .historyListHead {
+    padding-inline: 12px 8px;
+  }
+  .historyTools .periodChoice {
+    padding-inline: 4px;
+  }
+  .historyChips {
+    gap: 4px;
+    margin-top: 0;
+  }
+  .ops .historyChips button {
+    padding-inline: 6px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .historyChips > div {
+    max-height: calc(3 * var(--control-height) + 8px);
+    gap: 4px;
+  }
+}
+@container (max-width: 350px) {
+  .ops .historyTools > button {
+    padding-inline: 4px;
+  }
+  .periodChoice span {
+    display: none;
+  }
+  .ops .projectChoice select {
+    --arrow-space: 18px;
+    padding-inline: 4.55em 17px;
+  }
+  .projectChoice span {
+    left: 6px;
+  }
+}
+@container (max-width: 295px) {
+  .historyTools {
+    font-size: 12px;
+  }
+  .periodChoice svg:first-child {
+    display: none;
+  }
+  .historyTools .resultChoices {
+    margin-right: 78px;
+  }
+  .historyTools .filterToggle {
+    width: 72px;
+  }
+  .periodPopup:popover-open {
+    grid-template-columns: 1fr;
+  }
+  .ops .opFilters option {
+    font-size: 12px;
+  }
 }
 .historyPages {
   display: flex;
@@ -1052,17 +1361,6 @@
     padding-bottom: 10px;
     gap: min(12px, var(--page-gap));
   }
-  .opFilters {
-    --control-height: 38px;
-    gap: 8px;
-  }
-  .ops .opFilters :is(input, select) {
-    --arrow-space: 24px;
-    font-size: 13px;
-  }
-  .opFilters input[type="date"] {
-    padding-inline: 6px;
-  }
   .historyRows {
     --row: 60px;
   }
@@ -1078,13 +1376,6 @@
   }
 }
 @media (max-width: 740px) {
-  .opFilters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .opFilters label {
-    gap: 3px;
-    font-size: 12px;
-  }
   .historyRows {
     --row: 104px;
   }
@@ -1132,17 +1423,6 @@
   }
 }
 @media (max-width: 360px) {
-  .ops .opFilters :is(input, select) {
-    --arrow-space: 18px;
-    font-size: 12px;
-  }
-  .opFilters input[type="date"]::-webkit-datetime-edit {
-    padding-inline-start: 0;
-  }
-  .ops .opFilters option {
-    font-size: 12px;
-    padding-inline: 9px 24px;
-  }
   .historyRows {
     --row: 118px;
   }
@@ -1171,54 +1451,55 @@
     min-height: 32px;
     padding-block: 0;
   }
-  .ops .opFilters :is(input, select) {
-    font-size: 12px;
+
+  .historyRows {
+    --heading: 32px;
   }
   .historyPages,
-  .opFilters {
+  .historyTools {
     --control-height: 32px;
   }
-  .opFilters {
-    gap: 4px 8px;
+  .historyChips {
+    --control-height: 24px;
+    margin-top: 0;
   }
-  .opFilters label {
-    gap: 1px;
+  .historyPopup:popover-open {
+    gap: 6px;
+    padding: 10px;
+  }
+  .historyPopup {
+    --control-height: 32px;
+  }
+  .historyTools {
     font-size: 12px;
   }
-}
-@media (max-height: 540px) and (min-width: 556px) {
-  .opFilters {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .opFilters input[type="date"]::-webkit-datetime-edit {
-    padding-inline-start: 0;
-  }
-}
-
-/* Use the space left by the navigation rail, with extra room for dates and paths. */
-@container (min-width: 950px) {
-  .opFilters {
-    grid-template-columns: 0.95fr 1.08fr 1.14fr 1.6fr repeat(
-        2,
-        1.25fr
-      ) 1.18fr 0.78fr;
-    gap: 8px;
-  }
-  .opFilters label {
-    min-width: 0;
-  }
-  .ops .opFilters :is(input, select) {
-    --arrow-space: 18px;
-    --arrow-size: 14px;
-    font-size: 13px;
-  }
-  .opFilters input[type="date"] {
+  .historyPage .historyTools > button {
     padding-inline: 6px;
   }
-  .opFilters input[type="date"]::-webkit-datetime-edit {
-    padding-inline-start: 0;
+}
+@media (max-height: 400px) and (min-width: 556px) {
+  .historyTools {
+    display: flex;
+    flex-wrap: nowrap;
   }
-  .ops .opFilters select::picker(select) {
-    min-width: 156px;
+  .historyTools .resultChoices {
+    margin: 0;
+    flex: 1;
+  }
+  .historyTools .filterToggle {
+    width: 72px;
+  }
+  .ops .projectChoice select {
+    width: 120px;
+  }
+  .historyTools .periodChoice span {
+    display: none;
+  }
+  .historyChips > div {
+    max-height: calc(2 * var(--control-height) + 4px);
+    gap: 4px;
+  }
+  .historyRows {
+    --row: 94px;
   }
 }
