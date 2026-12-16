@@ -103,12 +103,25 @@ async function checkHistoryPage(page) {
     const rows = document.querySelectorAll(".runRow");
     return rows.length > 0 && rows.length < n;
   }, first.length);
-  assert.ok(await page.locator(".opFilters").isVisible());
-  assert.ok(
-    await page.evaluate(
-      () => document.documentElement.scrollHeight <= innerHeight,
-    ),
-  );
+  const layout = await page.locator(".opFilters").evaluate((el) => {
+    const controls = [...el.querySelectorAll("input,select")];
+    const boxes = controls.map((control) => control.getBoundingClientRect());
+    return {
+      rows: new Set(boxes.map((box) => box.top)).size,
+      aligned: boxes.every(
+        (box) => box.height > 0 && box.height === boxes[0].height,
+      ),
+      fits:
+        el.scrollWidth <= el.clientWidth &&
+        document.documentElement.scrollHeight <= innerHeight,
+    };
+  });
+  const { width } = page.viewportSize();
+  assert.deepEqual(layout, {
+    rows: width >= 1270 ? 1 : width > 740 ? 2 : 4,
+    aligned: true,
+    fits: true,
+  });
 }
 async function liveScreens() {
   const page = await browser.newPage({ locale: "ko-KR" });
@@ -241,6 +254,8 @@ async function liveScreens() {
         assert.ok(pinned, width + " " + hash + " left navigation");
         if (hash === "observations") {
           await checkHistoryPage(page);
+          if (width === 1440 && theme === "light")
+            await shot(page, "filters-1440-light");
           const field = page.getByLabel("엔드포인트");
           await field.click();
           await page.locator("select:open").waitFor();

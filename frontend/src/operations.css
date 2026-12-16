@@ -922,6 +922,7 @@
 
 /* Reserve the pager before measuring the remaining space for whole rows. */
 .historyPage {
+  container-type: inline-size;
   height: 100dvh;
   padding-bottom: 18px;
   gap: min(16px, var(--page-gap));
@@ -1191,5 +1192,33 @@
   }
   .opFilters input[type="date"]::-webkit-datetime-edit {
     padding-inline-start: 0;
+  }
+}
+
+/* Use the space left by the navigation rail, with extra room for dates and paths. */
+@container (min-width: 950px) {
+  .opFilters {
+    grid-template-columns: 0.95fr 1.08fr 1.14fr 1.6fr repeat(
+        2,
+        1.25fr
+      ) 1.18fr 0.78fr;
+    gap: 8px;
+  }
+  .opFilters label {
+    min-width: 0;
+  }
+  .ops .opFilters :is(input, select) {
+    --arrow-space: 18px;
+    --arrow-size: 14px;
+    font-size: 13px;
+  }
+  .opFilters input[type="date"] {
+    padding-inline: 6px;
+  }
+  .opFilters input[type="date"]::-webkit-datetime-edit {
+    padding-inline-start: 0;
+  }
+  .ops .opFilters select::picker(select) {
+    min-width: 156px;
   }
 }
