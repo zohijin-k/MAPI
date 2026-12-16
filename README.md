@@ -8,6 +8,16 @@
 
 ## 실행 화면
 
+### 모니터 신호등
+
+**모니터 → 현재 상태**에서 프로젝트별 응답 시간과 오류를 확인할 수 있습니다. 새로 장애가 발생한 프로젝트가 맨 앞에 표시됩니다.
+
+[![웹 접근 모니터에서 HTTP 503 오류가 발생한 두 프로젝트를 먼저 표시하고 지연, 미확인, 정상 상태를 함께 보여 주는 신호등 화면](docs/screenshots/monitor-traffic-lights.png)](docs/screenshots/monitor-traffic-lights.png)
+
+위 화면은 테스트 데이터로 재현한 예시입니다. 빨간색은 실패, 노란색은 지연 또는 주의, 초록색은 정상을 뜻합니다. 미확인 상태에서는 불이 켜지지 않습니다.
+
+### 프로젝트 관리와 API 테스트
+
 [![MAPI의 웹 루트와 상태 API를 각각 등록한 프로젝트 관리 화면](docs/screenshots/desktop-targets.webp)](docs/screenshots/desktop-targets.webp)
 
 <details>
