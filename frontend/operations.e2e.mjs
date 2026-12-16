@@ -153,11 +153,42 @@ async function liveScreens() {
     await page
       .locator(".rail nav a")
       .evaluateAll((links) => links.map((a) => a.getAttribute("aria-label"))),
-    ["서비스 현황", "서비스 관리", "API 테스트"],
+    ["모니터", "프로젝트 관리", "API 테스트"],
   );
-  const tabs = page.getByRole("navigation", { name: "서비스 현황 보기" });
-  await tabs.getByRole("link", { name: "관측 이력" }).click();
+  const tabs = page.getByRole("navigation", { name: "모니터 보기" });
+  await tabs.getByRole("link", { name: "관측 기록" }).click();
   await page.locator(".runRow").first().waitFor();
+  const kinds = page.getByRole("group", { name: "관측 기록 유형" });
+  const panel = page.getByRole("dialog", { name: "관측 상세" });
+  await kinds.getByText("웹 접근").click();
+  const rows = page.locator(".runRow a");
+  await rows.first().click();
+  await panel.waitFor();
+  assert.equal(await panel.getByText("응답 구조").count(), 0);
+  const second = rows.nth(1);
+  const nextTitle = await second.locator("b").innerText();
+  await second.click();
+  assert.equal(await panel.locator("h2").innerText(), nextTitle);
+  assert.equal(await second.getAttribute("aria-current"), "true");
+  assert.ok(
+    await panel.evaluate(
+      (el) =>
+        el.getBoundingClientRect().left >=
+        document.querySelector(".runRow").getBoundingClientRect().right,
+    ),
+  );
+  await page.keyboard.press("Escape");
+  await kinds.getByText("공개 데이터").click();
+  await rows.first().click();
+  await panel.getByText("응답 구조", { exact: true }).click();
+  await panel.locator(".treegrid").waitFor();
+  await panel.getByText("변경 사항").click();
+  await panel.locator(".opList,.opEmpty").first().waitFor();
+  await panel.getByRole("button", { name: "관측 상세 닫기" }).click();
+  assert.equal(
+    await kinds.getByText("공개 데이터").getAttribute("aria-pressed"),
+    "true",
+  );
   await tabs.getByRole("link", { name: "현재 상태" }).click();
   await page.locator(".trafficBoard").waitFor();
   assert.match(await page.locator(".boardControl").innerText(), /프로젝트 6개/);
@@ -247,7 +278,7 @@ async function liveScreens() {
   assert.deepEqual(times, [...times].sort());
   await page.getByLabel("정렬").selectOption("false");
   await page
-    .getByLabel("프로젝트")
+    .getByLabel("프로젝트", { exact: true })
     .selectOption(String(step.project.projectId));
   await toggle.click();
   await page.getByLabel("관측 유형").selectOption("Deployment");
@@ -259,7 +290,7 @@ async function liveScreens() {
   );
   await page.locator(".runRow").first().waitFor();
   assert.doesNotMatch(
-    await page.locator(".opList").innerText(),
+    (await rows.allInnerTexts()).join("\n"),
     /공개 데이터|상태 API|Preview/,
   );
   await page.goto(live + "#observation/" + web.latest.id);
@@ -325,6 +356,8 @@ async function liveScreens() {
           window.scrollTo(0, 0);
           return (
             links.length === 3 &&
+            links[1].offsetTop - links[0].offsetTop ===
+              links[2].offsetTop - links[1].offsetTop &&
             before &&
             after &&
             rail.getBoundingClientRect().left === 0
@@ -334,7 +367,7 @@ async function liveScreens() {
         if (hash === "overview" || hash === "observations") {
           assert.equal(
             await tabs.locator("[aria-current]").innerText(),
-            hash === "overview" ? "현재 상태" : "관측 이력",
+            hash === "overview" ? "현재 상태" : "관측 기록",
           );
         }
         if (hash.startsWith("observation")) {
@@ -375,6 +408,26 @@ async function liveScreens() {
           assert.equal(await panel.count(), 0);
         }
         if (hash === "observations") {
+          assert.ok(
+            await kinds.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          );
+          await rows.first().click();
+          await panel.waitFor();
+          assert.ok(
+            await panel.evaluate(
+              (el) =>
+                el.scrollWidth <= el.clientWidth + 1 &&
+                el.getBoundingClientRect().right <= innerWidth + 1,
+            ),
+          );
+          if (
+            (width === 1440 && theme === "light") ||
+            (width === 390 && theme === "dark")
+          )
+            await shot(page, "record-panel-" + width + "-" + theme);
+          await page.keyboard.press("Escape");
+          await panel.waitFor({ state: "hidden" });
+          await rows.first().waitFor();
           await checkHistoryPage(page);
           if (width === 1440 && theme === "light")
             await shot(page, "filters-1440-light");
@@ -468,10 +521,10 @@ async function localFlow() {
   await page.locator(".opEmpty").waitFor();
   await shot(page, "empty");
   await wait(900);
-  await link("서비스 관리");
-  await link("서비스 등록");
-  await page.getByLabel("서비스명").fill("카탈로그 실습");
-  await page.getByLabel("서비스 유형").fill("모의 서버");
+  await link("프로젝트 관리");
+  await link("프로젝트 등록");
+  await page.getByLabel("프로젝트명").fill("카탈로그 실습");
+  await page.getByLabel("프로젝트 유형").fill("모의 서버");
   await page.locator("[name=route]").selectOption("1");
   await wait(1000);
   await button("등록");
@@ -484,12 +537,12 @@ async function localFlow() {
     .click();
   await page.getByText("응답 분석").waitFor();
   await wait(900);
-  await link("서비스 현황");
+  await link("모니터");
   await page.locator(".traffic[data-state=미확인]").first().waitFor();
   await shot(page, "partial");
   await wait(900);
   await page.locator(".traffic").first().click();
-  await link("서비스 상세");
+  await link("프로젝트 상세");
   await page
     .locator(".opEndpoint")
     .first()
@@ -517,8 +570,8 @@ async function localFlow() {
   await page.getByText("타입 변경").waitFor();
   await shot(page, "comparison");
   await wait(1700);
-  await link("서비스 현황");
-  await link("관측 이력");
+  await link("모니터");
+  await link("관측 기록");
   const success = page
     .locator(".resultChoices")
     .getByRole("button", { name: "성공" });
@@ -540,15 +593,15 @@ async function localFlow() {
   await link("두 실행 비교");
   await page.getByText("미관찰").waitFor();
   await wait(900);
-  await link("서비스 현황");
+  await link("모니터");
   await button("다크 모드");
   await wait(900);
   await page.locator(".traffic").first().click();
-  await link("서비스 상세");
+  await link("프로젝트 상세");
   await page.getByLabel("자동 주기").selectOption("60");
   await button("자동 관측 켜기");
   await page.getByText(/다음 확인/).waitFor();
-  await link("서비스 관리");
+  await link("프로젝트 관리");
   await button("전체 일시중지");
   await button("자동 관측 1개 중지됨");
   await page.locator(".scheduleList").getByText("일시중지").waitFor();

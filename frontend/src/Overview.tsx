@@ -9,7 +9,7 @@ import type { Entry, Endpoint } from "./Operations";
 import { time } from "./model";
 import "./overview.css";
 
-const categories = [
+export const categories = [
   { kind: "WEB", title: "웹 접근", goal: 500 },
   { kind: "HEALTH", title: "상태 API", goal: 1000 },
   { kind: "JSON", title: "공개 데이터", goal: 500 },
@@ -170,7 +170,7 @@ function ReadingDialog({
       )}
       <div className="opActions">
         <a className="button primary" href={"#service/" + s.id}>
-          서비스 상세
+          프로젝트 상세
         </a>
         {e.latest && (
           <a className="button" href={"#observation/" + e.latest.id}>
@@ -211,12 +211,19 @@ export function Overview({
     : items.length;
   const sizingRows = Math.min(rows, Math.ceil(largestTab / cols));
   const cell = Math.min(
-    sizingRows === 1 ? 430 : 316,
+    sizingRows === 1 ? 366 : 316,
     Math.floor(height / sizingRows),
   );
   const failures = items.filter((item) => item.status === "실패").length;
   const hiddenFailures =
     failures - visible.filter((item) => item.status === "실패").length;
+  const lastCheck = items.reduce(
+    (at, { e }) =>
+      e.latest && (!at || Date.parse(e.latest.at) > Date.parse(at))
+        ? e.latest.at
+        : at,
+    "",
+  );
   const newest = items[0].since;
   // Return to the front on a new incident, never on a repeat of the same failure.
   const previous = useRef(newest);
@@ -309,7 +316,7 @@ export function Overview({
             {start + 1}–{start + visible.length} / {items.length}개
           </span>
           {pages > 1 && (
-            <nav className="pager" aria-label="서비스 페이지">
+            <nav className="pager" aria-label="프로젝트 페이지">
               <button
                 aria-label="이전 페이지"
                 disabled={!page}
@@ -337,6 +344,15 @@ export function Overview({
               >
                 다른 페이지 실패 {hiddenFailures}건 ↗
               </button>
+            )}
+            {lastCheck && (
+              <time
+                className="recentTime"
+                dateTime={lastCheck}
+                title={time(lastCheck) + " KST"}
+              >
+                최근 관측 {time(lastCheck).slice(6)}
+              </time>
             )}
             {changes}
           </div>

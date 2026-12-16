@@ -1,4 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   type TreeNode,
   type Diff,
@@ -9,7 +15,7 @@ import {
 } from "./model";
 import { PageHeader, useCapacity, Wait } from "./shared";
 import { Tree } from "./Explorer";
-import { Overview } from "./Overview";
+import { categories, Overview } from "./Overview";
 import mark from "./mark.svg?no-inline";
 import wordmark from "./wordmark.svg?no-inline";
 
@@ -135,13 +141,13 @@ const links = [
   {
     route: "overview",
     icon: "Overview",
-    label: "서비스 현황",
-    compact: "현황",
+    label: "모니터",
+    compact: "모니터",
   },
   {
     route: "services",
     icon: "Services",
-    label: "서비스 관리",
+    label: "프로젝트 관리",
     compact: "관리",
   },
   {
@@ -205,12 +211,12 @@ export function Rail({ page }: { page: string }) {
 }
 function StatusTabs({ history = false }: { history?: boolean }) {
   return (
-    <nav className="statusTabs" aria-label="서비스 현황 보기">
+    <nav className="statusTabs" aria-label="모니터 보기">
       <a href="#overview" aria-current={!history ? "page" : undefined}>
         현재 상태
       </a>
       <a href="#observations" aria-current={history ? "page" : undefined}>
-        관측 이력
+        관측 기록
       </a>
     </nav>
   );
@@ -390,7 +396,11 @@ function Index({
   const control = (
     <>
       {enabled.length ? (
-        <button className="scheduleToggle" popoverTarget="schedule">
+        <button
+          className="scheduleToggle"
+          data-paused={d.paused}
+          popoverTarget="schedule"
+        >
           자동 관측 {enabled.length}개{d.paused && " 중지됨"}{" "}
           <Icon name="down" />
         </button>
@@ -407,38 +417,35 @@ function Index({
   return (
     <>
       <PageHeader
-        title={all ? "서비스 관리" : "서비스 현황"}
+        title={all ? "프로젝트 관리" : "모니터"}
         navigation={!all && <StatusTabs />}
-        sub={
-          all ? (
-            "프로젝트별 관측 대상과 자동 실행 설정을 관리합니다."
-          ) : (
-            <span className="boardControl">
-              프로젝트 {list.length}개 <span aria-hidden="true">·</span>{" "}
-              {control}
-            </span>
-          )
-        }
+        sub={all && "프로젝트별 관측 대상과 자동 실행 설정을 관리합니다."}
       >
+        {!all && (
+          <div className="boardControl">
+            <span className="projectTotal">프로젝트 {list.length}개</span>
+            {control}
+          </div>
+        )}
         <button aria-label="목록 새로고침" onClick={reload}>
           <Icon name="refresh" />
         </button>
         {all && (
           <a href="#register" className="button primary">
             <Icon name="add" />
-            서비스 등록
+            프로젝트 등록
           </a>
         )}
       </PageHeader>
       {enabled.length > 0 && <Schedule entries={enabled} paused={d.paused} />}
       {!list.length ? (
         <Empty>
-          <h2>표시할 서비스가 없습니다</h2>
+          <h2>표시할 프로젝트가 없습니다</h2>
           {all ? (
-            <p>서비스를 등록한 뒤 첫 경로를 수동으로 확인하세요.</p>
+            <p>프로젝트를 등록한 뒤 첫 경로를 수동으로 확인하세요.</p>
           ) : (
             <a className="link" href="#services">
-              서비스 관리로 이동
+              프로젝트 관리로 이동
             </a>
           )}
         </Empty>
@@ -488,7 +495,7 @@ function Index({
           <Empty>
             등록된 관측 경로가 없습니다.
             <a className="link" href="#services">
-              서비스 관리
+              프로젝트 관리
             </a>
           </Empty>
         )
@@ -613,7 +620,7 @@ function Register({
     <>
       <PageHeader
         title={
-          parent ? parent.project.name + " · 환경·주소 추가" : "서비스 등록"
+          parent ? parent.project.name + " · 환경·주소 추가" : "프로젝트 등록"
         }
         sub="주소를 등록해도 승인된 경로를 추가하기 전에는 요청을 보내지 않습니다."
       />
@@ -643,7 +650,7 @@ function Register({
         }}
       >
         <label>
-          서비스명
+          프로젝트명
           <input
             required
             name="name"
@@ -653,7 +660,7 @@ function Register({
           />
         </label>
         <label>
-          서비스 유형
+          프로젝트 유형
           <input
             required
             name="category"
@@ -740,7 +747,7 @@ function Service({ d, s, act }: { d: Data; s: Entry; act: Action }) {
   return (
     <>
       <a className="opBack" href="#services">
-        ‹ 서비스 관리
+        ‹ 프로젝트 관리
       </a>
       <PageHeader
         title={p.name}
@@ -758,12 +765,12 @@ function Service({ d, s, act }: { d: Data; s: Entry; act: Action }) {
           환경·주소 추가
         </a>
         <a className="button primary" href={"#observations/" + s.id}>
-          프로젝트 관측 이력
+          프로젝트 관측 기록
         </a>
       </PageHeader>
       {d.paused && (
         <p>
-          전체 자동 관측이 일시중지되었습니다. 서비스 관리에서 재개할 수
+          전체 자동 관측이 일시중지되었습니다. 프로젝트 관리에서 재개할 수
           있습니다.
         </p>
       )}
@@ -863,7 +870,7 @@ function Target({
           </a>
         )}
         <a className="button" href={"#observations/" + s.id + "/" + e.id}>
-          이력
+          관측 기록
         </a>
         <button
           className="primary"
@@ -1034,9 +1041,11 @@ function History({
   const [slot, capacity, measured] = useCapacity(30);
   const [offset, move] = useState(0);
   const [picked, pick] = useState<Run[]>([]);
+  const [record, openRecord] = useState<Run>();
   const page = Math.floor(offset / capacity);
   function change(patch: Partial<typeof query>) {
     set({ ...query, maxId: latestId(), asOf: Date.now(), ...patch });
+    openRecord(undefined);
     pick([]);
     move(0);
   }
@@ -1081,6 +1090,13 @@ function History({
         e.observationType === query.type ||
         e.kind === query.type),
   );
+  const types = categories.filter((c) =>
+    available.some(
+      ({ s, e }) =>
+        e.kind === c.kind &&
+        (!query.environment || s.project.environment === query.environment),
+    ),
+  );
   const selected = es.find(({ e }) => e.id === Number(query.endpoint));
   const ids = picked.map((r) => r.id).sort((a, b) => a - b);
   const chips = [
@@ -1110,17 +1126,15 @@ function History({
   const custom = query.start || query.end;
   return (
     <>
-      <PageHeader
-        title="서비스 현황"
-        navigation={<StatusTabs history />}
-        sub="같은 경로의 두 실행 비교 · 한국 시간 기준"
-      >
+      <PageHeader title="모니터" navigation={<StatusTabs history />}>
         {ids.length === 2 ? (
           <a className="button primary" href={"#difference/" + ids.join("/")}>
             두 실행 비교
           </a>
         ) : (
-          <button disabled>비교 {ids.length}/2</button>
+          <button disabled title="같은 경로의 두 실행을 선택하세요">
+            비교 {ids.length}/2
+          </button>
         )}
       </PageHeader>
       <div className="historyTools">
@@ -1331,6 +1345,23 @@ function History({
       <div className="historyRows" ref={slot} aria-busy={!data && !error}>
         <div className="opList">
           <div className="historyListHead">
+            <div
+              className="recordKinds"
+              role="group"
+              aria-label="관측 기록 유형"
+            >
+              {[{ kind: "", title: "전체" }, ...types].map(
+                ({ kind, title }) => (
+                  <button
+                    key={kind}
+                    aria-pressed={query.type === kind}
+                    onClick={() => change({ type: kind, endpoint: "" })}
+                  >
+                    {title}
+                  </button>
+                ),
+              )}
+            </div>
             <span aria-live="polite">
               결과 {data ? data.total.toLocaleString("ko-KR") : "—"}건
             </span>
@@ -1348,7 +1379,7 @@ function History({
           ) : !data.items.length ? (
             <Empty>조건에 맞는 관측이 없습니다.</Empty>
           ) : (
-            data.items.map((r) => {
+            data.items.map((r, index) => {
               const { service: s, endpoint: e } = find(d, r),
                 checked = ids.includes(r.id);
               return (
@@ -1373,7 +1404,17 @@ function History({
                       }
                     />
                   </label>
-                  <a href={"#observation/" + r.id}>
+                  <a
+                    href={"#observation/" + r.id}
+                    aria-current={record?.id === r.id ? "true" : undefined}
+                    onClick={(ev) => {
+                      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)
+                        return;
+                      ev.preventDefault();
+                      move(page * capacity + index);
+                      openRecord(r);
+                    }}
+                  >
                     <div className="runIdentity">
                       <span
                         title={s.project.name + " · " + s.project.environment}
@@ -1401,13 +1442,24 @@ function History({
           )}
         </div>
       </div>
-      <nav className="historyPages" aria-label="관측 이력 페이지">
+      {record && (
+        <RecordPanel
+          key={record.id}
+          d={d}
+          run={record}
+          dismiss={() => openRecord(undefined)}
+        />
+      )}
+      <nav className="historyPages" aria-label="관측 기록 페이지">
         {pages > 0 && (
           <div className="pager">
             <button
               aria-label="이전 페이지"
               disabled={page === 0}
-              onClick={() => move((page - 1) * capacity)}
+              onClick={() => {
+                openRecord(undefined);
+                move((page - 1) * capacity);
+              }}
             >
               <Icon name="back" />
             </button>
@@ -1417,13 +1469,233 @@ function History({
             <button
               aria-label="다음 페이지"
               disabled={page + 1 >= pages}
-              onClick={() => move((page + 1) * capacity)}
+              onClick={() => {
+                openRecord(undefined);
+                move((page + 1) * capacity);
+              }}
             >
               <Icon name="arrow" />
             </button>
           </div>
         )}
       </nav>
+    </>
+  );
+}
+function RecordPanel({
+  d,
+  run: r,
+  dismiss,
+}: {
+  d: Data;
+  run: Run;
+  dismiss: () => void;
+}) {
+  const { service: s, endpoint: e } = find(d, r);
+  const category = categories.find((c) => c.kind === e.kind);
+  const web = e.kind === "WEB";
+  const [tab, choose] = useState("개요");
+  const panel = useRef<HTMLDialogElement>(null);
+  const detail = useData<Detail>(
+    "monitor/history/" + r.id,
+    tab === "응답 구조",
+  );
+  const comparison = useData<{ diff: Diff }>(
+    "monitor/history/" + r.previous + "/compare?with=" + r.id,
+    tab === "변경 사항" && !!r.previous,
+  );
+  useLayoutEffect(() => {
+    const el = panel.current!;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    function display() {
+      if (el.open) el.close();
+      if (wide.matches) el.show();
+      else el.showModal();
+    }
+    function escape(ev: KeyboardEvent) {
+      if (
+        wide.matches &&
+        ev.key === "Escape" &&
+        !document.querySelector(":popover-open")
+      )
+        dismiss();
+    }
+    display();
+    wide.addEventListener("change", display);
+    document.addEventListener("keydown", escape);
+    return () => {
+      el.close();
+      wide.removeEventListener("change", display);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
+  return (
+    <dialog
+      className="recordPanel"
+      aria-label="관측 상세"
+      ref={panel}
+      onCancel={dismiss}
+    >
+      <header>
+        <div className="opSplit">
+          <span>관측 상세</span>
+          <button aria-label="관측 상세 닫기" onClick={dismiss}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <h2>{s.project.name}</h2>
+        <p>
+          {s.project.environment} · {category?.title} ·{" "}
+          <code title={s.project.origin + e.path}>GET {e.path}</code>
+        </p>
+      </header>
+      <div className="recordMetrics">
+        <div>
+          HTTP 상태
+          <strong data-http={r.status ? Math.floor(r.status / 100) : 0}>
+            {r.status === 200 ? "200 OK" : r.status || "응답 없음"}
+          </strong>
+        </div>
+        <div>
+          응답 시간<strong>{r.ms.toLocaleString()} ms</strong>
+        </div>
+      </div>
+      {!web && (
+        <div className="recordKinds" role="group" aria-label="상세 항목">
+          {["개요", "응답 구조", ...(r.previous ? ["변경 사항"] : [])].map(
+            (t) => (
+              <button
+                key={t}
+                aria-pressed={tab === t}
+                onClick={() => choose(t)}
+              >
+                {t}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+      <div className="recordBody" key={tab}>
+        {tab === "개요" ? (
+          <>
+            {r.failure && (
+              <p className="opError">{errors[r.failure] || r.failure}</p>
+            )}
+            <dl>
+              <dt>관측 결과</dt>
+              <dd>
+                <Dot text={result(r)} />
+              </dd>
+              <dt>관측 유형</dt>
+              <dd>{category?.title}</dd>
+              <dt>환경</dt>
+              <dd>{s.project.environment}</dd>
+              <dt>관측 시각</dt>
+              <dd>{time(r.at)} KST</dd>
+              <dt>실행 방식</dt>
+              <dd>{r.automatic ? "자동" : "수동"} 관측</dd>
+              {category && (
+                <>
+                  <dt>목표 응답 시간</dt>
+                  <dd>{category.goal} ms</dd>
+                </>
+              )}
+              <dt>수신 크기</dt>
+              <dd>
+                {r.bytes.toLocaleString()} B{!r.complete && " (부분 수신)"}
+              </dd>
+              {r.attempts > 1 && (
+                <>
+                  <dt>시도 횟수</dt>
+                  <dd>
+                    {r.attempts}회 · 첫 응답 {r.firstStatus ?? "없음"}
+                  </dd>
+                </>
+              )}
+              {r.nextDue && (
+                <>
+                  <dt>실행 당시 다음 예정</dt>
+                  <dd>{time(r.nextDue)} KST</dd>
+                </>
+              )}
+            </dl>
+          </>
+        ) : tab === "응답 구조" ? (
+          detail.data ? (
+            <StoredShape shape={detail.data.shape} />
+          ) : (
+            <Wait error={detail.error} />
+          )
+        ) : comparison.data ? (
+          <Changes diff={comparison.data.diff} />
+        ) : (
+          <Wait error={comparison.error} />
+        )}
+      </div>
+      {r.previous && (
+        <footer>
+          <a className="button" href={"#difference/" + r.previous + "/" + r.id}>
+            이전 {r.failure ? "실패" : "성공"} 관측과 비교
+          </a>
+        </footer>
+      )}
+    </dialog>
+  );
+}
+function Changes({ diff }: { diff: Diff }) {
+  return (
+    <>
+      {diff.coverage === "UNAVAILABLE" ? (
+        <Empty>
+          구조 미확인 · 분석 가능한 동일 경로의 성공끼리 또는 오류끼리
+          비교하세요.
+        </Empty>
+      ) : (
+        <>
+          {diff.coverage === "PARTIAL" && (
+            <p>부분 분석 · 확인 가능한 경로만 비교합니다.</p>
+          )}
+          <div className="opList">
+            {diff.changes.length === 0 ? (
+              <Empty>분석 범위 내에서 관찰한 변화가 없습니다.</Empty>
+            ) : (
+              diff.changes.map((c) => (
+                <div className="changeLink" key={c.path}>
+                  <code>{c.path}</code>
+                  <b>
+                    {c.kind === "TYPE"
+                      ? "타입 변경"
+                      : c.kind === "ADDED"
+                        ? "추가 관찰"
+                        : "미관찰"}
+                  </b>
+                  <span>
+                    {c.before.join(", ") || "—"} → {c.after.join(", ") || "—"}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+function StoredShape({ shape }: { shape: Detail["shape"] }) {
+  return (
+    <>
+      {shape ? (
+        <>
+          {shape.truncated && (
+            <p>부분 분석 · 허용 목록 또는 분석 한도 밖의 필드가 있습니다.</p>
+          )}
+          <div className="opTree">
+            <Tree nodes={shape.nodes} />
+          </div>
+        </>
+      ) : (
+        <Empty>구조를 확인할 수 없습니다.</Empty>
+      )}
     </>
   );
 }
@@ -1459,7 +1731,7 @@ function Explorer({ d, id, other }: { d: Data; id: string; other: string }) {
   return (
     <>
       <a className="opBack" href={"#observations/" + s.id + "/" + e.id}>
-        ‹ 경로 이력
+        ‹ 경로별 관측 기록
       </a>
       <PageHeader
         title={
@@ -1508,40 +1780,7 @@ function Explorer({ d, id, other }: { d: Data; id: string; other: string }) {
             ))}
           </div>
           <h2>구조 차이</h2>
-          {data.diff.coverage === "UNAVAILABLE" ? (
-            <Empty>
-              구조 미확인 · 분석 가능한 동일 경로의 성공끼리 또는 오류끼리
-              비교하세요.
-            </Empty>
-          ) : (
-            <>
-              {data.diff.coverage === "PARTIAL" && (
-                <p>부분 분석 · 확인 가능한 경로만 비교합니다.</p>
-              )}
-              <div className="opList">
-                {data.diff.changes.length === 0 ? (
-                  <Empty>분석 범위 내에서 관찰한 변화가 없습니다.</Empty>
-                ) : (
-                  data.diff.changes.map((c) => (
-                    <div className="changeLink" key={c.path}>
-                      <code>{c.path}</code>
-                      <b>
-                        {c.kind === "TYPE"
-                          ? "타입 변경"
-                          : c.kind === "ADDED"
-                            ? "추가 관찰"
-                            : "미관찰"}
-                      </b>
-                      <span>
-                        {c.before.join(", ") || "—"} →{" "}
-                        {c.after.join(", ") || "—"}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </>
-          )}
+          <Changes diff={data.diff} />
         </>
       ) : (
         <>
@@ -1557,20 +1796,7 @@ function Explorer({ d, id, other }: { d: Data; id: string; other: string }) {
               </a>
             )}
           </div>
-          {a.shape ? (
-            <>
-              {a.shape.truncated && (
-                <p>
-                  부분 분석 · 허용 목록 또는 분석 한도 밖의 필드가 있습니다.
-                </p>
-              )}
-              <div className="opTree">
-                <Tree nodes={a.shape.nodes} />
-              </div>
-            </>
-          ) : (
-            <Empty>구조를 확인할 수 없습니다.</Empty>
-          )}
+          <StoredShape shape={a.shape} />
         </>
       )}
     </>
@@ -1636,7 +1862,7 @@ export function Operations({ route }: { route: string }) {
           service ? (
             <Service d={d} s={service} act={act} />
           ) : (
-            <Empty>서비스가 없습니다.</Empty>
+            <Empty>프로젝트가 없습니다.</Empty>
           )
         ) : page === "observations" ? (
           <History d={d} service={id} endpoint={other} />

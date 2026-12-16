@@ -76,9 +76,6 @@
 .rail nav a {
   background: var(--subtle);
 }
-.rail nav a[href="#dashboard"] {
-  margin-top: 12px;
-}
 .rail .compactLabel {
   display: none;
 }
@@ -122,6 +119,69 @@
 .opHead h1:lang(en) {
   letter-spacing: -0.045em;
 }
+@media (min-width: 741px) and (min-height: 541px) {
+  .opHead:has(.statusTabs) {
+    align-items: flex-end;
+  }
+  .opHead:has(.statusTabs) h1 {
+    margin-bottom: clamp(10px, 2vh, 20px);
+  }
+  .ops .opHead:has(.statusTabs) .opActions > :is(button, .button) {
+    min-height: 42px;
+    padding-block: 0;
+  }
+}
+.opHead:has(.statusTabs) .opActions {
+  font-size: 14px;
+  gap: 20px;
+}
+.ops .opHead .boardControl {
+  color: var(--muted);
+  gap: 14px;
+}
+.ops .opHead .boardControl button {
+  min-height: 28px;
+  color: var(--muted);
+}
+.boardControl .scheduleToggle:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--ok-dot);
+}
+.boardControl .scheduleToggle[data-paused="true"]:before {
+  background: var(--amber);
+}
+@media (max-width: 740px) {
+  .ops .opHead .boardControl {
+    font-size: 13px;
+    gap: 8px;
+  }
+  .boardControl .projectTotal {
+    display: none;
+  }
+}
+@media (max-width: 490px) {
+  .boardPage .opHead .opActions {
+    display: contents;
+  }
+  .ops .opHead .boardControl {
+    grid-area: 2/1/3/-1;
+    justify-content: space-between;
+  }
+  .boardPage .opActions > button {
+    justify-self: end;
+  }
+}
+@media (max-height: 540px) and (min-width: 741px) {
+  .opHead > div:has(.statusTabs) {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+}
 .statusTabs {
   display: inline-flex;
   align-items: center;
@@ -147,17 +207,6 @@
   background: var(--brand-solid);
   color: #fff;
   font-weight: 650;
-}
-@media (min-width: 741px) {
-  .opHead > div:has(> .statusTabs) {
-    display: grid;
-    grid-template-columns: max-content max-content;
-    align-items: center;
-    column-gap: 20px;
-  }
-  .opHead > div:has(> .statusTabs) p {
-    grid-column: 1/-1;
-  }
 }
 .opHead p,
 .opSplit p,
@@ -1556,5 +1605,221 @@
   }
   .historyRows {
     --row: 94px;
+  }
+}
+
+/* Keep history navigation available beside the selected record. */
+.recordKinds {
+  display: flex;
+  gap: 18px;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+.ops .recordKinds button[aria-pressed] {
+  --control-height: 0px;
+  padding: 0 1px;
+  border: 0;
+  border-radius: 0;
+  font-size: inherit;
+  background: none;
+  color: var(--muted);
+  font-weight: 550;
+  flex-shrink: 0;
+  outline-offset: -2px;
+}
+.ops .recordKinds button:hover,
+.ops .recordKinds button[aria-pressed="true"] {
+  color: var(--brand);
+}
+.ops .recordKinds button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--brand);
+  font-weight: 650;
+}
+.historyListHead .recordKinds {
+  margin-right: auto;
+  height: 100%;
+}
+.historyListHead > span {
+  white-space: nowrap;
+  font-size: 13px;
+}
+@container (max-width: 580px) {
+  .historyListHead .recordKinds {
+    gap: 12px;
+    font-size: 13px;
+  }
+}
+@container (max-width: 385px) {
+  .historyRows {
+    --heading: 72px;
+  }
+  .historyListHead {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 34px 1fr;
+    gap: 0;
+  }
+  .historyListHead .recordKinds {
+    grid-area: 2 / 1 / 3 / -1;
+    margin-right: 0;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .ops .historyListHead select {
+    font-size: 12px;
+    padding-left: 0;
+  }
+}
+.runRow:has(a[aria-current]) {
+  background: var(--active);
+  box-shadow: inset 3px 0 var(--brand);
+}
+.ops {
+  --detail-width: clamp(360px, 34vw, 510px);
+}
+@media (min-width: 1024px) {
+  .ops:has(.recordPanel[open]) {
+    padding-right: var(--detail-width);
+  }
+  .historyPage:has(.recordPanel[open]) {
+    width: min(1152px, 100% - 48px);
+  }
+}
+@media (min-width: 1024px) {
+  @container (max-width: 750px) {
+    .historyPage:has(.recordPanel[open]) .runRow a {
+      grid-template-columns: minmax(0, 1fr) 55px minmax(0, 1fr) auto;
+      font-size: 13px;
+      gap: 8px;
+    }
+    .historyPage:has(.recordPanel[open]) .runRow svg {
+      display: none;
+    }
+    .historyPage:has(.recordPanel[open]) .runRow time {
+      font-size: 12px;
+    }
+  }
+}
+.recordPanel {
+  --edge: clamp(20px, 2.35vw, 36px);
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 5;
+  margin: 0;
+  width: min(100vw, var(--detail-width));
+  max-width: 100vw;
+  max-height: 100dvh;
+  height: 100dvh;
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  padding: var(--edge);
+  overflow: auto;
+}
+.recordPanel[open] {
+  display: flex;
+  flex-direction: column;
+}
+.recordPanel::backdrop {
+  background: #11111e55;
+}
+.recordPanel header .opSplit {
+  color: var(--muted);
+  font-size: 14px;
+}
+.ops .recordPanel header button {
+  --control-height: 36px;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  margin-right: -8px;
+}
+.recordPanel h2 {
+  font-size: 26px;
+  letter-spacing: 0;
+  margin: 12px 0 4px;
+}
+.recordPanel header p {
+  font-size: 14px;
+}
+.recordMetrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 22px 0;
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+.recordMetrics strong {
+  display: block;
+  font-size: clamp(22px, 2.1vw, 30px);
+  margin-top: 5px;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.recordMetrics [data-http="2"] {
+  color: var(--ok);
+}
+.recordMetrics :is([data-http="4"], [data-http="5"], [data-http="0"]) {
+  color: var(--error);
+}
+.recordPanel .recordKinds {
+  min-height: 50px;
+  border-bottom: 1px solid var(--line);
+}
+.recordBody {
+  flex: 1;
+  padding: 22px 0;
+}
+.recordBody dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px 10px;
+  font-size: 14px;
+}
+.recordBody dd {
+  text-align: right;
+  margin: 0;
+}
+.recordBody .opError {
+  margin-bottom: 18px;
+}
+.recordBody .opTree {
+  padding: 0;
+  border: 0;
+}
+.recordBody .opTree .treegrid {
+  height: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.recordBody .opTree .tree {
+  height: 282px;
+  --step: 10px;
+}
+.recordBody .opTree .inspector {
+  max-height: none;
+}
+.ops .recordBody .changeLink {
+  grid-template-columns: 1fr auto;
+  padding: 12px;
+  font-size: 13px;
+}
+.recordBody .changeLink span {
+  grid-column: 1/-1;
+}
+.recordPanel footer a {
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .recordPanel {
+    width: 100vw;
   }
 }

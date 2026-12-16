@@ -165,7 +165,7 @@
   }
 }
 .overviewSlot {
-  --strip: 64px;
+  --strip: 60px;
   flex: 1;
   min-height: 0;
   container-type: inline-size;
@@ -546,5 +546,22 @@
   }
   .ops .trafficBoard footer button {
     --control-height: 28px;
+  }
+}
+
+.recentTime {
+  white-space: nowrap;
+}
+@container (max-width: 860px) {
+  .boardExtras:has(button) .recentTime {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .trafficBoard footer:has(.pager) .recentTime {
+    display: none;
+  }
+  .trafficBoard footer:has(.pager) .boardExtras:not(:has(button)) {
+    display: none;
   }
 }
