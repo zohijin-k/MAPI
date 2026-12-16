@@ -1,4 +1,4 @@
-import { Icon, RecordRow, RecordDrawer, RecordPager } from "./Records";
+import { Dialog, Icon, RecordRow, RecordDrawer, RecordPager } from "./Records";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   type TreeNode,
@@ -594,10 +594,7 @@ function ProjectList({
                   >
                     {active} / {checks.length}개
                   </span>
-                  <span className="manageLink">
-                    <span>설정</span>
-                    <Icon name="arrow" />
-                  </span>
+                  <span className="manageLink">설정</span>
                 </a>
               );
             })}
@@ -792,6 +789,8 @@ function Service({ d, s, act }: ServiceProps) {
   const items = targets(entries);
   const [tab, setTab] = useState<"targets" | "settings">("targets");
   const [editing, edit] = useState(false);
+  const [confirming, confirm] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [adding, add] = useState(false);
   const available = entries.flatMap((entry) =>
     d.routes
@@ -1017,6 +1016,49 @@ function Service({ d, s, act }: ServiceProps) {
               <Origin key={x.id} d={d} s={x} act={act} />
             ))}
           </section>
+          <div className="projectRemoval">
+            <button onClick={() => confirm(true)}>프로젝트 삭제</button>
+          </div>
+          {confirming && (
+            <Dialog
+              title="프로젝트 삭제"
+              busy={removing}
+              close={() => confirm(false)}
+            >
+              <p>
+                <strong>{p.name}</strong> 프로젝트를 MAPI에서 삭제할까요?
+              </p>
+              <p>
+                모든 환경의 관측이 중단됩니다. 기존 관측 기록과 실제 서비스는
+                유지됩니다.
+              </p>
+              <footer>
+                <button disabled={removing} onClick={() => confirm(false)}>
+                  취소
+                </button>
+                <button
+                  className="confirmRemoval"
+                  disabled={removing}
+                  onClick={async () => {
+                    setRemoving(true);
+                    if (
+                      !(await act(
+                        "projects/" + p.projectId,
+                        undefined,
+                        "DELETE",
+                        () => "services",
+                      ))
+                    ) {
+                      setRemoving(false);
+                      confirm(false);
+                    }
+                  }}
+                >
+                  삭제
+                </button>
+              </footer>
+            </Dialog>
+          )}
         </>
       )}
     </>
@@ -2031,7 +2073,26 @@ export function Operations({ route }: { route: string }) {
     [error, fail] = useState(""),
     [d, update] = useState<Data>();
   async function load() {
-    const data = await request<Data>("monitor");
+    const history = ["observations", "observation", "difference"].includes(
+      page,
+    );
+    const data = await request<Data>(
+      history ? "monitor?includeDeleted=true" : "monitor",
+    );
+    if (history) {
+      data.services = data.services
+        .filter(
+          (s) => s.state !== "DELETED" || s.endpoints.some((e) => e.latest),
+        )
+        .map((s) =>
+          s.state === "DELETED"
+            ? {
+                ...s,
+                project: { ...s.project, name: s.project.name + " (삭제됨)" },
+              }
+            : s,
+        );
+    }
     update(data);
   }
   useEffect(() => {
@@ -2086,7 +2147,11 @@ export function Operations({ route }: { route: string }) {
             reload={() => load().catch((e) => fail(e.message))}
           />
         ) : page === "register" ? (
-          <Register d={d} act={act} parent={service} />
+          id && !service ? (
+            <Empty>프로젝트가 없습니다.</Empty>
+          ) : (
+            <Register d={d} act={act} parent={service} />
+          )
         ) : page === "service" ? (
           service ? (
             <Service

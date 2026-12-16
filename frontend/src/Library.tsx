@@ -1,4 +1,4 @@
-import { useState, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useState } from "react";
 import {
   type Api,
   type Catalog,
@@ -6,7 +6,7 @@ import {
   labels,
   request,
 } from "./model";
-import { Icon, RecordPager } from "./Records";
+import { Dialog, RecordPager } from "./Records";
 import { useCapacity, Empty } from "./shared";
 
 export type Config = { target: string; parameters: Parameters };
@@ -145,43 +145,6 @@ export function QueryFields({
         })}
       </div>
     </fieldset>
-  );
-}
-function Dialog({
-  title,
-  close,
-  children,
-  busy,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-  busy: boolean;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
-  return (
-    <dialog
-      className="apiDialog"
-      ref={dialog}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
-    >
-      <header>
-        <h2>{title}</h2>
-        <button disabled={busy} onClick={close} aria-label="닫기">
-          <Icon name="close" />
-        </button>
-      </header>
-      {children}
-    </dialog>
   );
 }
 export function Editor({

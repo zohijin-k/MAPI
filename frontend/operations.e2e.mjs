@@ -395,6 +395,15 @@ async function liveScreens() {
         });
         assert.ok(pinned, width + " " + hash + " left navigation");
         if (hash === "services") {
+          assert.equal(await cards.locator("svg").count(), 0);
+          assert.ok(await cards.first().locator(".manageLink").isVisible());
+          assert.equal(
+            await cards
+              .locator(".kindLabel")
+              .first()
+              .evaluate((el) => getComputedStyle(el, "::before").content),
+            "none",
+          );
           assert.ok(
             await page.evaluate(
               () => document.documentElement.scrollHeight <= innerHeight,
@@ -691,7 +700,39 @@ async function localFlow() {
   await page.getByText("자동 관측 · 끔").waitFor();
   await page.getByText("관측 재개").waitFor();
   await wait(1000);
+  await button("프로젝트 삭제");
+  const dialog = page.getByRole("dialog", { name: "프로젝트 삭제" });
+  await dialog.getByText(/기존 관측 기록/).waitFor();
+  await shot(page, "delete-confirm-dark");
+  await button("취소");
+  assert.equal(
+    (await (await fetch(demo + "api/monitor")).json()).services.length,
+    1,
+  );
   await button("라이트 모드");
+  await button("프로젝트 삭제");
+  await shot(page, "delete-confirm");
+  await dialog.getByRole("button", { name: "삭제", exact: true }).click();
+  await page.waitForURL(demo + "#services");
+  await page.reload();
+  await page.locator(".opEmpty").waitFor();
+  assert.equal(
+    (await (await fetch(demo + "api/monitor")).json()).services.length,
+    0,
+  );
+  await link("모니터");
+  await link("관측 기록");
+  await page
+    .locator(".runRow a")
+    .first()
+    .getByText(/삭제됨/)
+    .waitFor();
+  await page.locator(".runRow a").first().click();
+  await page.locator(".recordPanel").waitFor();
+  await page.keyboard.press("Escape");
+  console.log(
+    "PASS project removal, cancellation, reload, retained observation history and details",
+  );
   await link("API 테스트");
   await page.locator(".workspacePanel").waitFor();
   await link("등록 API");

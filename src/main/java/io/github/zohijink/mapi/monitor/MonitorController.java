@@ -18,7 +18,9 @@ public class MonitorController {
     }
 
     @GetMapping
-    public Registry.Dashboard dashboard() { return registry.dashboard(); }
+    public Registry.Dashboard dashboard(@RequestParam(defaultValue="false") boolean includeDeleted) {
+        return registry.dashboard(includeDeleted);
+    }
 
     public record Control(Boolean paused) {}
 
@@ -33,6 +35,10 @@ public class MonitorController {
     @PutMapping("/projects/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void edit(@PathVariable long id, @RequestBody Registry.ProjectInfo input) { registry.edit(id,input); }
+
+    @DeleteMapping("/projects/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void remove(@PathVariable long id) { registry.remove(id); }
 
     @PostMapping("/services/{id}/endpoints")
     @ResponseStatus(HttpStatus.CREATED)

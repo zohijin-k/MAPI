@@ -73,9 +73,29 @@ public class Registry {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"프로젝트명과 GitHub 저장소 주소를 확인하세요.");
     }
 
+    // Serialize project changes with removal, including concurrent address registration.
+    private void lockProject(long id) {
+        if (db.queryForList("select id from monitor_project where id=? for update",id).isEmpty()
+                || !Boolean.TRUE.equals(db.queryForObject("""
+                    select exists(select 1 from monitored_service where project_id=? and state<>'DELETED')
+                    """,Boolean.class,id)))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    @Transactional
+    public void remove(long id) {
+        lockProject(id);
+        db.update("update monitored_service set state='DELETED',automatic=false where project_id=?",id);
+        db.update("""
+                update monitored_endpoint set minutes=0,due=null
+                where service_id in (select id from monitored_service where project_id=?)
+                """,id);
+    }
+
     @Transactional
     public void edit(long id, ProjectInfo input) {
         validateProject(input.name,input.project);
+        lockProject(id);
         if (db.update("update monitor_project set name=?,repository=? where id=?",
                 input.name.strip(),input.project,id)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         db.update("update monitored_service set name=?,project=? where project_id=?",input.name.strip(),input.project,id);
@@ -90,8 +110,9 @@ public class Registry {
         long projectId = p.projectId==null ? db.queryForObject(
                 "insert into monitor_project(name,repository) values(?,?) returning id",
                 Long.class,p.name.strip(),p.project) : p.projectId;
+        if (p.projectId!=null) lockProject(projectId);
         if (p.projectId!=null && !Boolean.TRUE.equals(db.queryForObject(
-                "select exists(select from monitor_project where id=? and name=? and repository=? for share)",
+                "select exists(select from monitor_project where id=? and name=? and repository=?)",
                 Boolean.class,projectId,p.name.strip(),p.project)))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"프로젝트 정보를 확인하세요.");
         return db.queryForObject("""
@@ -101,7 +122,7 @@ public class Registry {
     }
 
     private Map<String,Object> lock(long id) {
-        return db.queryForList("select * from monitored_service where id=? for update",id)
+        return db.queryForList("select * from monitored_service where id=? and state<>'DELETED' for update",id)
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
@@ -109,8 +130,15 @@ public class Registry {
     public long add(long id, EndpointInput input) {
         var s = lock(id);
         catalog.require((String)s.get("environment"),(String)s.get("origin"),input.path,input.kind);
-        return db.queryForObject("insert into monitored_endpoint(service_id,path,kind) values(?,?,?) returning id",
-                Long.class,id,input.path,input.kind);
+        // Re-registering the same address must not replenish today's path budget.
+        return db.queryForObject("""
+                insert into monitored_endpoint(service_id,path,kind,spent_on,spent)
+                select ?,?,?,(now() at time zone 'Asia/Seoul')::date,coalesce(max(e.spent),0)
+                from monitored_endpoint e join monitored_service s on s.id=e.service_id
+                where s.state='DELETED' and s.environment=? and s.origin=? and e.path=?
+                    and e.spent_on=(now() at time zone 'Asia/Seoul')::date
+                returning id
+                """,Long.class,id,input.path,input.kind,s.get("environment"),s.get("origin"),input.path);
     }
 
     @Transactional
@@ -139,7 +167,7 @@ public class Registry {
         if ((m!=0 && (m<5 || m>1440)) || (schedule.enable && m==0)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var row = db.queryForList("""
                 select * from monitored_endpoint e join monitored_service s on e.service_id=s.id
-                where e.id=? for update of s,e
+                where e.id=? and s.state<>'DELETED' for update of s,e
                 """,id).stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (m>0 && (!(boolean)row.get("verified") || !catalog.require((String)row.get("environment"),
                 (String)row.get("origin"),(String)row.get("path"),(String)row.get("kind")).automatic()))
@@ -168,7 +196,10 @@ public class Registry {
     private static Instant instant(Timestamp v) { return v == null ? null : v.toInstant(); }
 
     @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public Dashboard dashboard() {
+    public Dashboard dashboard() { return dashboard(false); }
+
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Dashboard dashboard(boolean includeDeleted) {
         Map<Long,List<Endpoint>> endpoints = new HashMap<>();
         db.query("""
                 select o.*, e.id as eid,e.service_id as sid,e.path,e.kind as ekind,e.verified,e.minutes,
@@ -188,7 +219,8 @@ public class Registry {
                 left join provider_budget b on b.provider='ops:'||s.origin
                 left join lateral (select * from monitor_history where endpoint_id=e.id order by id desc limit 1) o on true
                 left join lateral (select failure,requested_at from observation where endpoint_id=e.id
-                    and failure is not null order by id desc limit 1) f on true order by e.id
+                    and failure is not null order by id desc limit 1) f on true
+                where ? or s.state<>'DELETED' order by e.id
                 """, rs -> {
             endpoints.computeIfAbsent(rs.getLong("sid"), k -> new ArrayList<>()).add(new Endpoint(
                     rs.getLong("eid"),rs.getString("path"),rs.getString("ekind"),rs.getBoolean("verified"),
@@ -196,16 +228,19 @@ public class Registry {
                     rs.getObject("id")==null ? null : Observations.summary(rs,0),rs.getString("etype"),
                     rs.getInt("used"),rs.getString("last_failure"),instant(rs.getTimestamp("failed_at")),
                     instant(rs.getTimestamp("failure_since"))));
-        });
+        },includeDeleted);
         var services = db.query("""
                 select s.*,p.name as project_name,b.blocked_until from monitored_service s
                 join monitor_project p on p.id=s.project_id left join provider_budget b
-                on b.provider='ops:'||s.origin order by s.id
+                on b.provider='ops:'||s.origin where ? or s.state<>'DELETED' order by s.id
                 """,(rs,i) -> new Entry(rs.getLong("id"),new Project(rs.getString("project_name"),rs.getString("category"),
                 rs.getString("description"),rs.getString("project"),rs.getString("environment"),rs.getString("origin"),rs.getLong("project_id")),
                 rs.getString("state"),rs.getBoolean("automatic"),instant(rs.getTimestamp("blocked_until")),
-                endpoints.getOrDefault(rs.getLong("id"),List.of())));
-        var changes = db.query("select * from monitor_history where changed or scope_changed order by id desc limit 5",
+                endpoints.getOrDefault(rs.getLong("id"),List.of())),includeDeleted);
+        var changes = db.query("""
+                select h.* from monitor_history h join monitored_service s on s.id=h.service_id
+                where s.state<>'DELETED' and (h.changed or h.scope_changed) order by h.id desc limit 5
+                """,
                 Observations::summary);
         return new Dashboard(db.queryForObject("select paused from monitor_control",Boolean.class),catalog.routes(),services,changes);
     }

@@ -56,7 +56,7 @@
 }
 .projectRow {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(302px, 1.6fr) 1fr 130px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(302px, 1.6fr) 1fr 88px;
   gap: 14px;
   align-items: center;
   padding-inline: var(--inset);
@@ -137,34 +137,23 @@
 .projectKinds [aria-hidden] {
   color: var(--line-strong);
 }
-.kindLabel,
-.autoCount,
-.manageLink {
+.autoCount {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.kindLabel:before,
 .autoCount:before {
   content: "";
   flex: none;
-  width: 8px;
+  width: 10px;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--brand);
-}
-.autoCount:before {
   background: var(--line-strong);
-  width: 10px;
 }
 .autoCount[data-live="true"]:before {
   background: var(--ok-dot);
 }
 .manageLink {
-  justify-content: space-between;
-  color: var(--muted);
-}
-.manageLink span {
   display: grid;
   place-items: center;
   background: var(--page);
@@ -176,7 +165,7 @@
   font-size: 14px;
   font-weight: 550;
 }
-.serviceCard:hover .manageLink span {
+.serviceCard:hover .manageLink {
   color: var(--brand);
   border-color: var(--brand);
 }
@@ -224,7 +213,7 @@
 }
 @container (max-width:880px) {
   .projectRow {
-    grid-template-columns: minmax(0, 1fr) minmax(252px, 1.55fr) 0.65fr 90px;
+    grid-template-columns: minmax(0, 1fr) minmax(252px, 1.55fr) 0.65fr 62px;
     gap: 10px;
   }
   .projectName strong {
@@ -233,22 +222,17 @@
   .projectKinds {
     font-size: 13px;
   }
-  .kindLabel {
-    gap: 5px;
-  }
-  .manageLink span,
+  .manageLink,
   .projectHeading > span:last-child {
     width: 62px;
   }
 }
 @container (max-width:660px) {
   .projectRow {
-    grid-template-columns: minmax(0, 1fr) 86px 22px;
+    grid-template-columns: minmax(0, 1fr) 86px 54px;
     gap: 4px 10px;
   }
   .projectHeading > span:nth-child(2),
-  .projectHeading > span:last-child,
-  .manageLink span,
   .projectKinds [aria-hidden] {
     display: none;
   }
@@ -274,8 +258,13 @@
     flex-wrap: wrap;
     font-size: 12px;
   }
-  .projectKinds .kindLabel:before {
-    width: 6px;
+  .projectRow .manageLink,
+  .projectRow.projectHeading > span:last-child {
+    width: 100%;
+    font-size: 13px;
+  }
+  .projectRow .manageLink {
+    height: 32px;
   }
   .autoCount {
     font-size: 13px;
@@ -292,7 +281,7 @@
 @container (max-width:430px) {
   .projectRow {
     padding-inline: 12px;
-    grid-template-columns: minmax(0, 1fr) 70px 16px;
+    grid-template-columns: minmax(0, 1fr) 65px 44px;
     gap: 5px;
   }
   .projectName {
@@ -312,15 +301,9 @@
     padding-inline: 12px;
     gap: 2px;
   }
-  .manageLink svg {
-    width: 16px;
-  }
   .projectKinds {
     gap: 2px 8px;
     font-size: 11px;
-  }
-  .kindLabel {
-    gap: 4px;
   }
   .projectSlot:has([data-columns="4"]) {
     --row: 108px;
@@ -671,4 +654,31 @@
   .ops .targetControls select::picker(select) {
     min-width: 128px;
   }
+}
+
+.projectRemoval {
+  display: flex;
+  justify-content: flex-end;
+}
+.projectRemoval button {
+  color: var(--error);
+  background: transparent;
+  font-size: 14px;
+}
+.projectRemoval button:hover {
+  background: var(--error-bg);
+  border-color: var(--error);
+}
+.projectPage .apiDialog {
+  max-width: min(430px, calc(100vw - 24px));
+}
+.projectPage .apiDialog p + p {
+  color: var(--muted);
+  font-size: 14px;
+  margin-bottom: 20px;
+}
+.projectPage .confirmRemoval {
+  color: var(--page);
+  background: var(--error);
+  border-color: var(--error);
 }

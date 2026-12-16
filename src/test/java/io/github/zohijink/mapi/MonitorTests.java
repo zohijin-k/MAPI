@@ -131,6 +131,52 @@ class MonitorTests {
     }
 
     @Test
+    void deletingProjectStopsAllOriginsButKeepsHistory() throws Exception {
+        var history=run(endpoint);
+        long id=history.at("/run/projectId").asLong();
+        var extra=new Registry.Project("상태","모의","","","Mock",origin,id);
+        var other=registry.register(extra);
+        add(other,"/health","HEALTH");
+        registry.settings(other,new Registry.Settings("ARCHIVED",false));
+        enable();
+        assertThat(http.get("catalog",200).get("targets").has("monitor-"+endpoint)).isTrue();
+        registry.remove(id);
+        observer.tick();
+        assertThat(hits).hasValue(1);
+        assertThat(registry.dashboard().services()).isEmpty();
+        assertThat(http.get("catalog",200).get("targets").has("monitor-"+endpoint)).isFalse();
+        assertThat(http.get("monitor/history?project="+id,200).get(0)).isEqualTo(history.get("run"));
+        assertThat(http.get("monitor/history/"+history.at("/run/id").asLong(),200)).isEqualTo(history);
+        assertThat(registry.dashboard(true).services()).hasSize(2).allSatisfy(s -> {
+            assertThat(s.state()).isEqualTo("DELETED");
+            assertThat(s.automatic()).isFalse();
+            assertThat(s.endpoints().getFirst().due()).isNull();
+            assertThat(s.endpoints().getFirst().minutes()).isZero();
+        });
+        assertThatThrownBy(()->registry.register(extra)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->registry.edit(id,new Registry.ProjectInfo("another",""))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->registry.settings(service,new Registry.Settings("ACTIVE",true))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->registry.schedule(endpoint,new Registry.Schedule(10))).isInstanceOf(ResponseStatusException.class);
+        http.request("monitor/services/"+service+"/endpoints","{\"path\":\"/\",\"kind\":\"WEB\"}",404);
+        http.request("monitor/endpoints/"+endpoint+"/check","{}",409);
+    }
+
+    @Test
+    void reregisteredAddressRetainsPathLimitWithSeparateHistory() throws Exception {
+        var web=add(service,"/","WEB");
+        response="<html>ok</html>";
+        long project=run(web).at("/run/projectId").asLong();
+        registry.remove(project);
+        long replacement=register("Local","새 프로젝트");
+        long next=add(replacement,"/","WEB");
+        assertThat(registry.dashboard().services().getFirst().project().projectId()).isNotEqualTo(project);
+        assertThat(http.get("monitor/history?endpoint="+next,200).size()).isZero();
+        due();
+        http.request("monitor/endpoints/"+next+"/check","{}",429);
+        assertThat(hits).hasValue(1);
+    }
+
+    @Test
     void projectEditKeepsOriginsAndHistory() throws Exception {
         var run=run(endpoint);
         long id=run.at("/run/projectId").asLong();
@@ -648,6 +694,7 @@ class MonitorTests {
                 values(1,now(),false,'TIMEOUT',3000,0,false,1,false)
                 """);
         flyway.target("6").load().migrate();
+        flyway.target("7").load().migrate();
         assertThat(db.queryForObject("select spent from upgrade_v4.monitored_endpoint where id=1",Integer.class)).isOne();
         assertThat(db.queryForObject("select count(*) from upgrade_v4.monitor_project",Integer.class)).isOne();
         assertThat(db.queryForObject("select failure from upgrade_v4.monitor_history where project_id=2 and id=1 and endpoint_id=1",String.class)).isEqualTo("TIMEOUT");

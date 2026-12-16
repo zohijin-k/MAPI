@@ -176,3 +176,41 @@ export function RecordDrawer({
     </dialog>
   );
 }
+
+export function Dialog({
+  title,
+  close,
+  children,
+  busy,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+  busy: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      className="apiDialog"
+      ref={dialog}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) close();
+      }}
+    >
+      <header>
+        <h2>{title}</h2>
+        <button disabled={busy} onClick={close} aria-label="닫기">
+          <Icon name="close" />
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}
