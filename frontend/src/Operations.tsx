@@ -91,7 +91,7 @@ type Action = (
   body: unknown,
   method?: string,
   next?: (id: number) => string,
-) => void;
+) => Promise<boolean>;
 const kinds: Record<string, string> = {
   WEB: "배포 접근 상태",
   JSON: "공개 데이터",
@@ -294,13 +294,6 @@ function policyFor(d: Data, s: Entry, e: Endpoint) {
       r.kind === e.kind,
   );
 }
-function automation(d: Data, s: Entry, e: Endpoint) {
-  if (!policyFor(d, s, e)) return "허용 해제됨";
-  if (!policyFor(d, s, e)?.automatic) return "수동 전용";
-  if (s.blocked && Date.parse(s.blocked) > Date.now()) return "호출 대기";
-  if (!s.automatic || !e.minutes) return "자동 꺼짐";
-  return d.paused ? "자동 일시중지" : "자동 " + e.minutes + "분";
-}
 function Schedule({
   entries,
   paused,
@@ -376,15 +369,6 @@ function Index({
   const list = projects(
     d.services.filter((s) => all || s.state !== "ARCHIVED"),
   );
-  const [filter, set] = useState("");
-  const groups = ["정상", "주의", "실패", "미확인", "일시중지", "보관"];
-  const matches = (entries: Entry[], t: string) =>
-    !t ||
-    entries.some((s) =>
-      s.endpoints.length
-        ? s.endpoints.some((e) => state(s, e) === t)
-        : state(s) === t,
-    );
   const enabled = targets(d.services).filter(
     ({ s, e }) =>
       s.state === "ACTIVE" &&
@@ -419,7 +403,6 @@ function Index({
       <PageHeader
         title={all ? "프로젝트 관리" : "모니터"}
         navigation={!all && <StatusTabs />}
-        sub={all && "프로젝트별 관측 대상과 자동 실행 설정을 관리합니다."}
       >
         {!all && (
           <div className="boardControl">
@@ -427,9 +410,11 @@ function Index({
             {control}
           </div>
         )}
-        <button aria-label="목록 새로고침" onClick={reload}>
-          <Icon name="refresh" />
-        </button>
+        {!all && (
+          <button aria-label="목록 새로고침" onClick={reload}>
+            <Icon name="refresh" />
+          </button>
+        )}
         {all && (
           <a href="#register" className="button primary">
             <Icon name="add" />
@@ -500,98 +485,184 @@ function Index({
           </Empty>
         )
       ) : (
-        <>
-          <div className="counts">
-            {["", ...groups].map((t) => {
-              const count = t
-                ? list
-                    .flat()
-                    .reduce(
-                      (n, s) =>
-                        n +
-                        (s.endpoints.length
-                          ? s.endpoints.filter((e) => state(s, e) === t).length
-                          : Number(state(s) === t)),
-                      0,
-                    )
-                : list.length;
-              return count || filter === t ? (
-                <button
-                  key={t}
-                  aria-pressed={filter === t}
-                  onClick={() => set(t)}
-                >
-                  {t ? <Dot text={t} /> : "전체 프로젝트"}
-                  <b>{count}</b>
-                  {t && "개 대상"}
-                </button>
-              ) : null;
-            })}
-            <div className="autoBar">{control}</div>
-          </div>
-          <div className="opList">
-            {list
-              .filter((entries) => matches(entries, filter))
-              .map((entries) => {
-                const first = entries[0],
-                  envs = [
-                    ...new Set(entries.map((s) => s.project.environment)),
-                  ];
-                return (
-                  <a
-                    className="serviceCard"
-                    key={first.id}
-                    href={"#service/" + first.id}
-                  >
-                    <div className="cardName">
-                      <h2>{first.project.name}</h2>
-                      {envs.length === 1 && <span>{envs[0]}</span>}
-                      <Icon name="arrow" />
-                    </div>
-                    <div className="cardChecks">
-                      {envs.map((env) => {
-                        const members = entries.filter(
-                          (s) => s.project.environment === env,
-                        );
-                        const checks = targets(members);
-                        return (
-                          <div key={env}>
-                            {envs.length > 1 && <strong>{env}</strong>}
-                            {!checks.length && (
-                              <p>
-                                {members[0].state === "ACTIVE"
-                                  ? "경로 없음"
-                                  : state(members[0])}
-                              </p>
-                            )}
-                            {checks.map(({ s, e }) => (
-                              <div key={e.id} className="cardCheck">
-                                <div>
-                                  <span>{kinds[e.kind]}</span>
-                                  <Dot text={state(s, e)} />
-                                </div>
-                                <div>
-                                  <code>
-                                    {s.project.origin}
-                                    {e.path}
-                                  </code>
-                                  <span>{automation(d, s, e)}</span>
-                                  <time>
-                                    {e.latest ? time(e.latest.at) : "—"}
-                                  </time>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </a>
-                );
-              })}
-          </div>
-        </>
+        <ProjectList
+          d={d}
+          list={list}
+          enabled={new Set(enabled.map(({ e }) => e.id))}
+          control={control}
+        />
       )}
+    </>
+  );
+}
+function ProjectList({
+  d,
+  list,
+  enabled,
+  control,
+}: {
+  d: Data;
+  list: Entry[][];
+  enabled: Set<number>;
+  control: ReactNode;
+}) {
+  const [slot, capacity] = useCapacity();
+  const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState("");
+  const rows = list.map((entries) => {
+    const checks = targets(entries);
+    const states = new Set(
+      entries.flatMap((s) =>
+        s.endpoints.length ? s.endpoints.map((e) => state(s, e)) : [state(s)],
+      ),
+    );
+    return { entries, checks, states };
+  });
+  const filtered = rows.filter((row) => !filter || row.states.has(filter));
+  const pages = Math.max(1, Math.ceil(filtered.length / capacity));
+  const current = Math.min(page, pages - 1);
+  const start = current * capacity;
+  const columns = categories.filter((c) =>
+    rows.some((row) => row.checks.some(({ e }) => e.kind === c.kind)),
+  );
+  return (
+    <>
+      <div className="manageSummary">
+        <span>
+          프로젝트 {list.length}개 · 관측 대상{" "}
+          {rows.reduce((n, row) => n + row.checks.length, 0)}개
+        </span>
+        <div className="boardControl">{control}</div>
+      </div>
+      <div ref={slot} className="projectSlot">
+        <div className="projectTable">
+          <div className="projectRow projectHeading">
+            <label className="stateFilter">
+              {filter || "프로젝트"}
+              <Icon name="down" />
+              <select
+                aria-label="프로젝트 상태 필터"
+                value={filter}
+                onChange={(ev) => {
+                  setFilter(ev.target.value);
+                  setPage(0);
+                }}
+              >
+                <option value="">전체 프로젝트</option>
+                {["정상", "주의", "실패", "미확인", "일시중지", "보관"].map(
+                  (t) => {
+                    const count = rows.filter((row) =>
+                      row.states.has(t),
+                    ).length;
+                    return count || filter === t ? (
+                      <option key={t} value={t}>
+                        {t} ({count})
+                      </option>
+                    ) : null;
+                  },
+                )}
+              </select>
+            </label>
+            <span>관측 대상</span>
+            <span>자동 관측</span>
+            <span>관리</span>
+          </div>
+          {filtered
+            .slice(start, start + capacity)
+            .map(({ entries, checks, states }) => {
+              const first = entries[0],
+                p = first.project;
+              const envs = [
+                ...new Set(entries.map((s) => s.project.environment)),
+              ].join(" · ");
+              const active = checks.filter(({ e }) => enabled.has(e.id)).length;
+              const label =
+                states.size === 1 &&
+                (states.has("보관") || states.has("일시중지"))
+                  ? state(first)
+                  : null;
+              return (
+                <a
+                  className="projectRow serviceCard"
+                  key={p.projectId}
+                  href={"#service/" + first.id}
+                >
+                  <span className="projectName">
+                    <strong title={p.name}>{p.name}</strong>
+                    <small title={envs}>
+                      {envs}
+                      {label && " · " + label}
+                    </small>
+                  </span>
+                  <span className="projectKinds" data-columns={columns.length}>
+                    {!checks.length ? (
+                      <span>대상 없음</span>
+                    ) : (
+                      columns.map((c) => {
+                        const n = checks.filter(
+                          ({ e }) => e.kind === c.kind,
+                        ).length;
+                        return n ? (
+                          <span key={c.kind} className="kindLabel">
+                            {c.title}
+                            {n > 1 && " ×" + n}
+                          </span>
+                        ) : (
+                          <span key={c.kind} aria-hidden="true">
+                            —
+                          </span>
+                        );
+                      })
+                    )}
+                  </span>
+                  <span
+                    className="autoCount"
+                    data-live={active > 0 && !d.paused}
+                    aria-label={
+                      "자동 관측 " + active + " / " + checks.length + "개"
+                    }
+                  >
+                    {active} / {checks.length}개
+                  </span>
+                  <span className="manageLink">
+                    <span>설정</span>
+                    <Icon name="arrow" />
+                  </span>
+                </a>
+              );
+            })}
+          {!filtered.length && <Empty>조건에 맞는 프로젝트가 없습니다.</Empty>}
+          <div className="projectFoot">
+            <span>
+              {filtered.length
+                ? start + 1 + "–" + Math.min(start + capacity, filtered.length)
+                : 0}{" "}
+              / {filtered.length}개
+            </span>
+            {pages > 1 && (
+              <div className="pager">
+                <button
+                  aria-label="이전 페이지"
+                  disabled={!current}
+                  onClick={() => setPage(current - 1)}
+                >
+                  <Icon name="back" />
+                </button>
+                <span>
+                  {current + 1}/{pages}
+                </span>
+                <button
+                  aria-label="다음 페이지"
+                  disabled={current === pages - 1}
+                  onClick={() => setPage(current + 1)}
+                >
+                  <Icon name="arrow" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </>
   );
 }
@@ -731,7 +802,10 @@ function Register({
           />
         </label>
         <div className="opActions">
-          <a className="button" href="#services">
+          <a
+            className="button"
+            href={parent ? "#service/" + parent.id : "#services"}
+          >
             취소
           </a>
           <button className="primary">등록</button>
@@ -740,195 +814,465 @@ function Register({
     </>
   );
 }
-function Service({ d, s, act }: { d: Data; s: Entry; act: Action }) {
+type ServiceProps = { d: Data; s: Entry; act: Action };
+function Service({ d, s, act }: ServiceProps) {
   const p = s.project;
   const entries = d.services.filter((x) => x.project.projectId === p.projectId);
   const envs = [...new Set(entries.map((x) => x.project.environment))];
+  const items = targets(entries);
+  const [tab, setTab] = useState<"targets" | "settings">("targets");
+  const [editing, edit] = useState(false);
+  const [adding, add] = useState(false);
+  const available = entries.flatMap((entry) =>
+    d.routes
+      .filter(
+        (r) =>
+          entry.state === "ACTIVE" &&
+          r.environment === entry.project.environment &&
+          r.origin === entry.project.origin &&
+          !entry.endpoints.some((e) => e.path === r.path),
+      )
+      .map((route) => ({ entry, route })),
+  );
+  const addAddress = (
+    <a className="button" href={"#register/" + s.id}>
+      환경·주소 추가
+    </a>
+  );
   return (
     <>
-      <a className="opBack" href="#services">
-        ‹ 프로젝트 관리
-      </a>
-      <PageHeader
-        title={p.name}
-        sub={entries
-          .map((x) => x.project.description)
-          .filter(Boolean)
-          .join(" · ")}
+      <a
+        className="opBack"
+        aria-label="프로젝트 목록으로 돌아가기"
+        href="#services"
       >
-        {p.project && (
-          <a className="link" href={p.project} target="_blank" rel="noreferrer">
-            저장소 ↗
-          </a>
-        )}
-        <a className="button" href={"#register/" + s.id}>
-          환경·주소 추가
-        </a>
-        <a className="button primary" href={"#observations/" + s.id}>
-          프로젝트 관측 기록
-        </a>
-      </PageHeader>
+        <Icon name="back" />
+        프로젝트 관리
+      </a>
+      <header className="opHead projectTitle">
+        <div>
+          <h1 lang={/[가-힣]/.test(p.name) ? "ko" : "en"}>{p.name}</h1>
+          {envs.map((env) => (
+            <span key={env}>{env}</span>
+          ))}
+        </div>
+        <button
+          onClick={() => {
+            setTab("settings");
+            edit(true);
+          }}
+        >
+          프로젝트 수정
+        </button>
+      </header>
+      <nav className="projectTabs" aria-label="프로젝트 상세">
+        <button
+          aria-pressed={tab === "targets"}
+          onClick={() => {
+            setTab("targets");
+            edit(false);
+          }}
+        >
+          관측 대상
+        </button>
+        <button
+          aria-pressed={tab === "settings"}
+          onClick={() => setTab("settings")}
+        >
+          기본 설정
+        </button>
+      </nav>
       {d.paused && (
         <p>
-          전체 자동 관측이 일시중지되었습니다. 프로젝트 관리에서 재개할 수
-          있습니다.
+          전체 자동 관측이 일시중지되었습니다.{" "}
+          <a href="#services" className="link">
+            프로젝트 관리에서 재개
+          </a>
         </p>
       )}
-      {envs.map((env) => {
-        const members = entries.filter((x) => x.project.environment === env);
-        const items = targets(members);
-        return (
-          <section key={env} className="environment">
-            <h2>{env}</h2>
-            {env === "Local" &&
-              members.some(
-                (x) => x.project.origin === "http://127.0.0.1:8080",
-              ) && (
-                <p>
-                  이 서버의 자체 관측입니다. 서버가 꺼진 동안에는 확인할 수
-                  없습니다.
-                </p>
-              )}
-            {["Deployment", "API"].map((type) => {
-              const checks = items.filter(
-                ({ e }) => e.observationType === type,
-              );
-              if (!checks.length) return null;
-              return (
-                <div key={type}>
-                  <h3>
-                    {type === "Deployment" ? "Deployment" : "API Endpoints"}
-                  </h3>
-                  <div className="opList">
-                    {checks.map(({ s, e }) => (
-                      <Target key={e.id} d={d} s={s} e={e} act={act} />
-                    ))}
-                  </div>
+      {tab === "targets" ? (
+        <>
+          <section className="opList targetList">
+            <header>
+              <h2>관측 대상 {items.length}개</h2>
+              <button aria-expanded={adding} onClick={() => add(!adding)}>
+                {adding ? (
+                  "취소"
+                ) : (
+                  <>
+                    <Icon name="add" />
+                    관측 대상 추가
+                  </>
+                )}
+              </button>
+            </header>
+            {adding && (
+              <div className="targetAdd">
+                {available.length ? (
+                  <form
+                    className="opActions"
+                    onSubmit={async (ev) => {
+                      ev.preventDefault();
+                      const { entry, route } =
+                        available[
+                          Number(new FormData(ev.currentTarget).get("path"))
+                        ];
+                      if (
+                        await act("services/" + entry.id + "/endpoints", {
+                          path: route.path,
+                          kind: route.kind,
+                        })
+                      )
+                        add(false);
+                    }}
+                  >
+                    <select name="path" aria-label="허용 경로">
+                      {available.map(({ entry, route }, i) => (
+                        <option key={entry.id + route.path} value={i}>
+                          {route.environment} · {kinds[route.kind]} ·{" "}
+                          {route.origin}
+                          {route.path}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="primary">경로 추가</button>
+                  </form>
+                ) : (
+                  <p>
+                    추가할 수 있는 경로가 없습니다. 새 경로는 monitor.local에
+                    허용한 뒤 서버를 다시 시작하세요.
+                  </p>
+                )}
+                {addAddress}
+              </div>
+            )}
+            {!items.length && !adding && (
+              <Empty>등록된 관측 대상이 없습니다.</Empty>
+            )}
+            {items.map(({ s, e }) => (
+              <Target
+                key={e.id}
+                d={d}
+                s={s}
+                e={e}
+                act={act}
+                multi={envs.length > 1}
+              />
+            ))}
+          </section>
+          {entries.some(
+            (x) =>
+              x.project.environment === "Local" &&
+              x.project.origin === "http://127.0.0.1:8080",
+          ) && (
+            <p className="selfNote">
+              이 서버의 자체 관측입니다. 서버가 꺼진 동안에는 확인할 수
+              없습니다.
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <section className="opList projectSettings">
+            <header>
+              <h2>프로젝트 정보</h2>
+              <a className="link" href={"#observations/" + s.id}>
+                프로젝트 관측 기록
+              </a>
+            </header>
+            {editing ? (
+              <form
+                className="projectEdit"
+                onSubmit={async (ev) => {
+                  ev.preventDefault();
+                  if (
+                    await act(
+                      "projects/" + p.projectId,
+                      Object.fromEntries(new FormData(ev.currentTarget)),
+                      "PUT",
+                    )
+                  )
+                    edit(false);
+                }}
+              >
+                <label>
+                  프로젝트명
+                  <input
+                    autoFocus
+                    name="name"
+                    required
+                    maxLength={60}
+                    defaultValue={p.name}
+                  />
+                </label>
+                <label>
+                  프로젝트 링크
+                  <input
+                    name="project"
+                    type="url"
+                    placeholder="https://github.com/owner/repo"
+                    maxLength={200}
+                    defaultValue={p.project}
+                  />
+                </label>
+                <div className="opActions">
+                  <button type="button" onClick={() => edit(false)}>
+                    취소
+                  </button>
+                  <button className="primary">저장</button>
                 </div>
-              );
-            })}
-            {members.map((x) => (
+              </form>
+            ) : (
+              <div className="opLine">
+                <strong>{p.name}</strong>
+                {p.project && (
+                  <a
+                    className="link"
+                    href={p.project}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {p.project} ↗
+                  </a>
+                )}
+              </div>
+            )}
+          </section>
+          <section className="opList projectSettings">
+            <header>
+              <h2>환경·주소</h2>
+              {addAddress}
+            </header>
+            {entries.map((x) => (
               <Origin key={x.id} d={d} s={x} act={act} />
             ))}
           </section>
-        );
-      })}
+        </>
+      )}
     </>
   );
 }
+
+function checkTime(at: string) {
+  const stamp = time(at);
+  return stamp.slice(0, 5) === time(new Date().toISOString()).slice(0, 5)
+    ? stamp.slice(-8)
+    : stamp.slice(0, 11);
+}
+
 function Target({
   d,
   s,
   e,
   act,
-}: {
-  d: Data;
-  s: Entry;
-  e: Endpoint;
-  act: Action;
-}) {
+  multi,
+}: ServiceProps & { e: Endpoint; multi: boolean }) {
   const r = e.latest,
-    policy = policyFor(d, s, e),
-    web = e.kind === "WEB";
+    policy = policyFor(d, s, e);
   const blocked = !!s.blocked && Date.parse(s.blocked) > Date.now();
-  const scheduled =
-    s.automatic && policy?.automatic && e.minutes > 0 && !d.paused;
+  const active = s.state === "ACTIVE";
+  const editable = active && policy?.automatic && e.verified;
+  const enabled = !!(editable && s.automatic && e.minutes);
+  const held =
+    !s.automatic &&
+    s.endpoints.some((other) => other.id !== e.id && other.minutes);
+  const [open, setOpen] = useState(false);
+  const [editEnabled, setEditEnabled] = useState(enabled);
+  const [draft, setDraft] = useState(
+    e.minutes ||
+      Math.max(
+        e.kind === "WEB" ? 30 : e.kind === "HEALTH" ? 15 : 60,
+        Math.ceil(1440 / (policy?.dailyLimit || 1440)),
+      ),
+  );
+  const minutes = e.minutes || draft;
+  const save = async (n: number, enable: boolean) => {
+    if (await act("endpoints/" + e.id, { minutes: n, enable }, "PUT")) {
+      setDraft(n || minutes);
+      setOpen(false);
+    }
+  };
+  const title = categories.find((c) => c.kind === e.kind)?.title;
+  const info = !active
+    ? "기본 설정에서 주소 상태를 확인하세요."
+    : !policy
+      ? "허용 해제됨"
+      : !policy.automatic
+        ? "수동 전용"
+        : !e.verified
+          ? "수동 관측 성공 후 자동 설정 가능"
+          : held
+            ? "기본 설정에서 주소의 자동 관측을 켜세요."
+            : null;
   return (
     <article className="opEndpoint">
-      <div>
-        <div className="opLine">
-          <b>{kinds[e.kind]}</b>
-          <Dot text={state(s, e)} />
-        </div>
-        <code>
-          GET {s.project.origin}
-          {e.path}
-        </code>
+      <div className="targetTitle">
+        <h3>{title}</h3>
+        {multi && <small>{s.project.environment}</small>}
+        <Dot text={state(s, e)} />
+      </div>
+      <code>
+        {s.project.origin}
+        {e.path}
+      </code>
+      {r?.failure && (
+        <p className="opError">{errors[r.failure] || r.failure}</p>
+      )}
+      {blocked && <p>호출 대기 · {time(s.blocked!)}까지</p>}
+      {policy && e.used >= policy.dailyLimit && (
+        <p>오늘 호출 예산을 모두 사용했습니다.</p>
+      )}
+      {r && (r.changed || r.scopeChanged || r.attempts > 1 || stale(e, s)) && (
         <p>
-          {r
-            ? "마지막 확인 " + time(r.at) + " · " + outcome(r)
-            : "관측 기록 없음"}
+          {outcome(r)}
           {stale(e, s) && " · 오래된 관측"}
         </p>
-        {r?.failure && (
-          <p className="opError">{errors[r.failure] || r.failure}</p>
-        )}
-        {!r?.failure && e.lastFailure && e.failedAt && (
-          <p>
-            {e.lastFailure === "BODY_TOO_LARGE"
-              ? "최근 부분 수신"
-              : "최근 실패"}{" "}
-            {time(e.failedAt)} · {short[e.lastFailure] || e.lastFailure}
-          </p>
-        )}
-        {blocked && <p>호출 대기 · {time(s.blocked!)}까지</p>}
-      </div>
-      <div className="opActions">
-        {r && (
-          <a className="button" href={"#observation/" + r.id}>
-            {web ? "접근 기록" : "응답 분석"}
-          </a>
-        )}
-        <a className="button" href={"#observations/" + s.id + "/" + e.id}>
-          관측 기록
-        </a>
-        <button
-          className="primary"
-          disabled={
-            s.state !== "ACTIVE" ||
-            !policy ||
-            blocked ||
-            e.used >= policy.dailyLimit
-          }
-          onClick={() => act("endpoints/" + e.id + "/check", {})}
-        >
-          수동 확인
-        </button>
-      </div>
-      <div className="opLine">
-        {policy?.automatic && e.verified ? (
-          <label>
-            자동 주기
-            <select
-              value={e.minutes}
-              onChange={(ev) =>
-                act(
-                  "endpoints/" + e.id,
-                  { minutes: Number(ev.target.value) },
-                  "PUT",
-                )
-              }
+      )}
+      <div className="targetControls">
+        {editable && (
+          <>
+            <button
+              role="switch"
+              aria-checked={enabled}
+              className="autoSwitch"
+              disabled={held || open}
+              onClick={() => save(enabled ? 0 : minutes, !enabled)}
             >
-              {[
-                ...new Set([0, 5, 15, 30, 60, 120, 360, 720, 1440, e.minutes]),
-              ].map((n) => (
-                <option value={n} key={n}>
-                  {n ? n + "분" : "끔"}
-                </option>
-              ))}
+              자동 관측
+              <span />
+            </button>
+            <select
+              aria-label="자동 주기"
+              disabled={held || open || (!enabled && e.minutes > 0)}
+              value={minutes}
+              onChange={(ev) => {
+                const n = Number(ev.target.value);
+                if (enabled) void save(n, true);
+                else setDraft(n);
+              }}
+            >
+              {[...new Set([5, 15, 30, 60, 120, 360, 720, 1440, minutes])]
+                .sort((a, b) => a - b)
+                .map((n) => (
+                  <option value={n} key={n}>
+                    {n}분
+                  </option>
+                ))}
             </select>
-          </label>
+          </>
+        )}
+        {info && <span>{info}</span>}
+        {r ? (
+          <a
+            className="lastCheck"
+            href={"#observation/" + r.id}
+            title={time(r.at) + " · " + outcome(r)}
+          >
+            최근 관측 <time dateTime={r.at}>{checkTime(r.at)}</time>
+          </a>
         ) : (
-          <span>
-            {!policy
-              ? "허용 해제됨"
-              : policy.automatic
-                ? "수동 성공 후 주기 설정 가능"
-                : "수동 확인만 허용"}
+          <span>관측 기록 없음</span>
+        )}
+        {enabled && !d.paused && e.due && (
+          <span className="nextCheck">
+            다음 확인{" "}
+            <time dateTime={e.due} title={time(e.due)}>
+              {checkTime(e.due)}
+            </time>
           </span>
         )}
-        {scheduled && e.due ? (
-          <span>다음 확인 {time(e.due)}</span>
-        ) : (
-          !!e.minutes && <span>{automation(d, s, e)}</span>
-        )}
-        {policy && (
-          <span>
-            오늘 {e.used}/{policy.dailyLimit}회 · 제한 {policy.timeoutMs / 1000}
-            초
-          </span>
-        )}
+        <div className="opActions">
+          <button
+            disabled={
+              !active || !policy || blocked || e.used >= policy.dailyLimit
+            }
+            onClick={() => act("endpoints/" + e.id + "/check", {})}
+          >
+            지금 관측
+          </button>
+          <button
+            aria-expanded={open}
+            onClick={() => {
+              setEditEnabled(enabled);
+              setOpen(!open);
+            }}
+          >
+            {open ? "닫기" : editable && !held ? "수정" : "상세"}
+          </button>
+        </div>
       </div>
+      {open && (
+        <div className="targetMore">
+          {editable && !held && (
+            <form
+              className="opActions"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                const data = new FormData(ev.currentTarget);
+                void save(
+                  data.has("enabled") ? Number(data.get("minutes")) : 0,
+                  data.has("enabled"),
+                );
+              }}
+            >
+              <label>
+                <input
+                  type="checkbox"
+                  name="enabled"
+                  checked={editEnabled}
+                  onChange={(ev) => setEditEnabled(ev.target.checked)}
+                />{" "}
+                자동 관측
+              </label>
+              <label>
+                주기{" "}
+                <input
+                  name="minutes"
+                  disabled={!editEnabled}
+                  type="number"
+                  min={5}
+                  max={1440}
+                  required
+                  defaultValue={minutes}
+                />{" "}
+                분
+              </label>
+              <button className="primary" disabled={!enabled && !editEnabled}>
+                저장
+              </button>
+            </form>
+          )}
+          {policy && (
+            <p>
+              오늘 {e.used}/{policy.dailyLimit}회 · 제한{" "}
+              {policy.timeoutMs / 1000}초
+            </p>
+          )}
+          {r && (
+            <p>
+              {time(r.at)} · {outcome(r)}
+            </p>
+          )}
+          {!r?.failure && e.lastFailure && e.failedAt && (
+            <p>
+              {e.lastFailure === "BODY_TOO_LARGE"
+                ? "최근 부분 수신"
+                : "최근 실패"}{" "}
+              {time(e.failedAt)} · {short[e.lastFailure] || e.lastFailure}
+            </p>
+          )}
+          <div className="opLine">
+            {r && (
+              <a className="link" href={"#observation/" + r.id}>
+                {e.kind === "WEB" ? "접근 기록" : "응답 분석"}
+              </a>
+            )}
+            <a className="link" href={"#observations/" + s.id + "/" + e.id}>
+              관측 기록
+            </a>
+          </div>
+        </div>
+      )}
     </article>
   );
 }
@@ -938,16 +1282,17 @@ function Origin({ d, s, act }: { d: Data; s: Entry; act: Action }) {
   const routes = d.routes.filter(
     (r) => r.environment === p.environment && r.origin === p.origin,
   );
-  const available = routes.filter(
-    (r) => !s.endpoints.some((e) => r.path === e.path),
-  );
   function settings(state: string, automatic = false) {
     act("services/" + s.id, { state, automatic }, "PUT");
   }
   return (
     <div className="originSettings">
       <div className="opLine">
+        <strong>
+          {p.environment} · {p.category}
+        </strong>
         <code>{p.origin}</code>
+        {p.description && <p>{p.description}</p>}
         {routes.some((r) => r.automatic) && (
           <span>자동 관측 · {s.automatic ? "켬" : "끔"}</span>
         )}
@@ -958,26 +1303,6 @@ function Origin({ d, s, act }: { d: Data; s: Entry; act: Action }) {
             ? "등록한 경로가 없습니다."
             : "monitor.local에 허용 경로를 지정한 뒤 서버를 다시 시작하세요."}
         </p>
-      )}
-      {available.length > 0 && (
-        <form
-          className="opActions"
-          onSubmit={(ev) => {
-            ev.preventDefault();
-            const { path, kind } =
-              available[Number(new FormData(ev.currentTarget).get("path"))];
-            act("services/" + s.id + "/endpoints", { path, kind });
-          }}
-        >
-          <select name="path" aria-label="허용 경로">
-            {available.map((r, i) => (
-              <option key={r.path} value={i}>
-                {kinds[r.kind]} · {r.path}
-              </option>
-            ))}
-          </select>
-          <button>경로 추가</button>
-        </form>
       )}
       <div className="opActions">
         {(s.automatic || routes.some((r) => r.automatic)) && (
@@ -1820,15 +2145,17 @@ export function Operations({ route }: { route: string }) {
     return () => clearInterval(interval);
   }, [page]);
   const act: Action = async (path, body, method = "POST", next) => {
-    if (busy) return;
+    if (busy) return false;
     lock(true);
     fail("");
     try {
       const id = await request<number>("monitor/" + path, method, body);
       if (next) location.hash = next(id);
       else await load();
+      return true;
     } catch (e) {
       fail((e as Error).message);
+      return false;
     } finally {
       lock(false);
     }
@@ -1842,7 +2169,11 @@ export function Operations({ route }: { route: string }) {
             ? "pageFrame opsMain historyPage"
             : page === "overview"
               ? "pageFrame opsMain boardPage"
-              : "pageFrame opsMain"
+              : page === "services"
+                ? "pageFrame opsMain managePage"
+                : page === "service"
+                  ? "pageFrame opsMain projectPage"
+                  : "pageFrame opsMain"
         }
         aria-busy={busy}
       >
@@ -1860,7 +2191,12 @@ export function Operations({ route }: { route: string }) {
           <Register d={d} act={act} parent={service} />
         ) : page === "service" ? (
           service ? (
-            <Service d={d} s={service} act={act} />
+            <Service
+              key={service.project.projectId}
+              d={d}
+              s={service}
+              act={act}
+            />
           ) : (
             <Empty>프로젝트가 없습니다.</Empty>
           )

@@ -6,6 +6,9 @@ import io.github.zohijink.mapi.client.MonitorCatalog;
 import io.github.zohijink.mapi.client.TargetCatalog;
 import io.github.zohijink.mapi.monitor.*;
 import java.net.*;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -125,6 +128,57 @@ class MonitorTests {
         registry.schedule(endpoint,new Registry.Schedule(5));
         registry.settings(service,new Registry.Settings("ACTIVE",true));
         due();
+    }
+
+    @Test
+    void projectEditKeepsOriginsAndHistory() throws Exception {
+        var run=run(endpoint);
+        long id=run.at("/run/projectId").asLong();
+        registry.register(new Registry.Project("상태","모의","","","Mock",origin,id));
+        registry.edit(id,new Registry.ProjectInfo(" 변경 ","https://github.com/example/sample"));
+        assertThat(registry.dashboard().services()).hasSize(2).allSatisfy(s -> {
+            assertThat(s.project().name()).isEqualTo("변경");
+            assertThat(s.project().project()).isEqualTo("https://github.com/example/sample");
+            assertThat(s.project().origin()).isEqualTo(origin);
+        });
+        assertThat(http.get("monitor/history?project="+id,200).get(0).get("id")).isEqualTo(run.at("/run/id"));
+        assertThatThrownBy(()->registry.edit(id,new Registry.ProjectInfo("secret=abc","")))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->registry.edit(id,new Registry.ProjectInfo("변경","https://example.org")))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void endpointSwitchNeverReactivatesPausedSiblings() throws Exception {
+        conflict(()->registry.schedule(endpoint,new Registry.Schedule(15,true)));
+        run(endpoint);
+        // Existing clients only submit minutes. They must not implicitly enable an origin.
+        var url=URI.create("http://127.0.0.1:"+http.port()+"/api/monitor/endpoints/"+endpoint);
+        var request=HttpRequest.newBuilder(url).header("Content-Type","application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"minutes\":15}")).build();
+        try (var client=HttpClient.newHttpClient()) {
+            assertThat(client.send(request,HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+        }
+        var configured=registry.dashboard().services().getFirst();
+        assertThat(configured.automatic()).isFalse();
+        assertThat(configured.endpoints().getFirst().minutes()).isEqualTo(15);
+        registry.schedule(endpoint,new Registry.Schedule(15,true));
+        assertThat(registry.dashboard().services().getFirst().endpoints().getFirst().due()).isNotNull();
+        long web=add(service,"/","WEB");
+        response="<html>ok</html>";
+        due();
+        run(web);
+        registry.schedule(web,new Registry.Schedule(30,true));
+        registry.schedule(endpoint,new Registry.Schedule(0));
+        var s=registry.dashboard().services().getFirst();
+        assertThat(s.automatic()).isTrue();
+        assertThat(s.endpoints().getFirst().due()).isNull();
+        assertThat(s.endpoints().getLast().due()).isNotNull();
+        registry.settings(service,new Registry.Settings("ACTIVE",false));
+        conflict(()->registry.schedule(endpoint,new Registry.Schedule(15,true)));
+        assertThat(registry.dashboard().services().getFirst().automatic()).isFalse();
+        registry.settings(service,new Registry.Settings("PAUSED",false));
+        conflict(()->registry.schedule(web,new Registry.Schedule(30,true)));
     }
 
     private void conflict(Runnable fn) {

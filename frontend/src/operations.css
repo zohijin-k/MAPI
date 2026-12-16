@@ -98,9 +98,6 @@
 .opActions,
 .opLine,
 .opSplit,
-.counts,
-.cardName,
-.cardEnd,
 .changeLink {
   display: flex;
   gap: 12px;
@@ -108,8 +105,7 @@
   flex-wrap: wrap;
 }
 .opHead,
-.opSplit,
-.cardEnd {
+.opSplit {
   justify-content: space-between;
 }
 .opHead h1 {
@@ -249,13 +245,11 @@
   padding: 12px 22px;
   border-radius: 12px;
 }
-.playTabs,
-.counts {
+.playTabs {
   border-bottom: 1px solid var(--line);
   gap: 18px;
 }
-.playTabs a,
-.counts button {
+.playTabs a {
   padding: 0 4px;
   background: none;
   border: 0;
@@ -264,14 +258,10 @@
   font-size: 14px;
   color: var(--muted);
 }
-.playTabs a[aria-current],
-.counts button[aria-pressed="true"] {
+.playTabs a[aria-current] {
   color: var(--brand);
   box-shadow: inset 0 -2px var(--brand);
   border-radius: 0 !important;
-}
-.counts b {
-  font-size: 16px;
 }
 .signal {
   font-size: 14px;
@@ -302,7 +292,6 @@
 .signal:is([data-state="주의"], [data-state="대기"]) {
   color: var(--amber);
 }
-.serviceCard,
 .opList,
 .opEmpty,
 .opPair > a,
@@ -313,59 +302,8 @@
   border-radius: 16px;
   background: var(--page);
 }
-.serviceCard {
-  display: flex;
-  flex-direction: column;
-  padding: 22px 22px 17px;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.cardName {
-  margin-bottom: 11px;
-  gap: 9px;
-}
-.cardName h2 {
-  font-size: 19px;
-  font-weight: 680;
-  color: var(--ink);
-}
-.cardName svg {
-  margin-left: auto;
-  width: 16px;
-}
-.opNote {
-  color: var(--ink);
-  font-size: 14px;
-}
-.cardEnd {
-  border-top: 1px solid var(--line);
-  padding-top: 13px;
-  margin-top: auto;
-}
 .opList > * + * {
   border-top: 1px solid var(--line);
-}
-.opList > .serviceCard {
-  border: 0;
-  border-radius: 0;
-  display: grid;
-  grid-template-columns: 1.2fr 1fr 1.2fr 1fr;
-  gap: 16px;
-}
-.opList > .serviceCard + .serviceCard {
-  border-top: 1px solid var(--line);
-}
-.opList :is(.cardName, .cardEnd) {
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-.opList .cardName svg {
-  display: none;
-}
-.opList .opNote {
-  color: var(--muted);
 }
 .opList,
 .opPair > a {
@@ -420,18 +358,6 @@
 .opsMain > h2 {
   font-size: 19px;
 }
-.opEndpoint {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding: 22px 24px;
-  gap: 14px;
-  align-items: center;
-}
-.opEndpoint > .opLine:last-child {
-  grid-column: 1/-1;
-  font-size: 14px;
-  color: var(--muted);
-}
 .opPair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -462,12 +388,6 @@
   }
   .pageFrame {
     width: calc(100% - 52px);
-  }
-  .opList > .serviceCard {
-    grid-template-columns: 1fr 1fr;
-  }
-  .opEndpoint {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 1100px) {
@@ -557,18 +477,10 @@
   .opHead h1 {
     font-size: 25px;
   }
-  .counts {
-    gap: 0 12px;
-  }
-  .ops .serviceCard {
-    padding: 18px;
-  }
-  .opList > .serviceCard,
   .opPair {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  .opEndpoint,
   .opForm,
   .opPair > a,
   .opsMain > .facts,
@@ -590,12 +502,6 @@
     padding-inline: 10px;
     font-size: 14px;
   }
-}
-.ops .opEndpoint > div {
-  min-width: 0;
-}
-.ops .opEndpoint code {
-  overflow-wrap: anywhere;
 }
 .ops .opLine select {
   max-width: 100%;
@@ -628,130 +534,13 @@
   }
 }
 
-/* One project can have several origins and independent results. */
-.autoBar,
-.cardCheck > div,
-.originSettings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
-  justify-content: space-between;
-}
-.autoBar {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 14px;
-}
-.counts .autoBar button {
-  color: var(--brand);
-  font-weight: 600;
-}
-.cardChecks,
-.cardCheck,
-.environment {
-  display: grid;
-  gap: 10px;
+.ops :is(.opLine, .opActions, label, select) {
   min-width: 0;
 }
-.cardChecks > div + div {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-.cardCheck {
-  gap: 4px;
-  padding-block: 10px;
-}
-.cardCheck + .cardCheck {
-  border-top: 1px solid var(--line);
-}
-.cardCheck > div:first-child {
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 550;
-}
-.cardCheck time {
-  white-space: nowrap;
-}
-.opList > .serviceCard {
-  grid-template-columns: minmax(130px, 0.35fr) minmax(0, 1fr);
-  align-items: start;
-  padding-block: 14px;
-}
-.opList .cardName {
-  padding-top: 10px;
-}
-.opList .cardCheck {
-  grid-template-columns: minmax(154px, 0.36fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 22px;
-}
-.opList .cardCheck code {
-  flex: 1;
-  min-width: 140px;
-}
-.opList .cardCheck > div + div {
-  font-size: 14px;
-}
-.environment {
-  gap: 18px;
-}
-.environment h2 {
-  font-size: 19px;
-}
-.environment h3 {
-  color: var(--ink);
-  font-size: 16px;
-  margin-bottom: 10px;
-}
-.originSettings {
-  padding: 14px 0;
-  border-top: 1px solid var(--line);
-}
-.originSettings .opLine {
-  color: var(--muted);
-  font-size: 14px;
-}
-.opEndpoint code {
-  display: block;
-  margin-top: 8px;
-}
-.ops
-  :is(
-    .opLine,
-    .opActions,
-    label,
-    select,
-    .cardCheck > div,
-    .cardChecks > div,
-    .environment > div
-  ) {
-  min-width: 0;
-}
-@media (max-width: 1170px) {
-  .opList .cardCheck {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-}
-@media (max-width: 680px) {
-  .opList > .serviceCard {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .autoBar {
-    width: 100%;
-  }
-  .opList .cardCheck code {
-    flex-basis: 100%;
-  }
-}
-
 @media (max-width: 420px) {
   .pageFrame {
     width: calc(100% - 20px);
   }
-  .ops .serviceCard,
-  .opEndpoint,
   .opForm,
   .opTree {
     padding: 12px;

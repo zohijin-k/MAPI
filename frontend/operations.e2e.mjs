@@ -302,6 +302,36 @@ async function liveScreens() {
   console.log(
     "PASS six projects, deployment only, no phantom Preview, combined filters, HTML access only",
   );
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(live + "#services");
+  await page.locator(".projectFoot .pager").waitFor();
+  const names = () => page.locator(".projectName strong").allTextContents();
+  const firstPage = await names();
+  await page.getByRole("button", { name: "다음 페이지" }).click();
+  assert.equal(new Set([...firstPage, ...(await names())]).size, 6);
+  await page.getByRole("button", { name: "이전 페이지" }).click();
+  assert.deepEqual(await names(), firstPage);
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByText("프로젝트 6개 · 관측 대상 11개").waitFor();
+  const cards = page.locator(".serviceCard");
+  await cards.nth(5).waitFor();
+  assert.equal(
+    await cards.filter({ hasText: "EAAI" }).locator(".autoCount").innerText(),
+    "1 / 2개",
+  );
+  assert.deepEqual(
+    await cards
+      .filter({ hasText: "Aquadex" })
+      .locator(".kindLabel")
+      .allInnerTexts(),
+    ["웹 접근"],
+  );
+  await cards.filter({ hasText: "EAAI" }).click();
+  await page.getByText("수동 전용", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("switch").count(), 1);
+  console.log(
+    "PASS project totals, paging, single deployment, manual-only health policy",
+  );
   let count = 0;
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 });
@@ -364,6 +394,31 @@ async function liveScreens() {
           );
         });
         assert.ok(pinned, width + " " + hash + " left navigation");
+        if (hash === "services") {
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollHeight <= innerHeight,
+            ),
+            "project list fits",
+          );
+        }
+        if (title === "detail") {
+          assert.deepEqual(
+            await page.locator(".targetTitle h3").allTextContents(),
+            ["웹 접근", "공개 데이터"],
+          );
+          assert.equal(
+            await page.getByRole("switch", { checked: true }).count(),
+            2,
+          );
+          await page.getByRole("button", { name: "기본 설정" }).click();
+          await page.locator(".originSettings").waitFor();
+          if (width === 1440 && theme === "light")
+            await shot(page, "settings-1440-light");
+          await page
+            .getByRole("button", { name: "관측 대상", exact: true })
+            .click();
+        }
         if (hash === "overview" || hash === "observations") {
           assert.equal(
             await tabs.locator("[aria-current]").innerText(),
@@ -528,14 +583,23 @@ async function localFlow() {
   await page.locator("[name=route]").selectOption("1");
   await wait(1000);
   await button("등록");
-  await button("경로 추가");
-  await button("경로 추가");
+  await button("프로젝트 수정");
+  await page.getByLabel("프로젝트명").fill("카탈로그 실습 2");
+  await button("저장");
+  await page.getByRole("heading", { name: "카탈로그 실습 2" }).waitFor();
+  await button("관측 대상");
+  for (let i = 0; i < 2; i++) {
+    await button("관측 대상 추가");
+    await button("경로 추가");
+    assert.equal(await page.locator(".opEndpoint").count(), i + 1);
+  }
+  assert.equal(await page.getByRole("switch").count(), 0);
   await page
     .locator(".opEndpoint")
     .first()
-    .getByText("수동 확인", { exact: true })
+    .getByText("지금 관측", { exact: true })
     .click();
-  await page.getByText("응답 분석").waitFor();
+  await page.getByRole("switch").waitFor();
   await wait(900);
   await link("모니터");
   await page.locator(".traffic[data-state=미확인]").first().waitFor();
@@ -546,7 +610,7 @@ async function localFlow() {
   await page
     .locator(".opEndpoint")
     .first()
-    .getByText("수동 확인", { exact: true })
+    .getByText("지금 관측", { exact: true })
     .click();
   await page
     .getByText(/구조 변화/)
@@ -556,11 +620,12 @@ async function localFlow() {
   await page
     .locator(".opEndpoint")
     .last()
-    .getByText("수동 확인", { exact: true })
+    .getByText("지금 관측", { exact: true })
     .click();
   await page.locator(".opError").waitFor();
   await wait(1200);
   await shot(page, "partial-error");
+  await button("수정");
   await page.locator(".opEndpoint").first().getByText("응답 분석").click();
   await page.locator(".treegrid").waitFor();
   await wait(1100);
@@ -599,7 +664,17 @@ async function localFlow() {
   await page.locator(".traffic").first().click();
   await link("프로젝트 상세");
   await page.getByLabel("자동 주기").selectOption("60");
-  await button("자동 관측 켜기");
+  const toggle = page.getByRole("switch", { name: "자동 관측" });
+  await toggle.click();
+  await page.getByText(/다음 확인/).waitFor();
+  assert.equal(await toggle.getAttribute("aria-checked"), "true");
+  await button("수정");
+  await page.locator('input[name="minutes"]').fill("90");
+  await button("저장");
+  assert.equal(await page.getByLabel("자동 주기").inputValue(), "90");
+  await toggle.click();
+  await page.locator("[role=switch][aria-checked=false]").waitFor();
+  await toggle.click();
   await page.getByText(/다음 확인/).waitFor();
   await link("프로젝트 관리");
   await button("전체 일시중지");
@@ -613,6 +688,7 @@ async function localFlow() {
   await page.keyboard.press("Escape");
   await page.locator(".serviceCard").click();
   await page.getByText(/다음 확인/).waitFor();
+  await button("기본 설정");
   await button("일시중지");
   await page.getByText("자동 관측 · 끔").waitFor();
   await page.getByText("관측 재개").waitFor();

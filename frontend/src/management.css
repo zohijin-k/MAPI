@@ -1,0 +1,674 @@
+/* Each project is one row, even when its targets use separate origins. */
+.managePage,
+.projectPage {
+  container-type: inline-size;
+  --inset: clamp(16px, 2vw, 28px);
+  --control-height: 40px;
+  padding-bottom: 20px;
+}
+.managePage {
+  height: 100dvh;
+}
+.managePage .opHead {
+  --control-height: 46px;
+}
+.manageSummary,
+.projectFoot,
+.projectPage section > header,
+.targetAdd,
+.originSettings,
+.projectEdit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.manageSummary {
+  color: var(--muted);
+  font-size: 15px;
+  min-height: 36px;
+}
+.manageSummary .boardControl {
+  font-size: 14px;
+  gap: 16px;
+}
+.ops .manageSummary .scheduleToggle {
+  color: var(--muted);
+  font-weight: 500;
+}
+.ops .manageSummary .scheduleToggle + button {
+  color: var(--brand);
+  font-weight: 600;
+}
+.projectSlot {
+  flex: 1;
+  min-height: 0;
+  --row: 76px;
+  --heading: 114px;
+  --foot: 58px;
+}
+.projectTable {
+  background: var(--page);
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
+.projectRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(302px, 1.6fr) 1fr 130px;
+  gap: 14px;
+  align-items: center;
+  padding-inline: var(--inset);
+}
+.projectHeading {
+  height: calc(var(--heading) - var(--foot));
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--page), var(--card) 62%);
+}
+.projectHeading > span:last-child {
+  text-align: center;
+  width: 88px;
+}
+.stateFilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  width: fit-content;
+}
+.stateFilter svg {
+  width: 15px;
+}
+.stateFilter:focus-within {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.stateFilter select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  --control-height: 100%;
+  padding: 0;
+}
+.serviceCard,
+.projectFoot {
+  border-top: 1px solid var(--line);
+}
+.serviceCard {
+  height: var(--row);
+  font-size: 15px;
+}
+.serviceCard:hover,
+.serviceCard:focus-visible {
+  background: var(--hover);
+  outline-offset: -3px;
+}
+.projectName {
+  display: grid;
+  gap: 1px;
+}
+.projectName > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.projectName strong {
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.015em;
+}
+.projectName small {
+  font-size: 13px;
+}
+.projectKinds {
+  display: grid;
+  grid-template-columns: 0.87fr 1fr 1.22fr;
+  align-items: center;
+  gap: 3px;
+  font-size: 14px;
+}
+.projectKinds[data-columns="4"] {
+  grid-template-columns: 1fr 1fr;
+  row-gap: 5px;
+}
+.projectKinds [aria-hidden] {
+  color: var(--line-strong);
+}
+.kindLabel,
+.autoCount,
+.manageLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kindLabel:before,
+.autoCount:before {
+  content: "";
+  flex: none;
+  width: 8px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.autoCount:before {
+  background: var(--line-strong);
+  width: 10px;
+}
+.autoCount[data-live="true"]:before {
+  background: var(--ok-dot);
+}
+.manageLink {
+  justify-content: space-between;
+  color: var(--muted);
+}
+.manageLink span {
+  display: grid;
+  place-items: center;
+  background: var(--page);
+  color: var(--ink);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  width: 88px;
+  height: 36px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.serviceCard:hover .manageLink span {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.projectFoot {
+  height: var(--foot);
+  padding-inline: var(--inset);
+  color: var(--muted);
+  font-size: 14px;
+}
+.projectFoot .pager {
+  margin: 0;
+  gap: 7px;
+}
+.projectFoot button {
+  --control-height: 32px;
+  padding: 0 5px;
+  border: 0;
+}
+@media (max-height: 800px) {
+  .projectSlot {
+    --row: 66px;
+    --heading: 100px;
+    --foot: 50px;
+  }
+}
+@media (max-height: 640px) {
+  .projectSlot {
+    --row: 54px;
+    --heading: 84px;
+    --foot: 42px;
+  }
+  .managePage {
+    padding-block: 16px;
+    gap: 10px;
+  }
+  .manageSummary {
+    min-height: 24px;
+  }
+  .projectName strong {
+    font-size: 16px;
+  }
+  .projectName small {
+    font-size: 12px;
+  }
+}
+@container (max-width:880px) {
+  .projectRow {
+    grid-template-columns: minmax(0, 1fr) minmax(252px, 1.55fr) 0.65fr 90px;
+    gap: 10px;
+  }
+  .projectName strong {
+    font-size: 17px;
+  }
+  .projectKinds {
+    font-size: 13px;
+  }
+  .kindLabel {
+    gap: 5px;
+  }
+  .manageLink span,
+  .projectHeading > span:last-child {
+    width: 62px;
+  }
+}
+@container (max-width:660px) {
+  .projectRow {
+    grid-template-columns: minmax(0, 1fr) 86px 22px;
+    gap: 4px 10px;
+  }
+  .projectHeading > span:nth-child(2),
+  .projectHeading > span:last-child,
+  .manageLink span,
+  .projectKinds [aria-hidden] {
+    display: none;
+  }
+  .projectSlot {
+    --row: 89px;
+    --heading: 90px;
+    --foot: 46px;
+  }
+  .serviceCard {
+    grid-template-rows: auto auto;
+    align-content: center;
+  }
+  .projectName {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  .projectKinds {
+    grid-area: 2/1/3/-1;
+    display: flex;
+    gap: 3px 14px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .projectKinds .kindLabel:before {
+    width: 6px;
+  }
+  .autoCount {
+    font-size: 13px;
+  }
+  .manageSummary {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .manageSummary .boardControl {
+    font-size: 13px;
+    gap: 8px;
+  }
+}
+@container (max-width:430px) {
+  .projectRow {
+    padding-inline: 12px;
+    grid-template-columns: minmax(0, 1fr) 70px 16px;
+    gap: 5px;
+  }
+  .projectName {
+    display: grid;
+  }
+  .projectName small {
+    font-size: 11px;
+  }
+  .autoCount {
+    gap: 5px;
+  }
+  .projectHeading,
+  .projectFoot {
+    font-size: 13px;
+  }
+  .projectFoot {
+    padding-inline: 12px;
+    gap: 2px;
+  }
+  .manageLink svg {
+    width: 16px;
+  }
+  .projectKinds {
+    gap: 2px 8px;
+    font-size: 11px;
+  }
+  .kindLabel {
+    gap: 4px;
+  }
+  .projectSlot:has([data-columns="4"]) {
+    --row: 108px;
+  }
+}
+
+/* Keep day-to-day controls on the target, origin-wide controls in settings. */
+.projectPage .opBack {
+  color: var(--muted);
+  font-size: 14px;
+  gap: 3px;
+  margin-block: -14px;
+}
+.projectTitle > div,
+.targetTitle,
+.targetControls,
+.projectTabs {
+  display: flex;
+  align-items: center;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+}
+.projectTitle > div {
+  flex: 1;
+  min-width: 0;
+}
+.projectTitle > div span {
+  font-size: 13px;
+  font-weight: 550;
+  background: var(--line);
+  color: var(--muted);
+  padding: 5px 12px;
+  border-radius: 7px;
+}
+.projectPage .projectTitle button {
+  --control-height: 44px;
+  font-size: 14px;
+  padding-inline: 20px;
+}
+.projectTabs {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--page);
+  padding: 4px;
+  gap: 4px;
+}
+.projectTabs button {
+  --control-height: 38px;
+  padding: 0 32px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+}
+.projectTabs button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--brand-solid);
+}
+.projectPage section > header {
+  padding: 14px var(--inset);
+}
+.projectPage section > header :is(button, .button) {
+  color: var(--brand);
+  font-size: 14px;
+}
+.projectPage section > header svg {
+  width: 16px;
+  height: 16px;
+}
+.projectPage :is(h2, h3) {
+  font-size: 18px;
+  font-weight: 680;
+}
+.targetAdd,
+.projectSettings > div,
+.projectEdit,
+.opEndpoint {
+  padding: 24px var(--inset);
+}
+.targetAdd form {
+  flex: 1;
+}
+.targetAdd select {
+  flex: 1;
+  min-width: min(150px, 100%);
+}
+.opEndpoint > code {
+  display: block;
+  font-size: 15px;
+  margin: 6px 0 20px;
+  color: var(--muted);
+}
+.targetTitle h3 {
+  min-width: 95px;
+}
+.targetControls {
+  margin-top: 16px;
+  gap: 12px clamp(12px, 2vw, 30px);
+  font-size: 14px;
+  color: var(--muted);
+}
+.targetControls .opActions {
+  margin-left: auto;
+  color: var(--ink);
+}
+.targetControls .opActions button {
+  min-width: 82px;
+}
+.targetControls .opActions button:first-child {
+  min-width: 108px;
+}
+.ops .targetControls select {
+  width: 110px;
+  padding-block: 5px;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.autoSwitch {
+  gap: 16px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-weight: 500;
+}
+.autoSwitch span {
+  display: flex;
+  align-items: center;
+  width: 44px;
+  height: 25px;
+  background: var(--muted);
+  border-radius: 99px;
+  padding: 4px;
+}
+.autoSwitch span:before {
+  content: "";
+  width: 17px;
+  height: 17px;
+  background: #fff;
+  border-radius: 50%;
+}
+.autoSwitch[aria-checked="true"] span {
+  justify-content: end;
+  background: var(--action);
+}
+.lastCheck:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.targetMore {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 16px;
+  font-size: 14px;
+}
+.targetMore .opLine {
+  margin-top: 12px;
+}
+.targetMore label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ops .targetMore input[type="number"] {
+  width: 90px;
+}
+.projectEdit label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 220px;
+}
+.projectEdit {
+  align-items: flex-end;
+}
+.originSettings .opLine {
+  font-size: 14px;
+  flex: 1 1 280px;
+}
+.originSettings p {
+  width: 100%;
+}
+.selfNote,
+.projectSettings,
+.targetAdd {
+  font-size: 14px;
+}
+@container (max-width:880px) {
+  .targetControls {
+    gap: 10px 16px;
+    font-size: 13px;
+  }
+  .ops .targetControls select {
+    width: 98px;
+  }
+  .targetControls .opActions button,
+  .targetControls .opActions button:first-child {
+    min-width: 64px;
+    padding-inline: 10px;
+  }
+
+  .projectPage .opBack {
+    margin-block: -10px;
+  }
+  .opEndpoint {
+    padding-block: 18px;
+  }
+}
+@container (max-width:620px) {
+  .projectPage .opBack {
+    margin: 0;
+    min-height: 28px;
+    font-size: 13px;
+  }
+  .projectPage .projectTitle button {
+    padding: 6px 10px;
+    font-size: 13px;
+    --control-height: 36px;
+  }
+  .projectTitle > div {
+    gap: 5px 8px;
+  }
+  .projectTitle > div span {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  .projectTabs button {
+    padding-inline: 8px;
+    flex: 1;
+    font-size: 14px;
+  }
+  .projectPage section > header {
+    padding: 10px 12px;
+    gap: 4px;
+  }
+  .projectPage section > header :is(button, .button) {
+    padding: 5px 8px;
+    font-size: 12px;
+    gap: 2px;
+  }
+  .projectPage section > header svg {
+    width: 14px;
+  }
+  .projectPage :is(h2, h3) {
+    font-size: 15px;
+  }
+  .targetTitle h3 {
+    min-width: 0;
+  }
+  .opEndpoint > code {
+    font-size: 12px;
+    margin-bottom: 12px;
+  }
+  .targetControls {
+    gap: 6px 12px;
+    margin-top: 10px;
+  }
+  .autoSwitch {
+    gap: 8px;
+  }
+  .autoSwitch span {
+    width: 38px;
+    height: 22px;
+  }
+  .autoSwitch span:before {
+    width: 14px;
+    height: 14px;
+  }
+  .targetControls .opActions {
+    order: 2;
+    width: 100%;
+    margin-top: 4px;
+  }
+  .targetControls .opActions button {
+    flex: 1;
+  }
+
+  .targetControls .nextCheck,
+  .lastCheck {
+    font-size: 12px;
+  }
+  .projectEdit,
+  .opEndpoint,
+  .targetAdd,
+  .projectSettings > div {
+    padding: 14px 12px;
+  }
+  .projectSettings .opActions {
+    gap: 5px;
+  }
+  .projectSettings .opActions button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+}
+@media (max-height: 650px) {
+  .projectPage {
+    padding-block: 10px;
+    gap: 8px;
+    --control-height: 34px;
+  }
+  .projectPage .opBack {
+    margin: 0;
+    min-height: 24px;
+  }
+  .projectPage section > header {
+    padding-block: 7px;
+  }
+  .projectPage .opEndpoint {
+    padding-block: 12px;
+  }
+  .opEndpoint > code {
+    margin-block: 4px 10px;
+  }
+  .targetControls {
+    margin-top: 8px;
+  }
+  .projectTabs button {
+    --control-height: 32px;
+  }
+}
+@media (max-height: 650px) and (max-width: 740px) {
+  .projectPage {
+    gap: 5px;
+    --control-height: 32px;
+  }
+  .projectPage section > header {
+    padding-block: 4px;
+  }
+  .projectPage .opEndpoint {
+    padding-block: 8px;
+  }
+  .projectPage .targetControls {
+    gap: 4px 10px;
+    margin-top: 4px;
+  }
+  .projectPage .targetControls button {
+    padding-block: 3px;
+  }
+  .opEndpoint > code {
+    margin-block: 3px;
+  }
+  .projectPage .targetControls select {
+    padding-block: 3px;
+  }
+}
+@supports (appearance: base-select) {
+  .ops .stateFilter select::picker(select) {
+    min-width: 168px;
+  }
+  .ops .targetControls select::picker(select) {
+    min-width: 128px;
+  }
+}

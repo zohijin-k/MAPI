@@ -30,6 +30,10 @@ public class MonitorController {
     @ResponseStatus(HttpStatus.CREATED)
     public long register(@RequestBody Registry.Project input) { return registry.register(input); }
 
+    @PutMapping("/projects/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void edit(@PathVariable long id, @RequestBody Registry.ProjectInfo input) { registry.edit(id,input); }
+
     @PostMapping("/services/{id}/endpoints")
     @ResponseStatus(HttpStatus.CREATED)
     public long add(@PathVariable long id, @RequestBody Registry.EndpointInput input) { return registry.add(id,input); }

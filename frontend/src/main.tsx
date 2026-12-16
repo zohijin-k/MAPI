@@ -14,6 +14,7 @@ import "./dropdowns.css";
 import "./studio.css";
 import { Operations, Rail } from "./Operations";
 import "./operations.css";
+import "./management.css";
 const pages: Record<string, string> = {
   dashboard: "대시보드",
   library: "API 라이브러리",

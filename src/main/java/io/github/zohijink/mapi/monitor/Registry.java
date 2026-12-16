@@ -17,7 +17,11 @@ public class Registry {
                           String environment, String origin, Long projectId) {}
     public record EndpointInput(String path, String kind) {}
     public record Settings(String state, boolean automatic) {}
-    public record Schedule(int minutes) {}
+    public record ProjectInfo(String name, String project) {}
+    public record Schedule(int minutes, Boolean enable) {
+        public Schedule { enable = Boolean.TRUE.equals(enable); }
+        public Schedule(int minutes) { this(minutes, false); }
+    }
     public record Entry(long id, Project project, String state, boolean automatic, Instant blocked,
                         List<Endpoint> endpoints) {}
     public record Endpoint(long id, String path, String kind, boolean verified, int minutes,
@@ -61,21 +65,33 @@ public class Registry {
         db.update("update monitor_control set paused=?",paused);
     }
 
+    private void validateProject(String name, String project) {
+        validate(name,60);
+        if (name.isBlank() || project == null || project.length()>200
+                || !project.matches("(?:https://github[.]com/[A-Za-z0-9_-]{1,39}/[A-Za-z0-9_.-]{1,80})?")
+                || secrets.containsCredential(project))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"프로젝트명과 GitHub 저장소 주소를 확인하세요.");
+    }
+
+    @Transactional
+    public void edit(long id, ProjectInfo input) {
+        validateProject(input.name,input.project);
+        if (db.update("update monitor_project set name=?,repository=? where id=?",
+                input.name.strip(),input.project,id)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        db.update("update monitored_service set name=?,project=? where project_id=?",input.name.strip(),input.project,id);
+    }
+
     @Transactional
     public long register(Project p) {
-        validate(p.name,60);
+        validateProject(p.name,p.project);
         validate(p.category,32);
         validate(p.description,240);
-        if (p.name.isBlank() || p.category.isBlank() || p.project == null || p.project.length()>200
-                || !p.project.matches("(?:https://github[.]com/[A-Za-z0-9_-]{1,39}/[A-Za-z0-9_.-]{1,80})?")
-                || secrets.containsCredential(p.project)
-                || !validOrigin(p))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (p.category.isBlank() || !validOrigin(p)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         long projectId = p.projectId==null ? db.queryForObject(
                 "insert into monitor_project(name,repository) values(?,?) returning id",
                 Long.class,p.name.strip(),p.project) : p.projectId;
         if (p.projectId!=null && !Boolean.TRUE.equals(db.queryForObject(
-                "select exists(select from monitor_project where id=? and name=? and repository=?)",
+                "select exists(select from monitor_project where id=? and name=? and repository=? for share)",
                 Boolean.class,projectId,p.name.strip(),p.project)))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"프로젝트 정보를 확인하세요.");
         return db.queryForObject("""
@@ -120,7 +136,7 @@ public class Registry {
     @Transactional
     public void schedule(long id, Schedule schedule) {
         int m = schedule.minutes;
-        if (m!=0 && (m<5 || m>1440)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if ((m!=0 && (m<5 || m>1440)) || (schedule.enable && m==0)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var row = db.queryForList("""
                 select * from monitored_endpoint e join monitored_service s on e.service_id=s.id
                 where e.id=? for update of s,e
@@ -128,6 +144,16 @@ public class Registry {
         if (m>0 && (!(boolean)row.get("verified") || !catalog.require((String)row.get("environment"),
                 (String)row.get("origin"),(String)row.get("path"),(String)row.get("kind")).automatic()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"수동 성공과 자동 관측 승인이 필요합니다.");
+        // A single switch must never restart other schedules suspended at the origin.
+        if (schedule.enable && !(boolean)row.get("automatic")) {
+            if (!"ACTIVE".equals(row.get("state")) || Boolean.TRUE.equals(db.queryForObject("""
+                    select exists(select from monitored_endpoint where service_id=? and id<>? and minutes>0)
+                    """,Boolean.class,row.get("service_id"),id)))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"기본 설정에서 주소의 관측 상태와 중지된 주기를 확인하세요.");
+            db.update("update monitored_endpoint set minutes=? where id=?",m,id);
+            settings((long)row.get("service_id"),new Settings("ACTIVE",true));
+            return;
+        }
         db.update("""
                 update monitored_endpoint set minutes=?, due=case when ? then
                 clock_timestamp()+nullif(?,0)*interval '1 minute' end
