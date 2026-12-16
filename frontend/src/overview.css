@@ -24,7 +24,7 @@
 .trafficBoard {
   background: var(--page);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: hidden;
 }
 .trafficNav,
@@ -93,13 +93,14 @@
 }
 .trafficGrid {
   display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--rows), var(--cell));
-  background: var(--line);
+  grid-template-columns: repeat(
+    var(--occupied),
+    calc((100% + 1px) / var(--columns) - 1px)
+  );
+  grid-auto-rows: var(--cell);
+  justify-content: center;
   gap: 1px;
-}
-.trafficBlank {
-  background: var(--page);
+  background: color-mix(in srgb, var(--page) 42%, var(--subtle));
 }
 .ops .trafficBoard button.traffic {
   display: flex;
@@ -108,6 +109,7 @@
   gap: clamp(9px, var(--cell) * 0.063, 26px);
   border: none;
   border-radius: 0;
+  box-shadow: 0 0 0 1px var(--line);
   padding: 0;
   --diameter: clamp(24px, var(--cell) * 0.158, 52px);
 }

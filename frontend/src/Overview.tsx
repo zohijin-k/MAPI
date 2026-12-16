@@ -204,10 +204,15 @@ export function Overview({
   const page = Math.min(pages - 1, Math.floor(offset / size));
   const start = page * size;
   const visible = items.slice(start, start + size);
-  const rowCount = Math.min(rows, Math.ceil(items.length / cols));
+  // Desktop tabs share a grid, even when only one project has this kind of check.
+  const desktop = cols >= 5;
+  const largestTab = desktop
+    ? Math.max(...groups.map((group) => group.items.length))
+    : items.length;
+  const sizingRows = Math.min(rows, Math.ceil(largestTab / cols));
   const cell = Math.min(
-    rowCount === 1 ? 430 : 316,
-    Math.floor(height / rowCount),
+    sizingRows === 1 ? 430 : 316,
+    Math.floor(height / sizingRows),
   );
   const failures = items.filter((item) => item.status === "실패").length;
   const hiddenFailures =
@@ -257,8 +262,8 @@ export function Overview({
           className="trafficGrid"
           style={
             {
-              "--columns": Math.min(items.length, cols),
-              "--rows": rowCount,
+              "--columns": desktop ? cols : Math.min(items.length, cols),
+              "--occupied": Math.min(visible.length, cols),
               "--cell": cell + "px",
             } as CSSProperties
           }
@@ -298,12 +303,6 @@ export function Overview({
               </button>
             );
           })}
-          {visible.length % cols !== 0 && items.length > cols && (
-            <div
-              className="trafficBlank"
-              style={{ gridColumn: "span " + (cols - (visible.length % cols)) }}
-            />
-          )}
         </div>
         <footer>
           <span className="boardRange">

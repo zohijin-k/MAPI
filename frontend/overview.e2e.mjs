@@ -105,6 +105,14 @@ try {
     return r.continue();
   });
   const titles = () => p.locator(".traffic strong").allTextContents();
+  const cardSizes = () =>
+    p.locator(".traffic").evaluateAll((cards) =>
+      cards.map((card) => {
+        const box = card.getBoundingClientRect();
+        const lamp = card.querySelector(".housing").getBoundingClientRect();
+        return [box.width, box.height, lamp.height, lamp.top - box.top];
+      }),
+    );
   const tab = (name) =>
     p.locator(".trafficTabs button").filter({ hasText: name });
   const reload = async () => {
@@ -145,14 +153,42 @@ try {
   assert.deepEqual((await titles()).slice(0, 2), ["Postbox", "Signals"]);
   await p.mouse.move(0, 0);
   await p.screenshot({ path: dir + "/overview-priority-fixture.png" });
+  const full = await cardSizes();
+  for (const size of full) assert.deepEqual(size, full[0]);
   await tab("상태 API").click();
   assert.deepEqual(await titles(), ["Signals"]);
+  assert.deepEqual(await cardSizes(), [full[0]]);
+  const centerOffset = await p.locator(".traffic").evaluate((card) => {
+    const grid = card.parentElement.getBoundingClientRect();
+    const box = card.getBoundingClientRect();
+    return (box.left + box.right - grid.left - grid.right) / 2;
+  });
+  assert.ok(Math.abs(centerOffset) < 1);
+  services[8].project.name = "길이가 긴 프로젝트 이름 Long Service Name";
+  await reload();
+  assert.deepEqual(await cardSizes(), [full[0]]);
+  assert.ok(
+    await p
+      .locator(".traffic strong")
+      .evaluate(
+        (label) =>
+          label.scrollWidth > label.clientWidth &&
+          getComputedStyle(label).textOverflow === "ellipsis",
+      ),
+  );
+  services[8].project.name = "Signals";
+  await reload();
   assert.equal(await p.locator(".traffic[data-state=정상]").count(), 1);
   assert.ok(
     await tab("웹 접근").evaluate((b) => b.classList.contains("hasFailure")),
   );
   await tab("웹 접근").click();
   await next();
+  assert.deepEqual(await cardSizes(), full.slice(0, 6));
+  assert.equal(
+    await p.locator(".trafficGrid").evaluate((grid) => grid.clientHeight),
+    full[0][1],
+  );
   await reload();
   assert.equal(await nav.locator("b").innerText(), "2/2");
   await p.locator(".jumpFailure").click();
