@@ -556,7 +556,7 @@ function Analysis({ registered, runs, demo }: Snapshot & { demo: boolean }) {
               set={(n) => patch({ page: n })}
             />
             <a href="#history" className="link">
-              전체 이력
+              전체 기록
             </a>
           </div>
         </header>

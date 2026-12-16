@@ -76,6 +76,9 @@
 .rail nav a {
   background: var(--subtle);
 }
+.rail nav a[href="#dashboard"] {
+  margin-top: 12px;
+}
 .rail .compactLabel {
   display: none;
 }
@@ -118,6 +121,43 @@
 }
 .opHead h1:lang(en) {
   letter-spacing: -0.045em;
+}
+.statusTabs {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 3px;
+  background: var(--page);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 550;
+}
+.statusTabs a {
+  flex: 1;
+  text-align: center;
+  padding: 6px 15px;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.statusTabs a:hover {
+  background: var(--hover);
+}
+.statusTabs a[aria-current] {
+  background: var(--active);
+  color: var(--brand);
+  font-weight: 650;
+}
+@media (min-width: 741px) {
+  .opHead > div:has(> .statusTabs) {
+    display: grid;
+    grid-template-columns: max-content max-content;
+    align-items: center;
+    column-gap: 20px;
+  }
+  .opHead > div:has(> .statusTabs) p {
+    grid-column: 1/-1;
+  }
 }
 .opHead p,
 .opSplit p,
@@ -861,12 +901,33 @@
   .pageFrame > .opHead:first-child .opActions {
     gap: 4px;
   }
+  .statusTabs {
+    grid-area: 3/1/4/-1;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  .statusTabs a {
+    padding: 6px 8px;
+  }
   .app .opHead .opActions > button {
     padding: 0;
     width: 36px;
   }
   .app .pageFrame {
     padding-bottom: 6px;
+  }
+}
+@media (min-width: 530px) and (max-width: 740px) and (max-height: 540px) {
+  .pageFrame > .opHead:first-child:has(.statusTabs) {
+    grid-template-columns: auto 1fr auto;
+  }
+  .statusTabs {
+    grid-area: 1/2;
+    justify-self: start;
+    margin: 0 0 0 6px;
+  }
+  .statusTabs a {
+    padding-block: 3px;
   }
 }
 @media (max-width: 420px) {

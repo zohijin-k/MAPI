@@ -2,10 +2,12 @@ import { type ReactNode, useLayoutEffect, useState } from "react";
 import { type Run } from "./model";
 export function PageHeader({
   title,
+  navigation,
   sub,
   children,
 }: {
   title: string;
+  navigation?: ReactNode;
   sub?: ReactNode;
   children?: ReactNode;
 }) {
@@ -13,6 +15,7 @@ export function PageHeader({
     <header className="opHead">
       <div>
         <h1 lang={/[가-힣]/.test(title) ? "ko" : "en"}>{title}</h1>
+        {navigation}
         {sub && <p>{sub}</p>}
       </div>
       <div className="opActions">{children}</div>

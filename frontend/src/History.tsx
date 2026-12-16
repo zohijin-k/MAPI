@@ -12,7 +12,7 @@ export function Runs({
   toggle?: (r: Run) => void;
 }) {
   if (!rows.length)
-    return <Empty>호출 이력이 없습니다. 등록한 API를 실행해 보세요.</Empty>;
+    return <Empty>테스트 기록이 없습니다. 등록한 API를 실행해 보세요.</Empty>;
   return (
     <div className="scroll">
       <table className="runs">
@@ -102,7 +102,7 @@ export function History({ apiId }: { apiId?: number }) {
   return (
     <section className="list history">
       <header>
-        <h2>{apiId ? "호출 이력" : "전체 이력"}</h2>
+        <h2>{apiId ? "테스트 기록" : "전체 기록"}</h2>
         <div className="actions">
           <select
             aria-label="정렬"
@@ -169,7 +169,7 @@ export function Comparison({ id, other }: { id: string; other: string }) {
           순서 바꾸기
         </a>
         <a href="#history" className="button">
-          전체 이력
+          전체 기록
         </a>
       </Title>
       <section className="scroll">

@@ -149,6 +149,17 @@ async function liveScreens() {
   const aqua = d.services.find((s) => s.project.name === "Aquadex");
   await page.goto(live + "#overview");
   await page.locator(".trafficBoard").waitFor();
+  assert.deepEqual(
+    await page
+      .locator(".rail nav a")
+      .evaluateAll((links) => links.map((a) => a.getAttribute("aria-label"))),
+    ["서비스 현황", "서비스 관리", "API 테스트"],
+  );
+  const tabs = page.getByRole("navigation", { name: "서비스 현황 보기" });
+  await tabs.getByRole("link", { name: "관측 이력" }).click();
+  await page.locator(".runRow").first().waitFor();
+  await tabs.getByRole("link", { name: "현재 상태" }).click();
+  await page.locator(".trafficBoard").waitFor();
   assert.match(await page.locator(".boardControl").innerText(), /프로젝트 6개/);
   await page.getByRole("button", { name: "자동 관측 10개" }).click();
   const schedule = page.locator(".scheduleList a");
@@ -313,13 +324,25 @@ async function liveScreens() {
           const after = visible();
           window.scrollTo(0, 0);
           return (
-            links.length === 4 &&
+            links.length === 3 &&
             before &&
             after &&
             rail.getBoundingClientRect().left === 0
           );
         });
         assert.ok(pinned, width + " " + hash + " left navigation");
+        if (hash === "overview" || hash === "observations") {
+          assert.equal(
+            await tabs.locator("[aria-current]").innerText(),
+            hash === "overview" ? "현재 상태" : "관측 이력",
+          );
+        }
+        if (hash.startsWith("observation")) {
+          assert.equal(
+            await page.locator(".rail [aria-current]").getAttribute("href"),
+            "#overview",
+          );
+        }
         if (hash === "overview" || hash === "services") {
           assert.equal(
             await page.locator('a[href="#register"]').count(),
@@ -398,7 +421,7 @@ async function liveScreens() {
             await page
               .locator(".rail [aria-current]")
               .getAttribute("aria-label"),
-            "API 실행·분석",
+            "API 테스트",
           );
           assert.equal(await page.locator(".opHead + .playTabs a").count(), 4);
           assert.equal(
@@ -494,6 +517,7 @@ async function localFlow() {
   await page.getByText("타입 변경").waitFor();
   await shot(page, "comparison");
   await wait(1700);
+  await link("서비스 현황");
   await link("관측 이력");
   const success = page
     .locator(".resultChoices")
@@ -541,7 +565,7 @@ async function localFlow() {
   await page.getByText("관측 재개").waitFor();
   await wait(1000);
   await button("라이트 모드");
-  await link("API 실행·분석");
+  await link("API 테스트");
   await link("학습 가이드");
   await page.locator(".guide").waitFor();
   await wait(1800);

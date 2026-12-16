@@ -109,7 +109,6 @@ const short: Record<string, string> = {
 const icons: Record<string, string> = {
   Overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   Services: "M3 4h18v6H3z M3 14h18v6H3z M6 7h1M6 17h1",
-  History: "M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2",
   Playground: "M4 5h16v14H4z M8 9l3 3-3 3M13 15h3",
   dark: "M20 14a8 8 0 0 1-10-10 8.5 8.5 0 1 0 10 10",
   light:
@@ -146,27 +145,23 @@ const links = [
     compact: "관리",
   },
   {
-    route: "observations",
-    icon: "History",
-    label: "관측 이력",
-    compact: "이력",
-  },
-  {
     route: "dashboard",
     icon: "Playground",
-    label: "API 실행·분석",
+    label: "API 테스트",
     compact: "API",
   },
 ];
 export function Rail({ page }: { page: string }) {
-  const section =
-    page === "overview"
-      ? 0
-      : ["services", "register", "service"].includes(page)
-        ? 1
-        : ["observations", "observation", "difference"].includes(page)
-          ? 2
-          : 3;
+  const section = [
+    "overview",
+    "observations",
+    "observation",
+    "difference",
+  ].includes(page)
+    ? "overview"
+    : ["services", "register", "service"].includes(page)
+      ? "services"
+      : "dashboard";
   const [dark, set] = useState(
     document.documentElement.dataset.theme === "dark",
   );
@@ -179,13 +174,13 @@ export function Rail({ page }: { page: string }) {
         </picture>
       </a>
       <nav aria-label="주 메뉴">
-        {links.map(({ route, icon, label, compact }, i) => (
+        {links.map(({ route, icon, label, compact }) => (
           <a
             key={route}
             aria-label={label}
             title={label}
             href={"#" + route}
-            aria-current={section === i ? "page" : undefined}
+            aria-current={section === route ? "page" : undefined}
           >
             <Icon name={icon} />
             <span>{label}</span>
@@ -206,6 +201,18 @@ export function Rail({ page }: { page: string }) {
         <span>{dark ? "라이트 모드" : "다크 모드"}</span>
       </button>
     </aside>
+  );
+}
+function StatusTabs({ history = false }: { history?: boolean }) {
+  return (
+    <nav className="statusTabs" aria-label="서비스 현황 보기">
+      <a href="#overview" aria-current={!history ? "page" : undefined}>
+        현재 상태
+      </a>
+      <a href="#observations" aria-current={history ? "page" : undefined}>
+        관측 이력
+      </a>
+    </nav>
   );
 }
 document.documentElement.dataset.theme =
@@ -401,6 +408,7 @@ function Index({
     <>
       <PageHeader
         title={all ? "서비스 관리" : "서비스 현황"}
+        navigation={!all && <StatusTabs />}
         sub={
           all ? (
             "프로젝트별 관측 대상과 자동 실행 설정을 관리합니다."
@@ -1103,7 +1111,8 @@ function History({
   return (
     <>
       <PageHeader
-        title="관측 이력"
+        title="서비스 현황"
+        navigation={<StatusTabs history />}
         sub="같은 경로의 두 실행 비교 · 한국 시간 기준"
       >
         {ids.length === 2 ? (

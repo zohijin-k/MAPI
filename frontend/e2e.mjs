@@ -96,7 +96,7 @@ try {
   }
   await page.getByRole("checkbox").nth(1).waitFor();
   await shot("detail");
-  await click("link", "호출 이력");
+  await click("link", "테스트 기록");
   const boxes = page.getByRole("checkbox");
   await boxes.nth(0).check();
   await boxes.nth(1).check();
@@ -150,7 +150,7 @@ try {
   assert.equal(archived.apiId, id);
   await page.goto(base + "#result/" + archived.id);
   await wait("삭제된 API");
-  await click("link", "호출 이력");
+  await click("link", "테스트 기록");
   await page.getByRole("checkbox").first().waitFor();
   await shot("mobile-history");
   await page.goto(base + "#dashboard");

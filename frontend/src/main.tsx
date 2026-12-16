@@ -21,7 +21,7 @@ const pages: Record<string, string> = {
   edit: "API 수정",
   new: "API 등록",
   execute: "API 실행",
-  history: "호출 이력",
+  history: "테스트 기록",
   result: "응답 탐색기",
   compare: "응답 비교",
   guide: "학습 가이드",
@@ -153,7 +153,7 @@ function Workspace({ route }: { route: string }) {
   if (!catalog.data) return <Wait error={catalog.error} />;
   const mode = catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용";
   const description = {
-    dashboard: "API 실행 결과와 호출 이력",
+    dashboard: "API 실행 결과와 테스트 기록",
     library: "API 설정을 관리하고 요청을 실행합니다.",
     history: "같은 API의 응답 두 건을 비교하세요.",
     guide: catalog.data.demo
@@ -164,7 +164,7 @@ function Workspace({ route }: { route: string }) {
     <div className="app">
       <main className={"pageFrame page-" + page}>
         <PageHeader
-          title="API 실행·분석"
+          title="API 테스트"
           sub={
             <>
               <span className="workspaceMode">{mode}</span>
@@ -249,7 +249,7 @@ function Workspace({ route }: { route: string }) {
           </button>
           {["dashboard", "library", "history"].includes(page) && <Add />}
         </PageHeader>
-        <nav className="playTabs" aria-label="API 실행·분석">
+        <nav className="playTabs" aria-label="API 테스트">
           {nav.map((key) => (
             <a
               key={key}

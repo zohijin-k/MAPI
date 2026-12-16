@@ -359,7 +359,7 @@ function Detail({ api, catalog }: { api: Api; catalog: Catalog }) {
   async function remove() {
     if (
       !confirm(
-        "API 목록에서 삭제할까요? 기존 호출과 이름은 전체 이력에 남습니다.",
+        "API 목록에서 삭제할까요? 기존 호출과 이름은 전체 기록에 남습니다.",
       )
     )
       return;
@@ -470,7 +470,7 @@ export function Execution({
     } catch (e) {
       fail(
         e instanceof TypeError || e instanceof SyntaxError
-          ? "실행 결과를 확인할 수 없습니다. 다시 보내기 전에 호출 이력을 확인하세요."
+          ? "실행 결과를 확인할 수 없습니다. 다시 보내기 전에 테스트 기록을 확인하세요."
           : (e as Error).message,
       );
     } finally {
