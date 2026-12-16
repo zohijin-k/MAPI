@@ -12,7 +12,7 @@
 
 **모니터 → 현재 상태**에서 프로젝트별 웹 접근 상태와 응답 시간을 한눈에 확인할 수 있습니다. 새로 장애가 발생한 프로젝트가 맨 앞에 표시됩니다.
 
-[![MAPI, StepNav, Simbly, Aquadex, EAAI, NAVI의 웹 접근 상태가 모두 초록색으로 표시된 운영 화면](docs/screenshots/monitor-traffic-lights.png)](docs/screenshots/monitor-traffic-lights.png)
+[![MAPI, StepNav, Simbly, Aquadex, EAAI, NAVI의 웹 접근 상태가 모두 초록색으로 표시된 운영 화면](docs/screenshots/monitor-live.png)](docs/screenshots/monitor-live.png)
 
 2026년 12월 16일에 캡처한 실제 운영 화면입니다. 당시 6개 프로젝트의 웹 응답 시간은 25~78ms로 모두 목표 시간인 500ms 이내였습니다.
 
