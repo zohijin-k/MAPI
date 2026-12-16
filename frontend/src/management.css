@@ -156,18 +156,19 @@
 .manageLink {
   display: grid;
   place-items: center;
-  background: var(--page);
-  color: var(--ink);
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  width: 88px;
-  height: 36px;
-  font-size: 14px;
-  font-weight: 550;
+  justify-self: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  color: var(--muted);
 }
-.serviceCard:hover .manageLink {
-  color: var(--brand);
-  border-color: var(--brand);
+.serviceCard .manageLink svg {
+  width: 21px;
+  height: 21px;
+}
+.serviceCard:is(:hover, :focus-visible) .manageLink {
+  color: var(--ink);
+  background: var(--active);
 }
 .projectFoot {
   height: var(--foot);
@@ -222,7 +223,6 @@
   .projectKinds {
     font-size: 13px;
   }
-  .manageLink,
   .projectHeading > span:last-child {
     width: 62px;
   }
@@ -258,13 +258,13 @@
     flex-wrap: wrap;
     font-size: 12px;
   }
-  .projectRow .manageLink,
   .projectRow.projectHeading > span:last-child {
     width: 100%;
     font-size: 13px;
   }
-  .projectRow .manageLink {
-    height: 32px;
+  .serviceCard .manageLink svg {
+    width: 19px;
+    height: 19px;
   }
   .autoCount {
     font-size: 13px;

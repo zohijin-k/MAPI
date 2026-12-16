@@ -326,7 +326,7 @@ async function liveScreens() {
       .allInnerTexts(),
     ["웹 접근"],
   );
-  await cards.filter({ hasText: "EAAI" }).click();
+  await cards.filter({ hasText: "EAAI" }).getByTitle("EAAI 설정").click();
   await page.getByText("수동 전용", { exact: true }).waitFor();
   assert.equal(await page.getByRole("switch").count(), 1);
   console.log(
@@ -395,8 +395,22 @@ async function liveScreens() {
         });
         assert.ok(pinned, width + " " + hash + " left navigation");
         if (hash === "services") {
-          assert.equal(await cards.locator("svg").count(), 0);
-          assert.ok(await cards.first().locator(".manageLink").isVisible());
+          assert.ok(
+            await cards.evaluateAll(
+              (rows) =>
+                rows.length > 0 &&
+                rows.every((row) => {
+                  const icon = row.querySelector(
+                    '.manageLink[aria-label="설정"] svg',
+                  );
+                  return (
+                    icon?.getBoundingClientRect().width >= 18 &&
+                    row.querySelectorAll("svg").length === 1 &&
+                    !row.innerText.includes("설정")
+                  );
+                }),
+            ),
+          );
           assert.equal(
             await cards
               .locator(".kindLabel")

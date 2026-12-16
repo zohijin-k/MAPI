@@ -594,7 +594,14 @@ function ProjectList({
                   >
                     {active} / {checks.length}개
                   </span>
-                  <span className="manageLink">설정</span>
+                  <span
+                    className="manageLink"
+                    role="img"
+                    aria-label="설정"
+                    title={p.name + " 설정"}
+                  >
+                    <Icon name="settings" />
+                  </span>
                 </a>
               );
             })}
