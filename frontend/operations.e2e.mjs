@@ -129,21 +129,32 @@ async function liveScreens() {
   const d = await (await fetch(live + "api/monitor")).json();
   const step = d.services.find((s) => s.project.name === "StepNav");
   const json = step.endpoints.find((e) => e.kind === "JSON");
-  const tr = d.services.find(
-    (s) =>
-      s.project.name === "TRIPICK" &&
-      s.endpoints.some((e) => e.kind === "HEALTH"),
+  const local = d.services.find((s) => s.project.name === "MAPI");
+  const health = local.endpoints.find((e) => e.kind === "HEALTH");
+  const projectCount = new Set(d.services.map((s) => s.project.projectId)).size;
+  const targets = d.services.flatMap((s) => s.endpoints);
+  const scheduled = d.services.flatMap((s) =>
+    s.endpoints.filter((e) => s.automatic && e.minutes),
   );
-  const logs = await (
-    await fetch(live + "api/monitor/history?service=" + tr.id)
-  ).json();
-  assert.ok(logs.some((l) => l.failure === "TIMEOUT"));
-  assert.equal(new Set(d.services.map((s) => s.project.projectId)).size, 6);
-  assert.equal(
-    d.services.flatMap((s) =>
-      s.endpoints.filter((e) => s.automatic && e.minutes),
-    ).length,
-    10,
+  // Exercise the error view without requiring a production outage or a saved failure.
+  const fixtureId = 999999999;
+  await page.route(live + "api/monitor/history/" + fixtureId, (route) =>
+    route.fulfill({
+      json: {
+        run: {
+          ...health.latest,
+          id: fixtureId,
+          endpoint: health.id,
+          status: null,
+          failure: "TIMEOUT",
+          ms: 3000,
+          bytes: 0,
+          complete: false,
+          nextDue: null,
+        },
+        shape: null,
+      },
+    }),
   );
   const web = step.endpoints.find((e) => e.kind === "WEB");
   const aqua = d.services.find((s) => s.project.name === "Aquadex");
@@ -191,27 +202,47 @@ async function liveScreens() {
   );
   await tabs.getByRole("link", { name: "현재 상태" }).click();
   await page.locator(".trafficBoard").waitFor();
-  assert.match(await page.locator(".boardControl").innerText(), /프로젝트 6개/);
-  await page.getByRole("button", { name: "자동 관측 10개" }).click();
+  assert.ok(
+    (await page.locator(".boardControl").innerText()).includes(
+      `프로젝트 ${projectCount}개`,
+    ),
+  );
+  await page
+    .getByRole("button", { name: `자동 관측 ${scheduled.length}개` })
+    .click();
   const schedule = page.locator(".scheduleList a");
-  assert.equal(await schedule.count(), 10);
-  assert.equal(await schedule.filter({ hasText: "웹 접근" }).count(), 6);
-  assert.equal(await schedule.filter({ hasText: "공개 데이터" }).count(), 2);
-  assert.equal(await schedule.filter({ hasText: "상태 API" }).count(), 2);
+  assert.equal(await schedule.count(), scheduled.length);
+  for (const [kind, label] of [
+    ["WEB", "웹 접근"],
+    ["JSON", "공개 데이터"],
+    ["HEALTH", "상태 API"],
+  ]) {
+    assert.equal(
+      await schedule.filter({ hasText: label }).count(),
+      scheduled.filter((e) => e.kind === kind).length,
+    );
+  }
   assert.equal(await schedule.filter({ hasText: "EAAI" }).count(), 1);
-  const trip = schedule
-    .filter({ hasText: "TRIPICK" })
+  const localHealth = schedule
+    .filter({ hasText: local.project.name })
     .filter({ hasText: "상태 API" });
-  assert.match(await trip.innerText(), /6시간/);
-  await trip.click();
-  await page.waitForURL(live + "#service/" + tr.id);
+  assert.match(await localHealth.innerText(), /15분/);
+  await localHealth.click();
+  await page.waitForURL(live + "#service/" + local.id);
   await page.goto(live + "#overview");
   await page.locator(".trafficBoard").waitFor();
   await page
     .locator(".trafficTabs button")
     .filter({ hasText: "웹 접근" })
     .click();
-  assert.equal(await page.locator(".traffic").count(), 6);
+  assert.equal(
+    await page.locator(".traffic").count(),
+    new Set(
+      d.services
+        .filter((s) => s.endpoints.some((e) => e.kind === "WEB"))
+        .map((s) => s.project.projectId),
+    ).size,
+  );
   for (const name of ["Aquadex", "StepNav", "Simbly"])
     assert.doesNotMatch(
       await page.locator(".traffic").filter({ hasText: name }).innerText(),
@@ -221,7 +252,14 @@ async function liveScreens() {
     .locator(".trafficTabs button")
     .filter({ hasText: "상태 API" })
     .click();
-  assert.equal(await page.locator(".traffic").count(), 3);
+  assert.equal(
+    await page.locator(".traffic").count(),
+    new Set(
+      d.services
+        .filter((s) => s.endpoints.some((e) => e.kind === "HEALTH"))
+        .map((s) => s.project.projectId),
+    ).size,
+  );
   assert.doesNotMatch(
     await page.locator(".trafficGrid").innerText(),
     /Aquadex|StepNav|Simbly/,
@@ -248,7 +286,7 @@ async function liveScreens() {
     await page.getByLabel("실행 환경").textContent(),
     /Preview/,
   );
-  await page.getByLabel("실행 환경").selectOption("Production");
+  await page.getByLabel("실행 환경").selectOption("Local");
   await page.getByLabel("관측 유형").selectOption("HEALTH");
   await page.keyboard.press("Escape");
   await page.locator(".runRow").first().waitFor();
@@ -300,7 +338,7 @@ async function liveScreens() {
     /응답 구조|Java|구조 차이/,
   );
   console.log(
-    "PASS six projects, deployment only, no phantom Preview, combined filters, HTML access only",
+    "PASS active projects, deployment only, no phantom Preview, combined filters, HTML access only",
   );
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(live + "#services");
@@ -308,13 +346,15 @@ async function liveScreens() {
   const names = () => page.locator(".projectName strong").allTextContents();
   const firstPage = await names();
   await page.getByRole("button", { name: "다음 페이지" }).click();
-  assert.equal(new Set([...firstPage, ...(await names())]).size, 6);
+  assert.equal(new Set([...firstPage, ...(await names())]).size, projectCount);
   await page.getByRole("button", { name: "이전 페이지" }).click();
   assert.deepEqual(await names(), firstPage);
   await page.setViewportSize({ width: 1440, height: 960 });
-  await page.getByText("프로젝트 6개 · 관측 대상 11개").waitFor();
+  await page
+    .getByText(`프로젝트 ${projectCount}개 · 관측 대상 ${targets.length}개`)
+    .waitFor();
   const cards = page.locator(".serviceCard");
-  await cards.nth(5).waitFor();
+  await cards.nth(projectCount - 1).waitFor();
   assert.equal(
     await cards.filter({ hasText: "EAAI" }).locator(".autoCount").innerText(),
     "1 / 2개",
@@ -346,16 +386,12 @@ async function liveScreens() {
         ["services", ".serviceCard", "services"],
         ["register", ".opForm", "register"],
         ["service/" + step.id, ".opEndpoint", "detail"],
-        ["service/" + tr.id, ".opEndpoint", "combined"],
+        ["service/" + local.id, ".opEndpoint", "combined"],
         ["service/" + aqua.id, ".opEndpoint", "deployment-only"],
         ["observation/" + web.latest.id, ".facts", "access"],
         ["observations", ".runRow", "history"],
         ["observation/" + json.latest.id, ".treegrid", "explorer"],
-        [
-          "observation/" + logs.find((l) => l.failure === "TIMEOUT").id,
-          ".opError",
-          "failure",
-        ],
+        ["observation/" + fixtureId, ".opError", "failure-fixture"],
         ["test", ".workspacePanel", "api-test"],
       ]) {
         await page.goto(live + "#" + hash);

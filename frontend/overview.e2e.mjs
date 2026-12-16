@@ -23,7 +23,7 @@ try {
     "Simbly",
     "Aquadex",
     "EAAI",
-    "TRIPICK",
+    "Notebook",
     "Cloudlet",
     "Memoir",
     "Signals",
