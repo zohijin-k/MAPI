@@ -1,6 +1,6 @@
 :root {
-  --menu-shadow: 0 12px 32px -8px #251b4033, 0 2px 6px #251b400a;
-  --menu-line: color-mix(in srgb, var(--line), var(--brand) 12%);
+  --menu-shadow: 0 12px 32px -8px #10182826, 0 2px 6px #1018280a;
+  --menu-line: var(--line-strong);
 }
 :root[data-theme="dark"] {
   --menu-shadow: 0 12px 32px -6px #0008, 0 2px 6px #0003;

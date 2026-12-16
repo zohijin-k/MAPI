@@ -1,21 +1,31 @@
+/* Shared surfaces, actions and monitoring states for both workspaces. */
 :root {
-  --page: #fff;
-  --card: #f5f5f7;
-  --line: #e0e0e3;
-  --ink: #1d1d1f;
-  --muted: #686970;
-  --brand: #0055a2;
-  --brand-dark: #003f7b;
-  --sky: #0099da;
-  --hover: #f3f8fd;
-  --active: #e5f1fd;
-  --error: #a53a45;
-  --warning-text: #76541e;
+  color-scheme: light;
+  --page: #ffffff;
+  --card: #f6f7f9;
+  --subtle: #f5f6f8;
+  --line: #e3e6eb;
+  --line-strong: #d3d8e0;
+  --ink: #181b22;
+  --muted: #5e6675;
+  --hover: #f1f3f6;
+  --brand: #6038dc;
+  --action: #6944f2;
+  --action-hover: #5931db;
+  --active: #f0ecff;
+  --ok: #087453;
+  --ok-dot: #09966c;
+  --ok-bg: #e6f7ef;
+  --amber: #945306;
+  --amber-bg: #fff3d8;
+  --error: #bd3346;
+  --error-bg: #ffedef;
   --gap: clamp(12px, 2.2dvh, 24px);
   --bar: 60px;
   --row: 46px;
   --heading: 36px;
   color: var(--ink);
+  background: var(--card);
   font:
     14px/1.5 -apple-system,
     BlinkMacSystemFont,
@@ -25,6 +35,28 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   overflow-wrap: anywhere;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #1a1c21;
+  --card: #101114;
+  --subtle: #22252c;
+  --line: #30333b;
+  --line-strong: #414650;
+  --ink: #f1f3f6;
+  --muted: #aab1bf;
+  --hover: #282c34;
+  --brand: #b49aff;
+  --action: #734cf2;
+  --action-hover: #663ce6;
+  --active: #30284d;
+  --ok: #54d9ab;
+  --ok-dot: #37c997;
+  --ok-bg: #15362e;
+  --amber: #f6bd65;
+  --amber-bg: #3d2e19;
+  --error: #ff8997;
+  --error-bg: #41232c;
 }
 * {
   box-sizing: border-box;
@@ -136,15 +168,15 @@ button,
 }
 button:hover:enabled,
 .button:hover {
-  background-color: var(--card);
-  border-color: #c9cad2;
+  background-color: var(--hover);
+  border-color: var(--line-strong);
 }
 button:disabled {
   cursor: default;
   opacity: 0.4;
 }
 input::placeholder {
-  color: #92939c;
+  color: var(--muted);
 }
 input[type="checkbox"] {
   width: 17px;
@@ -157,13 +189,13 @@ input[type="checkbox"] {
 button.primary,
 .button.primary {
   color: #fff;
-  background: var(--brand);
+  background: var(--action);
   border-color: transparent;
   padding-inline: 17px;
 }
 button.primary:enabled:hover,
 .button.primary:hover {
-  background: var(--brand-dark);
+  background: var(--action-hover);
 }
 button.plain {
   background: transparent;
@@ -209,7 +241,7 @@ section > header,
   display: inline-block;
   width: 7px;
   height: 7px;
-  background: var(--brand);
+  background: var(--ok-dot);
   border-radius: 50%;
 }
 main {
@@ -265,15 +297,15 @@ section > header,
 .warning,
 .bad {
   color: var(--error);
-  background: #fdf0f1;
+  background: var(--error-bg);
 }
 .note {
-  background: var(--active);
-  color: var(--brand-dark);
+  background: var(--subtle);
+  color: var(--ink);
 }
 .note.caution {
-  background: #fcf4e0;
-  color: var(--warning-text);
+  background: var(--amber-bg);
+  color: var(--amber);
 }
 .status,
 .pill,
@@ -287,11 +319,14 @@ section > header,
   gap: 6px;
   white-space: nowrap;
 }
-.good,
-.method,
 .pill {
-  color: var(--brand);
-  background: var(--active);
+  color: var(--muted);
+  background: var(--subtle);
+}
+.good,
+.pill.ADDED {
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 .status:before {
   height: 6px;
@@ -299,22 +334,18 @@ section > header,
   background: currentColor;
 }
 .method {
+  color: var(--muted);
   background: transparent;
   padding: 0;
   font-weight: 600;
 }
 .pill.TYPE {
-  color: var(--warning-text);
-  background: #fff1ce;
+  color: var(--amber);
+  background: var(--amber-bg);
 }
 .pill.REMOVED {
-  background: #fdedef;
+  background: var(--error-bg);
   color: var(--error);
-}
-.NULL,
-.MASKED {
-  background: #e4e4e8;
-  color: #52525c;
 }
 .pager {
   gap: 12px;
@@ -372,7 +403,7 @@ th {
   font-size: 12px;
   font-weight: 550;
   color: var(--muted);
-  background: var(--card);
+  background: var(--subtle);
 }
 th:first-child {
   border-radius: 9px 0 0 9px;
@@ -381,13 +412,13 @@ th:last-child {
   border-radius: 0 9px 9px 0;
 }
 tbody tr {
-  border-bottom: 1px solid #ededf1;
+  border-bottom: 1px solid var(--line);
 }
 tbody tr:hover {
-  background: #f6faff;
+  background: var(--hover);
 }
 tr.picked {
-  background: #edf6ff;
+  background: var(--active);
 }
 .library td:last-child,
 .runs td:last-child {

@@ -172,12 +172,12 @@
   pointer-events: none;
   top: 5px;
   background: var(--ink);
-  color: white;
+  color: var(--page);
   max-width: 64%;
   padding: 10px 14px;
   border-radius: 12px;
   font-size: 13px;
-  box-shadow: 0 8px 22px #10294418;
+  box-shadow: 0 8px 22px #10182818;
 }
 .trend-readout small {
   color: var(--line);
@@ -196,7 +196,7 @@
 }
 .goal-key {
   margin-left: auto;
-  color: var(--warning-text);
+  color: var(--amber);
 }
 .outcome-note button {
   border: 0;

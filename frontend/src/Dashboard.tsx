@@ -120,7 +120,7 @@ function Results({
                       pathLength="100"
                       aria-label={label + " " + count + "건"}
                       stroke={
-                        id === "success" ? "var(--brand)" : "var(--error)"
+                        id === "success" ? "var(--ok-dot)" : "var(--error)"
                       }
                       strokeWidth={outcome === id ? 20 : 15}
                       opacity={outcome === "all" || outcome === id ? 1 : 0.25}

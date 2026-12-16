@@ -168,8 +168,12 @@ export function Trend({
           >
             <defs>
               <linearGradient id="latency" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--sky)" stopOpacity=".21" />
-                <stop offset="100%" stopColor="var(--sky)" stopOpacity=".02" />
+                <stop offset="0%" stopColor="var(--brand)" stopOpacity=".21" />
+                <stop
+                  offset="100%"
+                  stopColor="var(--brand)"
+                  stopOpacity=".02"
+                />
               </linearGradient>
             </defs>
 
@@ -220,7 +224,7 @@ export function Trend({
                 x2={right}
                 y1={y(goal)}
                 y2={y(goal)}
-                stroke="var(--warning-text)"
+                stroke="var(--amber)"
                 strokeWidth="1.5"
                 strokeDasharray="6 4"
               />
@@ -232,7 +236,7 @@ export function Trend({
                   cy={y(r.durationMs)}
                   r={hover === i ? 6 : 4}
                   fill={r.success ? "var(--brand)" : "var(--error)"}
-                  stroke="white"
+                  stroke="var(--page)"
                   strokeWidth="1.5"
                 />
                 {i % tick === 0 && (
