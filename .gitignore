@@ -47,3 +47,22 @@ frontend/dist/
 
 # Local submission archives
 /release/
+
+# Publish only the technical documentation and selected setup images.
+/design.md
+/docs/*
+!/docs/API_SPEC.md
+!/docs/ARCHITECTURE.md
+!/docs/DATABASE_DESIGN.md
+!/docs/MONITORING_POLICY.md
+!/docs/SECURITY_POLICY.md
+!/docs/architecture.svg
+!/docs/screenshots/
+/docs/screenshots/*
+!/docs/screenshots/api-register.webp
+!/docs/screenshots/desktop-targets.webp
+!/docs/screenshots/mobile-register.webp
+!/docs/screenshots/mobile-targets.webp
+!/docs/screenshots/mobile-test.webp
+!/docs/screenshots/night-test.webp
+!/docs/screenshots/settings.webp
