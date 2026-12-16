@@ -28,7 +28,8 @@ services:
       MAPI_DB_PASSWORD: ${MAPI_DB_PASSWORD:?Set MAPI_DB_PASSWORD in .env}
       MAPI_SAMPLE_URL: ${MAPI_SAMPLE_URL:-}
       MAPI_SAMPLE_IP: ${MAPI_SAMPLE_IP:-}
-      MAPI_MONITOR_ROUTES: ${MAPI_MONITOR_ROUTES:-Local,HEALTH,auto,http://127.0.0.1:8080/api/health,127.0.0.1}
+      MAPI_MONITOR_ORIGIN_LIMIT: 160
+      MAPI_MONITOR_ROUTES: ${MAPI_MONITOR_ROUTES:-Local,HEALTH,auto,http://127.0.0.1:8080/api/health,127.0.0.1,3000,100;Local,WEB,auto,http://127.0.0.1:8080/,127.0.0.1,3000,52}
     ports:
       - "127.0.0.1:${MAPI_PORT:-8083}:8080"
     healthcheck:

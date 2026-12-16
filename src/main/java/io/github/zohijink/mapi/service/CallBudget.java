@@ -14,6 +14,8 @@ public class CallBudget {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private final JdbcTemplate db;
     private final int limit;
+    @Value("${mapi.monitor.origin-limit:${mapi.daily-limit:100}}")
+    private int originLimit;
 
     public CallBudget(JdbcTemplate db, @Value("${mapi.daily-limit:100}") int limit) {
         if (limit < 1 || limit > 10000) throw new IllegalArgumentException("Invalid daily limit");
@@ -26,6 +28,9 @@ public class CallBudget {
     // Only this short transaction holds a row lock. Never wait for HTTP while holding it.
     @Transactional
     public Ticket reserve(String provider, String publicQuery, Ticket retry) {
+        boolean monitoring = provider.startsWith("ops:");
+        int limit = monitoring ? originLimit : this.limit;
+        if (limit < 1 || limit > 10000) throw new IllegalArgumentException("Invalid daily limit");
         db.update("""
                 insert into provider_budget(provider, budget_date)
                 values (?, (clock_timestamp() at time zone 'Asia/Seoul')::date)
@@ -57,7 +62,7 @@ public class CallBudget {
         db.update("""
                 update provider_budget set used=?, budget_date=?, owner=?, lease_until=?, last_request=?
                 where provider=?
-                """, used + 1, today, owner, java.sql.Timestamp.from(now.plusSeconds(60)), publicQuery, provider);
+                """, used + 1, today, owner, java.sql.Timestamp.from(now.plusSeconds(monitoring ? 180 : 60)), publicQuery, provider);
         return new Ticket(provider, owner, used + 1, limit, today);
     }
 

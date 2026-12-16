@@ -656,3 +656,130 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* One project can have several origins and independent results. */
+.autoBar,
+.cardCheck > div,
+.originSettings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.autoBar {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+.counts .autoBar button {
+  color: var(--brand);
+  font-weight: 600;
+}
+.cardChecks,
+.cardCheck,
+.environment {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.cardChecks > div + div {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.cardCheck {
+  gap: 4px;
+  padding-block: 10px;
+}
+.cardCheck + .cardCheck {
+  border-top: 1px solid var(--line);
+}
+.cardCheck > div:first-child {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 550;
+}
+.cardCheck time {
+  white-space: nowrap;
+}
+.cards .cardName {
+  margin-bottom: 0;
+}
+.opList > .serviceCard {
+  grid-template-columns: minmax(130px, 0.35fr) minmax(0, 1fr);
+  align-items: start;
+  padding-block: 14px;
+}
+.opList .cardName {
+  padding-top: 10px;
+}
+.opList .cardCheck {
+  grid-template-columns: minmax(154px, 0.36fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+}
+.opList .cardCheck code {
+  flex: 1;
+  min-width: 140px;
+}
+.opList .cardCheck > div + div {
+  font-size: 14px;
+}
+.environment {
+  gap: 18px;
+}
+.environment h2 {
+  font-size: 19px;
+}
+.environment h3 {
+  color: var(--brand);
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+.originSettings {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.originSettings .opLine {
+  color: var(--muted);
+  font-size: 14px;
+}
+.opEndpoint code {
+  display: block;
+  margin-top: 8px;
+}
+.ops
+  :is(
+    .opLine,
+    .opActions,
+    label,
+    select,
+    .cardCheck > div,
+    .cardChecks > div,
+    .environment > div
+  ) {
+  min-width: 0;
+}
+.ops .opFilters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1170px) {
+  .opList .cardCheck {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .ops .opFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .opList > .serviceCard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .autoBar {
+    width: 100%;
+  }
+  .opList .cardCheck code {
+    flex-basis: 100%;
+  }
+}

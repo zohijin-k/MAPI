@@ -1,4 +1,4 @@
-# Copy to monitor.local. Format: environment,kind,policy,URL,IPv4 pin
-# The loopback address belongs to the application container.
-Local,HEALTH,auto,http://127.0.0.1:8080/api/health,127.0.0.1
-# Production,HEALTH,manual,https://example.org/health,REPLACE_WITH_APPROVED_PUBLIC_IPV4
+# environment,kind,policy,URL,IPv4 pin,timeout ms,KST daily budget
+Local,HEALTH,auto,http://127.0.0.1:8080/api/health,127.0.0.1,3000,100
+Local,WEB,auto,http://127.0.0.1:8080/,127.0.0.1,3000,52
+# Production,HEALTH,manual,https://example.org/health,REPLACE_WITH_APPROVED_PUBLIC_IPV4,8000,4

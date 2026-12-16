@@ -12,6 +12,8 @@ import { Tree } from "./Explorer";
 import wordmark from "./wordmark.svg?no-inline";
 
 type Route = {
+  timeoutMs: number;
+  dailyLimit: number;
   environment: string;
   origin: string;
   path: string;
@@ -19,6 +21,7 @@ type Route = {
   automatic: boolean;
 };
 type Project = {
+  projectId: number;
   name: string;
   category: string;
   description: string;
@@ -27,6 +30,7 @@ type Project = {
   origin: string;
 };
 type Run = {
+  nextDue: string | null;
   id: number;
   endpoint: number;
   at: string;
@@ -47,6 +51,10 @@ type Detail = {
   shape: { nodes: TreeNode[]; truncated: boolean } | null;
 };
 type Endpoint = {
+  observationType: string;
+  used: number;
+  lastFailure: string | null;
+  failedAt: string | null;
   id: number;
   path: string;
   kind: string;
@@ -63,7 +71,12 @@ type Entry = {
   blocked: string | null;
   endpoints: Endpoint[];
 };
-type Data = { routes: Route[]; services: Entry[]; changes: Run[] };
+type Data = {
+  paused: boolean;
+  routes: Route[];
+  services: Entry[];
+  changes: Run[];
+};
 type Action = (
   path: string,
   body: unknown,
@@ -71,9 +84,10 @@ type Action = (
   next?: (id: number) => string,
 ) => void;
 const kinds: Record<string, string> = {
-  WEB: "웹 접근",
-  JSON: "정적 JSON",
+  WEB: "배포 접근 상태",
+  JSON: "공개 데이터",
   HEALTH: "상태 API",
+  API_JSON: "JSON API",
 };
 const errors: Record<string, string> = {
   ...explain,
@@ -184,13 +198,11 @@ function result(r: Run | null) {
   if (r.failure) return r.failure === "BODY_TOO_LARGE" ? "주의" : "실패";
   return r.changed || r.scopeChanged || r.attempts > 1 ? "주의" : "정상";
 }
-function state(s: Entry, es = s.endpoints) {
+function state(s: Entry, e?: Endpoint) {
   if (s.state !== "ACTIVE") return s.state === "ARCHIVED" ? "보관" : "일시중지";
-  if (s.blocked && Date.parse(s.blocked) > Date.now()) return "대기";
-  const states = es.map((e) => (stale(e, s) ? "주의" : result(e.latest)));
-  if (!es.length || states.every((x) => x === "미확인")) return "미확인";
-  if (states.every((x) => x === "실패")) return "실패";
-  return states.every((x) => x === "정상") ? "정상" : "주의";
+  if (!e) return "미확인";
+  if (e.latest?.failure) return result(e.latest);
+  return stale(e, s) ? "주의" : result(e.latest);
 }
 function Dot({ text }: { text: string }) {
   return (
@@ -202,7 +214,9 @@ function Dot({ text }: { text: string }) {
 function outcome(r: Run) {
   return [
     r.status && "HTTP " + r.status,
-    r.failure ? short[r.failure] || r.failure : r.ms + " ms",
+    r.failure && (short[r.failure] || r.failure),
+    r.ms + " ms",
+    !r.complete && !r.failure && "부분 수신",
     r.changed && "구조 변화",
     r.scopeChanged && "분석 범위 변화",
     r.attempts > 1 && "재시도",
@@ -213,26 +227,71 @@ function outcome(r: Run) {
 function Empty({ children }: { children: ReactNode }) {
   return <div className="opEmpty">{children}</div>;
 }
+function projects(services: Entry[]) {
+  const groups = new Map<number, Entry[]>();
+  for (const s of services) {
+    const id = s.project.projectId;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id)!.push(s);
+  }
+  return [...groups.values()];
+}
+function targets(entries: Entry[]) {
+  const order = ["WEB", "JSON", "HEALTH", "API_JSON"];
+  return entries
+    .flatMap((s) => s.endpoints.map((e) => ({ s, e })))
+    .sort((a, b) => order.indexOf(a.e.kind) - order.indexOf(b.e.kind));
+}
+function policyFor(d: Data, s: Entry, e: Endpoint) {
+  return d.routes.find(
+    (r) =>
+      r.origin === s.project.origin &&
+      r.environment === s.project.environment &&
+      r.path === e.path &&
+      r.kind === e.kind,
+  );
+}
+function automation(d: Data, s: Entry, e: Endpoint) {
+  if (!policyFor(d, s, e)) return "허용 해제됨";
+  if (!policyFor(d, s, e)?.automatic) return "수동 전용";
+  if (s.blocked && Date.parse(s.blocked) > Date.now()) return "호출 대기";
+  if (!s.automatic || !e.minutes) return "자동 꺼짐";
+  return d.paused ? "자동 일시중지" : "자동 " + e.minutes + "분";
+}
 function Index({
   d,
   all,
   reload,
+  act,
 }: {
   d: Data;
   all: boolean;
   reload: () => void;
+  act: Action;
 }) {
-  const services = d.services.filter((s) => all || s.state !== "ARCHIVED");
+  const list = projects(
+    d.services.filter((s) => all || s.state !== "ARCHIVED"),
+  );
   const [filter, set] = useState("");
-  const groups = ["정상", "주의", "실패", "미확인", "대기", "일시중지", "보관"];
+  const groups = ["정상", "주의", "실패", "미확인", "일시중지", "보관"];
+  const matches = (entries: Entry[], t: string) =>
+    !t ||
+    entries.some((s) =>
+      s.endpoints.length
+        ? s.endpoints.some((e) => state(s, e) === t)
+        : state(s) === t,
+    );
+  const enabled = targets(d.services).filter(
+    ({ s, e }) => s.automatic && e.minutes && policyFor(d, s, e)?.automatic,
+  ).length;
   return (
     <>
       <Head
         title={all ? "서비스 관리" : "서비스 현황"}
         sub={
           all
-            ? "환경과 기본 주소별로 경로를 관리합니다."
-            : "등록한 경로의 마지막 관측 기준 · 한국 시간"
+            ? "프로젝트별 관측 대상과 자동 실행 설정을 관리합니다."
+            : "경로별 마지막 관측 결과 · 한국 시간"
         }
       >
         <button aria-label="목록 새로고침" onClick={reload}>
@@ -243,7 +302,7 @@ function Index({
           서비스 등록
         </a>
       </Head>
-      {services.length === 0 ? (
+      {!list.length ? (
         <Empty>
           <h2>표시할 서비스가 없습니다</h2>
           <p>서비스를 등록한 뒤 첫 경로를 수동으로 확인하세요.</p>
@@ -252,69 +311,111 @@ function Index({
         <>
           <div className="counts">
             {["", ...groups].map((t) => {
-              const count = services.filter((s) => !t || state(s) === t).length;
-              return count || t === filter ? (
+              const count = t
+                ? list
+                    .flat()
+                    .reduce(
+                      (n, s) =>
+                        n +
+                        (s.endpoints.length
+                          ? s.endpoints.filter((e) => state(s, e) === t).length
+                          : Number(state(s) === t)),
+                      0,
+                    )
+                : list.length;
+              return count || filter === t ? (
                 <button
                   key={t}
                   aria-pressed={filter === t}
                   onClick={() => set(t)}
                 >
-                  {t ? <Dot text={t} /> : "전체"}
+                  {t ? <Dot text={t} /> : "전체 프로젝트"}
                   <b>{count}</b>
+                  {t && "개 대상"}
                 </button>
               ) : null;
             })}
+            {(enabled > 0 || all || d.paused) && (
+              <div className="autoBar">
+                <span>
+                  {d.paused
+                    ? "전체 자동 관측 중지됨"
+                    : "자동 관측 " + enabled + "개"}
+                </span>
+                <button
+                  onClick={() =>
+                    act("automation", { paused: !d.paused }, "PUT")
+                  }
+                >
+                  {d.paused ? "전체 재개" : "전체 일시중지"}
+                </button>
+              </div>
+            )}
           </div>
           <div className={all ? "opList" : "cards"}>
-            {services
-              .filter((s) => !filter || filter === state(s))
-              .map((s) => {
-                const p = s.project,
-                  es = s.endpoints,
-                  latest = es
-                    .flatMap((e) => (e.latest ? [e.latest] : []))
-                    .sort((a, b) => b.id - a.id);
-                const issue = latest.find(
-                  (r) =>
-                    r.failure || r.changed || r.scopeChanged || r.attempts > 1,
-                );
-                const last = latest[0],
-                  st = state(s);
+            {list
+              .filter((entries) => matches(entries, filter))
+              .map((entries) => {
+                const first = entries[0],
+                  envs = [
+                    ...new Set(entries.map((s) => s.project.environment)),
+                  ];
                 return (
                   <a
-                    key={s.id}
-                    href={"#service/" + s.id}
                     className="serviceCard"
+                    key={first.id}
+                    href={"#service/" + first.id}
                   >
                     <div className="cardName">
-                      <h2>{p.name}</h2>
-                      <span>{p.environment}</span>
+                      <h2>{first.project.name}</h2>
+                      {envs.length === 1 && <span>{envs[0]}</span>}
                       <Icon name="arrow" />
                     </div>
-                    <div className="opLine">
-                      <Dot text={st} />
-                      <span>
-                        {[...new Set(es.map((e) => kinds[e.kind]))].join(
-                          " · ",
-                        ) || "경로 없음"}
-                      </span>
-                    </div>
-                    <div className="opNote">
-                      {all
-                        ? p.origin
-                        : es.some((e) => stale(e, s))
-                          ? "오래된 관측"
-                          : issue
-                            ? outcome(issue)
-                            : last
-                              ? outcome(last)
-                              : "수동 확인 전"}
-                    </div>
-                    <div className="cardEnd">
-                      <span>
-                        {latest.length}/{es.length} 경로 확인
-                      </span>
-                      <time>{last ? time(last.at) : "—"}</time>
+                    <div className="cardChecks">
+                      {envs.map((env) => {
+                        const members = entries.filter(
+                          (s) => s.project.environment === env,
+                        );
+                        const checks = targets(members);
+                        return (
+                          <div key={env}>
+                            {envs.length > 1 && <strong>{env}</strong>}
+                            {!checks.length && (
+                              <p>
+                                {members[0].state === "ACTIVE"
+                                  ? "경로 없음"
+                                  : state(members[0])}
+                              </p>
+                            )}
+                            {checks.map(({ s, e }) => (
+                              <div key={e.id} className="cardCheck">
+                                <div>
+                                  <span>{kinds[e.kind]}</span>
+                                  <Dot text={state(s, e)} />
+                                </div>
+                                <div>
+                                  {all ||
+                                  checks.filter((x) => x.e.kind === e.kind)
+                                    .length > 1 ? (
+                                    <code>
+                                      {all ? s.project.origin : ""}
+                                      {e.path}
+                                    </code>
+                                  ) : e.latest ? (
+                                    outcome(e.latest)
+                                  ) : (
+                                    "관측 전"
+                                  )}
+                                  {all && <span>{automation(d, s, e)}</span>}
+                                  <time>
+                                    {e.latest ? time(e.latest.at) : "—"}
+                                  </time>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
                     </div>
                   </a>
                 );
@@ -349,7 +450,15 @@ function Index({
     </>
   );
 }
-function Register({ d, act }: { d: Data; act: Action }) {
+function Register({
+  d,
+  act,
+  parent,
+}: {
+  d: Data;
+  act: Action;
+  parent?: Entry;
+}) {
   const choices = d.routes.filter(
     (r, i) =>
       d.routes.findIndex(
@@ -365,7 +474,9 @@ function Register({ d, act }: { d: Data; act: Action }) {
   return (
     <>
       <Head
-        title="서비스 등록"
+        title={
+          parent ? parent.project.name + " · 환경·주소 추가" : "서비스 등록"
+        }
         sub="주소를 등록해도 승인된 경로를 추가하기 전에는 요청을 보내지 않습니다."
       />
       <form
@@ -382,7 +493,12 @@ function Register({ d, act }: { d: Data; act: Action }) {
           f.delete("route");
           act(
             "services",
-            { ...Object.fromEntries(f), origin, environment },
+            {
+              ...Object.fromEntries(f),
+              origin,
+              environment,
+              projectId: parent?.project.projectId,
+            },
             "POST",
             (id) => "service/" + id,
           );
@@ -390,7 +506,13 @@ function Register({ d, act }: { d: Data; act: Action }) {
       >
         <label>
           서비스명
-          <input required name="name" maxLength={60} />
+          <input
+            required
+            name="name"
+            maxLength={60}
+            defaultValue={parent?.project.name}
+            readOnly={!!parent}
+          />
         </label>
         <label>
           서비스 유형
@@ -398,6 +520,7 @@ function Register({ d, act }: { d: Data; act: Action }) {
             required
             name="category"
             maxLength={32}
+            defaultValue={parent?.project.category}
             placeholder="백엔드, 정적 웹 등"
           />
         </label>
@@ -456,6 +579,8 @@ function Register({ d, act }: { d: Data; act: Action }) {
           프로젝트 링크
           <input
             name="project"
+            defaultValue={parent?.project.project}
+            readOnly={!!parent}
             maxLength={200}
             placeholder="https://github.com/owner/repo"
           />
@@ -471,6 +596,197 @@ function Register({ d, act }: { d: Data; act: Action }) {
   );
 }
 function Service({ d, s, act }: { d: Data; s: Entry; act: Action }) {
+  const p = s.project;
+  const entries = d.services.filter((x) => x.project.projectId === p.projectId);
+  const envs = [...new Set(entries.map((x) => x.project.environment))];
+  return (
+    <>
+      <a className="opBack" href="#services">
+        ‹ 서비스 관리
+      </a>
+      <Head
+        title={p.name}
+        sub={entries
+          .map((x) => x.project.description)
+          .filter(Boolean)
+          .join(" · ")}
+      >
+        {p.project && (
+          <a className="link" href={p.project} target="_blank" rel="noreferrer">
+            저장소 ↗
+          </a>
+        )}
+        <a className="button" href={"#register/" + s.id}>
+          환경·주소 추가
+        </a>
+        <a className="button primary" href={"#observations/" + s.id}>
+          History · 프로젝트 이력
+        </a>
+      </Head>
+      {d.paused && (
+        <p>
+          전체 자동 관측이 일시중지되었습니다. Services에서 재개할 수 있습니다.
+        </p>
+      )}
+      {envs.map((env) => {
+        const members = entries.filter((x) => x.project.environment === env);
+        const items = targets(members);
+        return (
+          <section key={env} className="environment">
+            <h2>{env}</h2>
+            {env === "Local" &&
+              members.some(
+                (x) => x.project.origin === "http://127.0.0.1:8080",
+              ) && (
+                <p>
+                  이 서버의 자체 관측입니다. 서버가 꺼진 동안에는 확인할 수
+                  없습니다.
+                </p>
+              )}
+            {["Deployment", "API"].map((type) => {
+              const checks = items.filter(
+                ({ e }) => e.observationType === type,
+              );
+              if (!checks.length) return null;
+              return (
+                <div key={type}>
+                  <h3>
+                    {type === "Deployment" ? "Deployment" : "API Endpoints"}
+                  </h3>
+                  <div className="opList">
+                    {checks.map(({ s, e }) => (
+                      <Target key={e.id} d={d} s={s} e={e} act={act} />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+            {members.map((x) => (
+              <Origin key={x.id} d={d} s={x} act={act} />
+            ))}
+          </section>
+        );
+      })}
+    </>
+  );
+}
+function Target({
+  d,
+  s,
+  e,
+  act,
+}: {
+  d: Data;
+  s: Entry;
+  e: Endpoint;
+  act: Action;
+}) {
+  const r = e.latest,
+    policy = policyFor(d, s, e),
+    web = e.kind === "WEB";
+  const blocked = !!s.blocked && Date.parse(s.blocked) > Date.now();
+  const scheduled =
+    s.automatic && policy?.automatic && e.minutes > 0 && !d.paused;
+  return (
+    <article className="opEndpoint">
+      <div>
+        <div className="opLine">
+          <b>{kinds[e.kind]}</b>
+          <Dot text={state(s, e)} />
+        </div>
+        <code>
+          GET {s.project.origin}
+          {e.path}
+        </code>
+        <p>
+          {r
+            ? "마지막 확인 " + time(r.at) + " · " + outcome(r)
+            : "관측 기록 없음"}
+          {stale(e, s) && " · 오래된 관측"}
+        </p>
+        {r?.failure && (
+          <p className="opError">{errors[r.failure] || r.failure}</p>
+        )}
+        {!r?.failure && e.lastFailure && e.failedAt && (
+          <p>
+            {e.lastFailure === "BODY_TOO_LARGE"
+              ? "최근 부분 수신"
+              : "최근 실패"}{" "}
+            {time(e.failedAt)} · {short[e.lastFailure] || e.lastFailure}
+          </p>
+        )}
+        {blocked && <p>호출 대기 · {time(s.blocked!)}까지</p>}
+      </div>
+      <div className="opActions">
+        {r && (
+          <a className="button" href={"#observation/" + r.id}>
+            {web ? "접근 기록" : "응답 분석"}
+          </a>
+        )}
+        <a className="button" href={"#observations/" + s.id + "/" + e.id}>
+          이력
+        </a>
+        <button
+          className="primary"
+          disabled={
+            s.state !== "ACTIVE" ||
+            !policy ||
+            blocked ||
+            e.used >= policy.dailyLimit
+          }
+          onClick={() => act("endpoints/" + e.id + "/check", {})}
+        >
+          수동 확인
+        </button>
+      </div>
+      <div className="opLine">
+        {policy?.automatic && e.verified ? (
+          <label>
+            자동 주기
+            <select
+              value={e.minutes}
+              onChange={(ev) =>
+                act(
+                  "endpoints/" + e.id,
+                  { minutes: Number(ev.target.value) },
+                  "PUT",
+                )
+              }
+            >
+              {[
+                ...new Set([0, 5, 15, 30, 60, 120, 360, 720, 1440, e.minutes]),
+              ].map((n) => (
+                <option value={n} key={n}>
+                  {n ? n + "분" : "끔"}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span>
+            {!policy
+              ? "허용 해제됨"
+              : policy.automatic
+                ? "수동 성공 후 주기 설정 가능"
+                : "수동 확인만 허용"}
+          </span>
+        )}
+        {scheduled && e.due ? (
+          <span>다음 확인 {time(e.due)}</span>
+        ) : (
+          !!e.minutes && <span>{automation(d, s, e)}</span>
+        )}
+        {policy && (
+          <span>
+            오늘 {e.used}/{policy.dailyLimit}회 · 제한 {policy.timeoutMs / 1000}
+            초
+          </span>
+        )}
+      </div>
+    </article>
+  );
+}
+function Origin({ d, s, act }: { d: Data; s: Entry; act: Action }) {
   const p = s.project,
     active = s.state === "ACTIVE";
   const routes = d.routes.filter(
@@ -483,181 +799,60 @@ function Service({ d, s, act }: { d: Data; s: Entry; act: Action }) {
     act("services/" + s.id, { state, automatic }, "PUT");
   }
   return (
-    <>
-      <a className="opBack" href="#services">
-        ‹ 서비스 관리
-      </a>
-      <Head
-        title={p.name}
-        sub={[p.environment, p.category, p.description]
-          .filter(Boolean)
-          .join(" · ")}
-      >
-        <a className="button" href={"#observations/" + s.id}>
-          서비스 이력
-        </a>
+    <div className="originSettings">
+      <div className="opLine">
+        <code>{p.origin}</code>
+        {routes.some((r) => r.automatic) && (
+          <span>자동 관측 · {s.automatic ? "켬" : "끔"}</span>
+        )}
+      </div>
+      {!s.endpoints.length && (
+        <p>
+          {routes.length
+            ? "등록한 경로가 없습니다."
+            : "monitor.local에 허용 경로를 지정한 뒤 서버를 다시 시작하세요."}
+        </p>
+      )}
+      {available.length > 0 && (
+        <form
+          className="opActions"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const { path, kind } =
+              available[Number(new FormData(ev.currentTarget).get("path"))];
+            act("services/" + s.id + "/endpoints", { path, kind });
+          }}
+        >
+          <select name="path" aria-label="허용 경로">
+            {available.map((r, i) => (
+              <option key={r.path} value={i}>
+                {kinds[r.kind]} · {r.path}
+              </option>
+            ))}
+          </select>
+          <button>경로 추가</button>
+        </form>
+      )}
+      <div className="opActions">
+        {(s.automatic || routes.some((r) => r.automatic)) && (
+          <button
+            disabled={
+              !active ||
+              (!s.automatic && !s.endpoints.some((e) => e.minutes > 0))
+            }
+            onClick={() => settings("ACTIVE", !s.automatic)}
+          >
+            자동 관측 {s.automatic ? "끄기" : "켜기"}
+          </button>
+        )}
         <button onClick={() => settings(active ? "PAUSED" : "ACTIVE")}>
           {active ? "일시중지" : s.state === "ARCHIVED" ? "복원" : "관측 재개"}
         </button>
-      </Head>
-      <div className="opLine">
-        <Dot text={state(s)} />
-        <code>{p.origin}</code>
-        {p.project && (
-          <a className="link" href={p.project} target="_blank" rel="noreferrer">
-            프로젝트 ↗
-          </a>
+        {s.state !== "ARCHIVED" && (
+          <button onClick={() => settings("ARCHIVED")}>주소 보관</button>
         )}
       </div>
-      {s.blocked && Date.parse(s.blocked) > Date.now() && (
-        <p>호출 제한 · {time(s.blocked)} KST 이후 다시 시도하세요.</p>
-      )}
-      <div className="opSplit">
-        <h2>엔드포인트 {s.endpoints.length}</h2>
-        {available.length > 0 && (
-          <form
-            className="opActions"
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              const { path, kind } =
-                available[Number(new FormData(ev.currentTarget).get("path"))];
-              act("services/" + s.id + "/endpoints", { path, kind });
-            }}
-          >
-            <select name="path" aria-label="허용 경로">
-              {available.map((r, i) => (
-                <option key={r.path} value={i}>
-                  {kinds[r.kind]} · {r.path}
-                </option>
-              ))}
-            </select>
-            <button>경로 추가</button>
-          </form>
-        )}
-      </div>
-      <div className="opList">
-        {!s.endpoints.length && (
-          <Empty>
-            {routes.length
-              ? "등록한 경로가 없습니다."
-              : "호출 권한이 없습니다. monitor.local에 허용 경로를 지정한 뒤 서버를 다시 시작하세요."}
-          </Empty>
-        )}
-        {s.endpoints.map((e) => {
-          const r = e.latest,
-            policy = routes.find((v) => v.path === e.path && v.kind === e.kind);
-          return (
-            <article className="opEndpoint" key={e.id}>
-              <div>
-                <div className="opLine">
-                  <b>{kinds[e.kind]}</b>
-                  <code>GET {e.path}</code>
-                  <Dot text={state(s, [e])} />
-                </div>
-                <p>
-                  {r ? time(r.at) + " · " + outcome(r) : "관측 기록 없음"}
-                  {stale(e, s) && " · 오래된 관측"}
-                </p>
-                {r?.failure && <p className="opError">{errors[r.failure]}</p>}
-              </div>
-              <div className="opActions">
-                {r && (
-                  <a className="button" href={"#observation/" + r.id}>
-                    응답 분석
-                  </a>
-                )}
-                <a
-                  className="button"
-                  href={"#observations/" + s.id + "/" + e.id}
-                >
-                  이력
-                </a>
-                <button
-                  className="primary"
-                  disabled={
-                    !active ||
-                    !policy ||
-                    !!(s.blocked && Date.parse(s.blocked) > Date.now())
-                  }
-                  onClick={() => act("endpoints/" + e.id + "/check", {})}
-                >
-                  수동 확인
-                </button>
-              </div>
-              <div className="opLine">
-                {policy?.automatic && e.verified ? (
-                  <>
-                    <label>
-                      자동 주기{" "}
-                      <select
-                        value={e.minutes}
-                        onChange={(ev) =>
-                          act(
-                            "endpoints/" + e.id,
-                            { minutes: Number(ev.target.value) },
-                            "PUT",
-                          )
-                        }
-                      >
-                        {[
-                          ...new Set([
-                            0,
-                            5,
-                            15,
-                            30,
-                            60,
-                            120,
-                            360,
-                            720,
-                            1440,
-                            e.minutes,
-                          ]),
-                        ].map((n) => (
-                          <option value={n} key={n}>
-                            {n ? n + "분" : "끔"}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {s.automatic && e.minutes > 0 && e.due && (
-                      <span>다음 확인 {time(e.due)}</span>
-                    )}
-                  </>
-                ) : (
-                  <span>
-                    {!policy
-                      ? "허용 해제됨"
-                      : policy.automatic
-                        ? "수동 성공 후 주기 설정 가능"
-                        : "수동 확인만 허용"}
-                  </span>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <div className="opSplit">
-        <div>
-          <h2>자동 관측 · {s.automatic ? "켬" : "끔"}</h2>
-          <p>허용된 경로에 주기를 지정한 뒤 시작하세요.</p>
-        </div>
-        <button
-          disabled={
-            !active || (!s.automatic && !s.endpoints.some((e) => e.minutes > 0))
-          }
-          onClick={() => settings("ACTIVE", !s.automatic)}
-        >
-          자동 관측 {s.automatic ? "끄기" : "켜기"}
-        </button>
-      </div>
-      {s.state !== "ARCHIVED" && (
-        <div className="opSplit">
-          <p>보관하면 이력은 남고 모든 관측이 중단됩니다.</p>
-          <button onClick={() => settings("ARCHIVED")}>서비스 보관</button>
-        </div>
-      )}
-    </>
+    </div>
   );
 }
 function History({
@@ -670,7 +865,11 @@ function History({
   endpoint: string;
 }) {
   const [query, set] = useState({
-    service,
+    project: String(
+      d.services.find((s) => s.id === Number(service))?.project.projectId ?? "",
+    ),
+    environment: "",
+    type: "",
     endpoint,
     result: "all",
     start: "",
@@ -680,7 +879,14 @@ function History({
   const [page, move] = useState(0),
     [picked, pick] = useState<Run[]>([]);
   function change(k: string, v: string) {
-    set({ ...query, [k]: v, ...(k === "service" ? { endpoint: "" } : {}) });
+    set({
+      ...query,
+      [k]: v,
+      ...(k === "project" ? { type: "", environment: "" } : {}),
+      ...(["project", "environment", "type"].includes(k)
+        ? { endpoint: "" }
+        : {}),
+    });
     pick([]);
     move(0);
   }
@@ -689,7 +895,9 @@ function History({
     ascending: query.ascending,
     page: String(page),
   });
-  if (query.service) params.set("service", query.service);
+  if (query.project) params.set("project", query.project);
+  if (query.type) params.set("type", query.type);
+  if (query.environment) params.set("environment", query.environment);
   if (query.endpoint) params.set("endpoint", query.endpoint);
   if (query.start) params.set("from", query.start + "T00:00:00+09:00");
   if (query.end)
@@ -700,10 +908,28 @@ function History({
       ).toISOString(),
     );
   const { data, error } = useData<Run[]>("monitor/history?" + params);
-  const es = d.services
-    .filter((s) => !query.service || s.id === Number(query.service))
+  const inProject = d.services.filter(
+    (s) => !query.project || s.project.projectId === Number(query.project),
+  );
+  const es = inProject
+    .filter(
+      (s) => !query.environment || s.project.environment === query.environment,
+    )
     .flatMap((s) =>
-      s.endpoints.map((e) => [e.id, s.project.name + " · " + e.path] as const),
+      s.endpoints
+        .filter((e) => !query.type || e.observationType === query.type)
+        .map(
+          (e) =>
+            [
+              e.id,
+              s.project.name +
+                " · " +
+                s.project.environment +
+                " · " +
+                s.project.origin +
+                e.path,
+            ] as const,
+        ),
     );
   const ids = picked.map((r) => r.id).sort((a, b) => a - b);
   return (
@@ -722,16 +948,44 @@ function History({
       </Head>
       <div className="opFilters">
         <label>
-          서비스
+          프로젝트
           <select
-            value={query.service}
-            onChange={(e) => change("service", e.target.value)}
+            value={query.project}
+            onChange={(e) => change("project", e.target.value)}
           >
             <option value="">전체</option>
-            {d.services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.project.name} · {s.project.environment}
+            {projects(d.services).map(([s]) => (
+              <option key={s.id} value={s.project.projectId}>
+                {s.project.name}
               </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          실행 환경
+          <select
+            value={query.environment}
+            onChange={(e) => change("environment", e.target.value)}
+          >
+            <option value="">전체</option>
+            {[...new Set(inProject.map((s) => s.project.environment))].map(
+              (env) => (
+                <option key={env}>{env}</option>
+              ),
+            )}
+          </select>
+        </label>
+        <label>
+          관측 유형
+          <select
+            value={query.type}
+            onChange={(e) => change("type", e.target.value)}
+          >
+            <option value="">전체</option>
+            {[
+              ...new Set(targets(inProject).map(({ e }) => e.observationType)),
+            ].map((type) => (
+              <option key={type}>{type}</option>
             ))}
           </select>
         </label>
@@ -833,7 +1087,10 @@ function History({
                     <div>
                       {outcome(r)}
                       <p>
-                        {kinds[e.kind]} · {r.automatic ? "자동" : "수동"}
+                        {e.kind === "JSON"
+                          ? "배포 · 공개 데이터"
+                          : kinds[e.kind]}{" "}
+                        · {r.automatic ? "자동" : "수동"}
                       </p>
                     </div>
                     <time>{time(r.at)}</time>
@@ -861,6 +1118,7 @@ function Facts({ r }: { r: Run }) {
         {time(r.at)} KST · {r.automatic ? "자동" : "수동"} · {r.attempts}회 시도{" "}
         {r.attempts === 2 && "(첫 응답 " + r.firstStatus + ")"}
       </p>
+      {r.nextDue && <p>실행 당시 다음 예정 {time(r.nextDue)} KST</p>}
       {r.failure && (
         <p className="opError">
           {r.failure} · {errors[r.failure]}
@@ -883,7 +1141,13 @@ function Explorer({ d, id, other }: { d: Data; id: string; other: string }) {
         ‹ 경로 이력
       </a>
       <Head
-        title={other ? "두 실행 비교" : "응답 분석"}
+        title={
+          other
+            ? "두 실행 비교"
+            : e.kind === "WEB"
+              ? "배포 접근 상태"
+              : "응답 분석"
+        }
         sub={
           s.project.name + " · " + s.project.environment + " · " + kinds[e.kind]
         }
@@ -892,7 +1156,21 @@ function Explorer({ d, id, other }: { d: Data; id: string; other: string }) {
         GET {s.project.origin}
         {e.path}
       </code>
-      {"diff" in data ? (
+      {e.kind === "WEB" ? (
+        <>
+          <div className="opPair">
+            {[a, ...("diff" in data ? [data.after] : [])].map((x) => (
+              <a key={x.run.id} href={"#observation/" + x.run.id}>
+                <Facts r={x.run} />
+              </a>
+            ))}
+          </div>
+          <p>
+            해당 주소의 HTML 접근 여부만 확인합니다. 빌드 결과나 백엔드 동작은
+            확인하지 않습니다.
+          </p>
+        </>
+      ) : "diff" in data ? (
         <>
           <div className="opPair">
             {[a, data.after].map((x) => (
@@ -970,11 +1248,7 @@ function Explorer({ d, id, other }: { d: Data; id: string; other: string }) {
               </div>
             </>
           ) : (
-            <Empty>
-              {e.kind === "WEB"
-                ? "웹 접근만 확인합니다. HTML은 보관하지 않습니다."
-                : "구조를 확인할 수 없습니다."}
-            </Empty>
+            <Empty>구조를 확인할 수 없습니다.</Empty>
           )}
         </>
       )}
@@ -1029,11 +1303,12 @@ export function Operations({ route }: { route: string }) {
         ) : page === "overview" || page === "services" ? (
           <Index
             d={d}
+            act={act}
             all={page === "services"}
             reload={() => load().catch((e) => fail(e.message))}
           />
         ) : page === "register" ? (
-          <Register d={d} act={act} />
+          <Register d={d} act={act} parent={service} />
         ) : page === "service" ? (
           service ? (
             <Service d={d} s={service} act={act} />

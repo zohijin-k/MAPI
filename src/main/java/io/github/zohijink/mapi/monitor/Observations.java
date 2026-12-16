@@ -20,7 +20,8 @@ public class Observations {
 
     public record Summary(long id, long endpoint, Instant at, boolean automatic, Integer status,
                           String failure, long ms, int bytes, boolean complete, int attempts, Integer firstStatus,
-                          Long previous, Boolean changed, boolean scopeChanged) {}
+                          Long previous, Boolean changed, boolean scopeChanged, Instant nextDue,
+                          long projectId, String environment, String observationType, String kind) {}
     public record Detail(Summary run, Shape shape) {}
     public record Comparison(Detail before, Detail after, ResponseComparison.Difference diff) {}
 
@@ -29,7 +30,9 @@ public class Observations {
                 rs.getBoolean("automatic"), rs.getObject("status", Integer.class), rs.getString("failure"),
                 rs.getLong("duration_ms"), rs.getInt("bytes_read"), rs.getBoolean("complete"), rs.getInt("attempts"),
                 rs.getObject("first_status", Integer.class), rs.getObject("previous_id", Long.class),
-                rs.getObject("changed", Boolean.class), rs.getBoolean("scope_changed"));
+                rs.getObject("changed", Boolean.class), rs.getBoolean("scope_changed"),
+                rs.getTimestamp("next_due")==null ? null : rs.getTimestamp("next_due").toInstant(),
+                rs.getLong("project_id"),rs.getString("environment"),rs.getString("observation_type"),rs.getString("kind"));
     }
 
     private Detail detail(ResultSet rs, int i) throws SQLException {
@@ -38,7 +41,7 @@ public class Observations {
     }
 
     public Detail get(long id) {
-        return db.query("select * from observation where id=?", this::detail, id).stream().findFirst()
+        return db.query("select * from monitor_history where id=?", this::detail, id).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
@@ -53,12 +56,15 @@ public class Observations {
         return new Comparison(a,b,diff);
     }
 
-    public List<Summary> list(Long service, Long endpoint, String result, Instant from, Instant until,
+    public List<Summary> list(Long project, String environment, String type, Long service, Long endpoint, String result, Instant from, Instant until,
                               boolean ascending, int page) {
         if (page < 0 || page > 100000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        var sql = new StringBuilder("select o.* from observation o join monitored_endpoint e on e.id=o.endpoint_id where true");
+        var sql = new StringBuilder("select o.* from monitor_history o where true");
         var params = new ArrayList<Object>();
-        if (service != null) { sql.append(" and e.service_id=?"); params.add(service); }
+        if (project != null) { sql.append(" and project_id=?"); params.add(project); }
+        if (environment != null) { sql.append(" and environment=?"); params.add(environment); }
+        if (type != null) { sql.append(" and observation_type=?"); params.add(type); }
+        if (service != null) { sql.append(" and service_id=?"); params.add(service); }
         if (endpoint != null) { sql.append(" and endpoint_id=?"); params.add(endpoint); }
         if (from != null) { sql.append(" and requested_at>=?"); params.add(Timestamp.from(from)); }
         if (until != null) { sql.append(" and requested_at<?"); params.add(Timestamp.from(until)); }
@@ -76,7 +82,7 @@ public class Observations {
 
     long store(Summary s, Shape shape) {
         var previous = db.query("""
-                select * from observation where endpoint_id=? and (failure is null)=?
+                select * from monitor_history where endpoint_id=? and (failure is null)=?
                 order by id desc limit 1
                 """, this::detail, s.endpoint, s.failure == null).stream().findFirst().orElse(null);
         Shape before = previous == null ? null : previous.shape;
@@ -87,10 +93,10 @@ public class Observations {
                 shape == null || before.truncated()!=shape.truncated());
         return db.queryForObject("""
                 insert into observation(endpoint_id,requested_at,automatic,status,failure,duration_ms,
-                    bytes_read,complete,shape,attempts,first_status,previous_id,changed,scope_changed)
-                values(?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?) returning id
+                    bytes_read,complete,shape,attempts,first_status,previous_id,changed,scope_changed,next_due)
+                values(?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?) returning id
                 """, Long.class, s.endpoint, Timestamp.from(s.at), s.automatic, s.status, s.failure, s.ms, s.bytes,
                 s.complete, shape == null ? null : json.writeValueAsString(shape), s.attempts, s.firstStatus,
-                previous == null ? null : previous.run.id, changed, scope);
+                previous == null ? null : previous.run.id, changed, scope, s.nextDue==null ? null : Timestamp.from(s.nextDue));
     }
 }

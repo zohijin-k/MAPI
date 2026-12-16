@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-const dir = "../build/browser/v2";
+const dir = "../build/browser/v2.1";
 await mkdir(dir, { recursive: true });
 const live = "http://127.0.0.1:8083/",
   demo =
@@ -54,12 +54,64 @@ async function liveScreens() {
   const d = await (await fetch(live + "api/monitor")).json();
   const step = d.services.find((s) => s.project.name === "StepNav");
   const json = step.endpoints.find((e) => e.kind === "JSON");
-  const tr = d.services.find((s) => s.project.name === "TRIPICK API");
+  const tr = d.services.find(
+    (s) =>
+      s.project.name === "TRIPICK" &&
+      s.endpoints.some((e) => e.kind === "HEALTH"),
+  );
   const logs = await (
     await fetch(live + "api/monitor/history?service=" + tr.id)
   ).json();
   assert.ok(logs.some((l) => l.failure === "TIMEOUT"));
-  assert.ok(d.services.every((s) => !s.automatic));
+  assert.equal(new Set(d.services.map((s) => s.project.projectId)).size, 6);
+  assert.equal(
+    d.services.flatMap((s) =>
+      s.endpoints.filter((e) => s.automatic && e.minutes),
+    ).length,
+    10,
+  );
+  const web = step.endpoints.find((e) => e.kind === "WEB");
+  const aqua = d.services.find((s) => s.project.name === "Aquadex");
+  await page.goto(live + "#overview");
+  await page.locator(".cards").waitFor();
+  assert.equal(await page.locator(".serviceCard").count(), 6);
+  for (const name of ["Aquadex", "StepNav", "Simbly"])
+    assert.doesNotMatch(
+      await page.locator(".serviceCard").filter({ hasText: name }).innerText(),
+      /API|Preview/,
+    );
+  await page.goto(live + "#service/" + aqua.id);
+  await page.locator(".opEndpoint").first().waitFor();
+  assert.doesNotMatch(
+    await page.locator("main").innerText(),
+    /API Endpoints|Preview/,
+  );
+  await page.goto(live + "#observations");
+  await page.locator(".opFilters").waitFor();
+  assert.doesNotMatch(
+    await page.getByLabel("실행 환경").textContent(),
+    /Preview/,
+  );
+  await page
+    .getByLabel("프로젝트")
+    .selectOption(String(step.project.projectId));
+  await page.getByLabel("관측 유형").selectOption("Deployment");
+  await page.getByLabel("실행 환경").selectOption("Production");
+  await page.getByLabel("엔드포인트").selectOption(String(web.id));
+  await page.locator(".runRow").first().waitFor();
+  assert.doesNotMatch(
+    await page.locator(".opList").innerText(),
+    /공개 데이터|상태 API|Preview/,
+  );
+  await page.goto(live + "#observation/" + web.latest.id);
+  await page.locator(".facts").waitFor();
+  assert.doesNotMatch(
+    await page.locator("main").innerText(),
+    /응답 구조|Java|구조 차이/,
+  );
+  console.log(
+    "PASS six projects, deployment only, no phantom Preview, combined filters, HTML access only",
+  );
   let count = 0;
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 });
@@ -73,9 +125,16 @@ async function liveScreens() {
         ["services", ".serviceCard", "services"],
         ["register", ".opForm", "register"],
         ["service/" + step.id, ".opEndpoint", "detail"],
+        ["service/" + tr.id, ".opEndpoint", "combined"],
+        ["service/" + aqua.id, ".opEndpoint", "deployment-only"],
+        ["observation/" + web.latest.id, ".facts", "access"],
         ["observations", ".runRow", "history"],
         ["observation/" + json.latest.id, ".treegrid", "explorer"],
-        ["observation/" + logs.at(-1).id, ".opError", "failure"],
+        [
+          "observation/" + logs.find((l) => l.failure === "TIMEOUT").id,
+          ".opError",
+          "failure",
+        ],
         ["dashboard", ".metrics", "playground"],
       ]) {
         await page.goto(live + "#" + hash);
@@ -140,7 +199,7 @@ async function localFlow() {
   await page.getByText("응답 분석").waitFor();
   await wait(900);
   await link("Overview");
-  await page.locator("[data-state=주의]").first().waitFor();
+  await page.locator(".serviceCard [data-state=미확인]").first().waitFor();
   await shot(page, "partial");
   await wait(900);
   await page.locator(".serviceCard").click();
@@ -189,6 +248,13 @@ async function localFlow() {
   await page.getByLabel("자동 주기").selectOption("60");
   await button("자동 관측 켜기");
   await page.getByText(/다음 확인/).waitFor();
+  await link("Services");
+  await button("전체 일시중지");
+  await page.getByText("전체 자동 관측 중지됨").waitFor();
+  await page.reload();
+  await button("전체 재개");
+  await page.locator(".serviceCard").click();
+  await page.getByText(/다음 확인/).waitFor();
   await button("일시중지");
   await page.getByText("자동 관측 · 끔").waitFor();
   await page.getByText("관측 재개").waitFor();
@@ -199,7 +265,7 @@ async function localFlow() {
   await page.locator(".guide").waitFor();
   await wait(1800);
   await ctx.close();
-  await page.video().saveAs(dir + "/MAPI-v2.webm");
+  await page.video().saveAs(dir + "/MAPI-v2.1.webm");
   console.log(
     "Mock registration, partial success, 503, comparison, pause and Playground PASS",
   );

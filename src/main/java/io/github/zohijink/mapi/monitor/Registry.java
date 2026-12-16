@@ -14,15 +14,16 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class Registry {
     public record Project(String name, String category, String description, String project,
-                          String environment, String origin) {}
+                          String environment, String origin, Long projectId) {}
     public record EndpointInput(String path, String kind) {}
     public record Settings(String state, boolean automatic) {}
     public record Schedule(int minutes) {}
     public record Entry(long id, Project project, String state, boolean automatic, Instant blocked,
                         List<Endpoint> endpoints) {}
     public record Endpoint(long id, String path, String kind, boolean verified, int minutes,
-                           Instant due, Observations.Summary latest) {}
-    public record Dashboard(List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes) {}
+                           Instant due, Observations.Summary latest, String observationType,
+                           int used, String lastFailure, Instant failedAt) {}
+    public record Dashboard(boolean paused, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes) {}
     private final JdbcTemplate db;
     private final MonitorCatalog catalog;
     private final TargetCatalog secrets;
@@ -55,7 +56,13 @@ public class Registry {
                 && !p.origin.endsWith(".internal");
     }
 
-    long register(Project p) {
+    public void pause(Boolean paused) {
+        if (paused==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        db.update("update monitor_control set paused=?",paused);
+    }
+
+    @Transactional
+    public long register(Project p) {
         validate(p.name,60);
         validate(p.category,32);
         validate(p.description,240);
@@ -64,10 +71,17 @@ public class Registry {
                 || secrets.containsCredential(p.project)
                 || !validOrigin(p))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        long projectId = p.projectId==null ? db.queryForObject(
+                "insert into monitor_project(name,repository) values(?,?) returning id",
+                Long.class,p.name.strip(),p.project) : p.projectId;
+        if (p.projectId!=null && !Boolean.TRUE.equals(db.queryForObject(
+                "select exists(select from monitor_project where id=? and name=? and repository=?)",
+                Boolean.class,projectId,p.name.strip(),p.project)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"프로젝트 정보를 확인하세요.");
         return db.queryForObject("""
-                insert into monitored_service(name,category,description,project,environment,origin)
-                values(?,?,?,?,?,?) returning id
-                """,Long.class,p.name.strip(),p.category.strip(),p.description,p.project,p.environment,p.origin);
+                insert into monitored_service(name,category,description,project,environment,origin,project_id)
+                values(?,?,?,?,?,?,?) returning id
+                """,Long.class,p.name.strip(),p.category.strip(),p.description,p.project,p.environment,p.origin,projectId);
     }
 
     private Map<String,Object> lock(long id) {
@@ -85,17 +99,22 @@ public class Registry {
 
     @Transactional
     public void settings(long id, Settings input) {
-        lock(id);
+        var service=lock(id);
         if (input.state == null || !input.state.matches("ACTIVE|PAUSED|ARCHIVED"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         boolean enable = input.automatic && input.state.equals("ACTIVE");
-        if (enable && db.queryForObject("select count(*) from monitored_endpoint where service_id=? and verified and minutes>0",
-                Integer.class,id)==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"먼저 수동 확인 후 주기를 선택하세요.");
+        if (enable) {
+            var enabled = db.queryForList("select path,kind from monitored_endpoint where service_id=? and verified and minutes>0",id);
+            if (enabled.isEmpty() || enabled.stream().anyMatch(e -> !catalog.require((String)service.get("environment"),
+                    (String)service.get("origin"),(String)e.get("path"),(String)e.get("kind")).automatic()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"수동 성공과 자동 관측 승인이 필요합니다.");
+        }
         db.update("update monitored_service set state=?,automatic=? where id=?",input.state,enable,id);
-        if (enable) db.update("""
-                update monitored_endpoint set due=clock_timestamp()+minutes*interval '1 minute'
+        if (enable && !(boolean)service.get("automatic")) db.update("""
+                update monitored_endpoint set due=clock_timestamp()+(60+15*mod(id,12))*interval '1 second'
                 where service_id=? and minutes>0
                 """,id);
+        if (!enable) db.update("update monitored_endpoint set due=null where service_id=?",id);
     }
 
     @Transactional
@@ -110,9 +129,10 @@ public class Registry {
                 (String)row.get("origin"),(String)row.get("path"),(String)row.get("kind")).automatic()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"수동 성공과 자동 관측 승인이 필요합니다.");
         db.update("""
-                update monitored_endpoint set minutes=?, due=clock_timestamp()+nullif(?,0)*interval '1 minute'
+                update monitored_endpoint set minutes=?, due=case when ? then
+                clock_timestamp()+nullif(?,0)*interval '1 minute' end
                 where id=?
-                """,m,m,id);
+                """,m,row.get("automatic"),m,id);
         if (m==0) db.update("""
                 update monitored_service set automatic=false where id=? and not exists
                 (select 1 from monitored_endpoint where service_id=? and minutes>0)
@@ -125,24 +145,32 @@ public class Registry {
     public Dashboard dashboard() {
         Map<Long,List<Endpoint>> endpoints = new HashMap<>();
         db.query("""
-                select o.*, e.id as eid,e.service_id,e.path,e.kind,e.verified,e.minutes,e.due
-                from monitored_endpoint e left join lateral
-                (select * from observation where endpoint_id=e.id order by id desc limit 1) o on true order by e.id
+                select o.*, e.id as eid,e.service_id as sid,e.path,e.kind as ekind,e.verified,e.minutes,
+                  e.observation_type as etype, greatest(e.due,b.blocked_until) as planned,
+                  e.due, case when e.spent_on=(now() at time zone 'Asia/Seoul')::date then e.spent else 0 end as used,
+                  f.failure as last_failure,f.requested_at as failed_at
+                from monitored_endpoint e join monitored_service s on s.id=e.service_id
+                left join provider_budget b on b.provider='ops:'||s.origin
+                left join lateral (select * from monitor_history where endpoint_id=e.id order by id desc limit 1) o on true
+                left join lateral (select failure,requested_at from observation where endpoint_id=e.id
+                    and failure is not null order by id desc limit 1) f on true order by e.id
                 """, rs -> {
-            endpoints.computeIfAbsent(rs.getLong("service_id"), k -> new ArrayList<>()).add(new Endpoint(
-                    rs.getLong("eid"),rs.getString("path"),rs.getString("kind"),rs.getBoolean("verified"),
-                    rs.getInt("minutes"),instant(rs.getTimestamp("due")),
-                    rs.getObject("id")==null ? null : Observations.summary(rs,0)));
+            endpoints.computeIfAbsent(rs.getLong("sid"), k -> new ArrayList<>()).add(new Endpoint(
+                    rs.getLong("eid"),rs.getString("path"),rs.getString("ekind"),rs.getBoolean("verified"),
+                    rs.getInt("minutes"),rs.getTimestamp("due")==null ? null : instant(rs.getTimestamp("planned")),
+                    rs.getObject("id")==null ? null : Observations.summary(rs,0),rs.getString("etype"),
+                    rs.getInt("used"),rs.getString("last_failure"),instant(rs.getTimestamp("failed_at"))));
         });
         var services = db.query("""
-                select s.*,b.blocked_until from monitored_service s left join provider_budget b
+                select s.*,p.name as project_name,b.blocked_until from monitored_service s
+                join monitor_project p on p.id=s.project_id left join provider_budget b
                 on b.provider='ops:'||s.origin order by s.id
-                """,(rs,i) -> new Entry(rs.getLong("id"),new Project(rs.getString("name"),rs.getString("category"),
-                rs.getString("description"),rs.getString("project"),rs.getString("environment"),rs.getString("origin")),
+                """,(rs,i) -> new Entry(rs.getLong("id"),new Project(rs.getString("project_name"),rs.getString("category"),
+                rs.getString("description"),rs.getString("project"),rs.getString("environment"),rs.getString("origin"),rs.getLong("project_id")),
                 rs.getString("state"),rs.getBoolean("automatic"),instant(rs.getTimestamp("blocked_until")),
                 endpoints.getOrDefault(rs.getLong("id"),List.of())));
-        var changes = db.query("select * from observation where changed or scope_changed order by id desc limit 5",
+        var changes = db.query("select * from monitor_history where changed or scope_changed order by id desc limit 5",
                 Observations::summary);
-        return new Dashboard(catalog.routes(),services,changes);
+        return new Dashboard(db.queryForObject("select paused from monitor_control",Boolean.class),catalog.routes(),services,changes);
     }
 }

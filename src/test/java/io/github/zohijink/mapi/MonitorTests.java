@@ -51,7 +51,7 @@ class MonitorTests {
                 var headers=exchange.getResponseHeaders();
                 headers.add("Set-Cookie","private-cookie");
                 headers.add("Location",origin+"/other");
-                headers.add("Content-Type","application/json");
+                headers.add("Content-Type",exchange.getRequestURI().getPath().equals("/") ? "text/html" : "application/json");
                 int code = status==599 ? current==2 ? 503 : 200 : status;
                 if (code==598) return; // interrupted transport
                 if (code==429) headers.add("Retry-After","61");
@@ -67,6 +67,8 @@ class MonitorTests {
     private void restart(int tick) {
         if (app!=null) app.close();
         String routes="Local,HEALTH,auto,"+origin+"/health,127.0.0.1;Local,JSON,manual,"+origin+"/other,127.0.0.1;"
+                +"Local,API_JSON,manual,"+origin+"/items,127.0.0.1;"
+                +"Local,WEB,auto,"+origin+"/,127.0.0.1,650,1;"
                 +"Mock,HEALTH,auto,"+origin+"/health,127.0.0.1";
         app=new SpringApplicationBuilder(MapiApplication.class).run("--server.port=0",
                 "--spring.datasource.url="+DB.getJdbcUrl(),"--spring.datasource.username="+DB.getUsername(),
@@ -380,5 +382,124 @@ class MonitorTests {
     void invalidPolicyNeverStarts(String routes) {
         assertThatThrownBy(()->new MonitorCatalog(app.getBean(TargetCatalog.class),routes,200))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+    @ParameterizedTest
+    @ValueSource(booleans={true,false})
+    void webAndApiRemainIndependentAcrossHistoryFilters(boolean webUp) throws Exception {
+        var web=add(service,"/","WEB");
+        status=webUp ? 200 : 503;
+        response="<html>private-cookie</html>";
+        var deployment=run(web);
+        assertThat(deployment.at("/shape").isNull()).isTrue();
+        assertThat(deployment.at("/run/failure").isNull()).isEqualTo(webUp);
+        status=200;
+        response=webUp ? "{\"status\":\"down\"}" : "{\"status\":\"up\"}";
+        var api=run(endpoint);
+        assertThat(api.at("/run/failure").isNull()).isNotEqualTo(webUp);
+        assertThat(api.at("/shape/nodes").size()).isEqualTo(2);
+        long project=api.at("/run/projectId").asLong();
+        var query="monitor/history?project="+project+"&environment=Local&type=";
+        assertThat(http.get(query+"Deployment",200).get(0)).isEqualTo(deployment.get("run"));
+        assertThat(http.get(query+"API&endpoint="+endpoint,200).get(0)).isEqualTo(api.get("run"));
+        assertThat(http.get(query+"API&endpoint="+web,200).size()).isZero();
+        assertThat(http.get("monitor/history?environment=Preview",200).size()).isZero();
+        assertThat(http.get("monitor",200).at("/services/0/endpoints/0/latest")).isEqualTo(api.get("run"));
+    }
+
+    @Test
+    void largeHtmlIsAccessOnlyAndResourceIsNotAnApi() throws Exception {
+        var web=add(service,"/","WEB");
+        response="<html>"+"x".repeat(70000);
+        var sample=run(web);
+        assertThat(sample.at("/run/complete").asBoolean()).isFalse();
+        assertThat(sample.at("/run/failure").isNull()).isTrue();
+        assertThat(sample.at("/shape").isNull()).isTrue();
+        response="{\"items\":[]}";
+        var data=run(add(service,"/other","JSON"));
+        assertThat(data.at("/run/observationType").asString()).isEqualTo("Deployment");
+        assertThat(data.at("/run/kind").asString()).isEqualTo("JSON");
+        assertThat(http.get("monitor/history?type=API",200).size()).isZero();
+    }
+
+    @Test
+    void globalPausePreservesSchedulesAndBlocksPendingRetry() throws Exception {
+        run(endpoint);enable();
+        registry.pause(true);
+        try {
+            observer.tick();
+            assertThat(hits).hasValue(1);
+            assertThat(registry.dashboard().paused()).isTrue();
+        } finally { registry.pause(false); }
+        status=503;
+        var task=CompletableFuture.runAsync(observer::tick);
+        try {
+            for (int i=0;i<100 && hits.get()<2;i++) Thread.sleep(5);
+            registry.pause(true);
+            task.get(2,TimeUnit.SECONDS);
+            assertThat(hits).hasValue(2);
+            assertThat(registry.dashboard().services().getFirst().automatic()).isTrue();
+        } finally { registry.pause(false); }
+        due();status=200;observer.tick();
+        assertThat(http.get("monitor/history",200).at("/0/nextDue").isNull()).isFalse();
+        assertThat(hits).hasValue(3);
+    }
+
+    @Test
+    void targetLimitDoesNotSpendAnotherEndpointsBudget() throws Exception {
+        long web=add(service,"/","WEB");
+        response="<html/>";
+        run(web);
+        due();
+        http.request("monitor/endpoints/"+web+"/check","{}",429);
+        response="{\"status\":\"ok\"}";
+        run(endpoint);
+        assertThat(hits).hasValue(2);
+        assertThat(db.queryForObject("select used from provider_budget where provider=?",Integer.class,"ops:"+origin)).isEqualTo(2);
+    }
+
+    @Test
+    void multipleEnvironmentsShareProjectAndMockCannotSchedule() throws Exception {
+        var project=registry.dashboard().services().getFirst().project();
+        long mock=http.request("monitor/services","""
+                {"environment":"Mock","origin":"%s","name":"상태","description":"","project":"",
+                "projectId":%s,"category":"테스트"}
+                """.formatted(origin,project.projectId()),201).asLong();
+        long e=add(mock,"/health","HEALTH");
+        run(e);
+        conflict(()->registry.schedule(e,new Registry.Schedule(5)));
+        assertThat(http.get("monitor/history?project="+project.projectId()+"&environment=Mock",200).size()).isOne();
+        assertThat(registry.dashboard().services().getLast().project().projectId()).isEqualTo(project.projectId());
+    }
+
+    @Test
+    void migratePopulatedOperationsWithoutRewritingRuns() {
+        var flyway=org.flywaydb.core.Flyway.configure().dataSource(db.getDataSource()).schemas("upgrade_v4");
+        flyway.target("4").load().migrate();
+        db.update("""
+                insert into upgrade_v4.monitored_service(name,category,description,project,environment,origin)
+                values ('A API','api','','repo','Production','https://api.example.org'),
+                       ('A','web','','repo','Production','https://example.org')
+                """);
+        db.update("insert into upgrade_v4.monitored_endpoint(service_id,path,kind) values(1,'/health','HEALTH'),(2,'/','WEB')");
+        db.update("""
+                insert into upgrade_v4.observation(endpoint_id,requested_at,automatic,failure,duration_ms,bytes_read,complete,attempts,scope_changed)
+                values(1,now(),false,'TIMEOUT',3000,0,false,1,false)
+                """);
+        flyway.target("6").load().migrate();
+        assertThat(db.queryForObject("select spent from upgrade_v4.monitored_endpoint where id=1",Integer.class)).isOne();
+        assertThat(db.queryForObject("select count(*) from upgrade_v4.monitor_project",Integer.class)).isOne();
+        assertThat(db.queryForObject("select failure from upgrade_v4.monitor_history where project_id=2 and id=1 and endpoint_id=1",String.class)).isEqualTo("TIMEOUT");
+    }
+
+
+    @Test
+    void backendJsonIsExplicitAndIndependentOfHealth() throws Exception {
+        response="{\"items\":[]}";
+        long items=add(service,"/items","API_JSON");
+        var api=run(items);
+        assertThat(api.at("/run/failure").isNull()).isTrue();
+        assertThat(api.at("/run/observationType").asString()).isEqualTo("API");
+        assertThat(run(endpoint).at("/run/failure").asString()).isEqualTo("UNHEALTHY");
+        assertThat(http.get("monitor/history?type=API",200).size()).isEqualTo(2);
     }
 }

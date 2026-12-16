@@ -39,11 +39,16 @@ public class ExternalApiClient {
 
     @org.springframework.beans.factory.annotation.Autowired
     public ExternalApiClient(TargetCatalog targets, @Value("${mapi.timeout-ms:3000}") int timeoutMs) {
-        this(targets, timeoutMs, targets.resolver());
+        this(targets, timeoutMs, targets.resolver(), 10000);
     }
 
     ExternalApiClient(TargetCatalog targets, int timeoutMs, org.apache.hc.client5.http.DnsResolver resolver) {
-        if (timeoutMs < 100 || timeoutMs > 10000) throw new IllegalArgumentException("Invalid timeout");
+        this(targets, timeoutMs, resolver, 75000);
+    }
+
+    private ExternalApiClient(TargetCatalog targets, int timeoutMs,
+                              org.apache.hc.client5.http.DnsResolver resolver, int maxTimeoutMs) {
+        if (timeoutMs < 100 || timeoutMs > maxTimeoutMs) throw new IllegalArgumentException("Invalid timeout");
         this.timeoutMs = timeoutMs;
         this.targets = targets;
         Timeout timeout = Timeout.ofMilliseconds(timeoutMs);

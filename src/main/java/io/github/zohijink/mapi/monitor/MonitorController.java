@@ -21,6 +21,12 @@ public class MonitorController {
     @GetMapping
     public Registry.Dashboard dashboard() { return registry.dashboard(); }
 
+    public record Control(Boolean paused) {}
+
+    @PutMapping("/automation")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void automation(@RequestBody Control input) { registry.pause(input.paused()); }
+
     @PostMapping("/services")
     @ResponseStatus(HttpStatus.CREATED)
     public long register(@RequestBody Registry.Project input) { return registry.register(input); }
@@ -41,11 +47,13 @@ public class MonitorController {
     public long check(@PathVariable long id) { return observer.check(id,false); }
 
     @GetMapping("/history")
-    public List<Observations.Summary> list(@RequestParam(required=false) Long service,
+    public List<Observations.Summary> list(@RequestParam(required=false) Long project,
+            @RequestParam(required=false) String environment, @RequestParam(required=false) String type,
+            @RequestParam(required=false) Long service,
             @RequestParam(required=false) Long endpoint, @RequestParam(defaultValue="all") String result,
             @RequestParam(required=false) Instant from, @RequestParam(required=false) Instant until,
             @RequestParam(defaultValue="false") boolean ascending, @RequestParam(defaultValue="0") int page) {
-        return history.list(service,endpoint,result,from,until,ascending,page);
+        return history.list(project,environment,type,service,endpoint,result,from,until,ascending,page);
     }
 
     @GetMapping("/history/{id}")

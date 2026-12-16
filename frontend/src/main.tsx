@@ -298,7 +298,7 @@ function App() {
   function read() {
     const hash = location.hash.slice(1);
     if (
-      /^(overview|services|register|service\/\d+|observations(?:\/\d+(?:\/\d+)?)?|observation\/\d+|difference\/\d+\/\d+)$/.test(
+      /^(overview|services|register(?:\/\d+)?|service\/\d+|observations(?:\/\d+(?:\/\d+)?)?|observation\/\d+|difference\/\d+\/\d+)$/.test(
         hash,
       )
     )

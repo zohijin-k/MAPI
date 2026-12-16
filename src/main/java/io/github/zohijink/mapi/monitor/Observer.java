@@ -4,6 +4,8 @@ import io.github.zohijink.mapi.analysis.ResponseAnalyzer;
 import io.github.zohijink.mapi.client.MonitorCatalog;
 import io.github.zohijink.mapi.service.CallBudget;
 import java.util.*;
+import java.time.*;
+import java.sql.Timestamp;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.springframework.http.HttpStatus;
@@ -35,11 +37,27 @@ public class Observer {
         this.history=history;
     }
 
-    private record Plan(MonitorCatalog.Route route, CallBudget.Ticket ticket) {}
+    private record Plan(MonitorCatalog.Route route, CallBudget.Ticket ticket, long projectId, String type) {}
+
+    private void requireRunning() {
+        if (Boolean.TRUE.equals(db.queryForObject("select paused from monitor_control for share",Boolean.class)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"전체 자동 관측이 일시중지되었습니다.");
+    }
+
+    // Reserve both budgets in one transaction. A refusal rolls back both counters.
+    private CallBudget.Ticket charge(long id, MonitorCatalog.Route route, CallBudget.Ticket retry) {
+        var ticket = budget.reserve("ops:"+route.origin(),route.path(),retry);
+        int charged = db.update("""
+                update monitored_endpoint set spent_on=?, spent=case when spent_on=? then spent+1 else 1 end
+                where id=? and (spent_on is distinct from ? or spent<?)
+                """,ticket.date(),ticket.date(),id,ticket.date(),route.dailyLimit());
+        if (charged==0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"경로의 오늘 호출 예산을 소진했습니다.");
+        return ticket;
+    }
 
     private Plan reserve(long id, boolean auto) {
         var r = db.queryForList("""
-                select s.*,e.path,e.kind,e.verified,e.minutes,e.due<=clock_timestamp() as ready
+                select s.*,e.observation_type,e.path,e.kind,e.verified,e.minutes,e.due<=clock_timestamp() as ready
                 from monitored_service s join monitored_endpoint e on e.service_id=s.id
                 where e.id=? for update of s,e
                 """,id).stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -48,13 +66,14 @@ public class Observer {
         if (!"ACTIVE".equals(r.get("state")) || (auto && (!route.automatic() || !(boolean)r.get("automatic")
                 || !(boolean)r.get("verified") || (int)r.get("minutes")==0 || !Boolean.TRUE.equals(r.get("ready")))))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"현재 관측을 실행할 수 없습니다.");
-        var ticket = budget.reserve("ops:"+route.origin(), route.path(), null);
+        if (auto) requireRunning();
+        var ticket = charge(id,route,null);
         // A restart skips missed ticks. Advance the due date only with a committed reservation.
         db.update("""
                 update monitored_endpoint set due=clock_timestamp()+minutes*interval '1 minute'
-                where id=? and minutes>0
-                """,id);
-        return new Plan(route,ticket);
+                where id=? and minutes>0 and ?
+                """,id,r.get("automatic"));
+        return new Plan(route,ticket,(long)r.get("project_id"),(String)r.get("observation_type"));
     }
 
     public long check(long id, boolean auto) {
@@ -74,7 +93,8 @@ public class Observer {
                 for update of s,e
                 """, id);
         if (active.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT);
-        return budget.reserve(plan.ticket.provider(),plan.route.path(),plan.ticket);
+        requireRunning();
+        return charge(id,plan.route,plan.ticket);
     }
 
     private long execute(long id, boolean auto, Plan plan) {
@@ -97,11 +117,13 @@ public class Observer {
         }
         String retry = result.headers().get("Retry-After");
         long delay = retry!=null ? Math.max(1,Long.parseLong(retry)) : Objects.equals(result.status(),429) ? 60 : 0;
-        budget.finish(ticket,delay,ticket.used()>=ticket.limit());
+        var finalTicket = ticket;
         String failure = result.failure();
         boolean web = route.kind().equals("WEB");
         var inspection = failure==null && !web ? analyzer.inspectPublic(result.bytes()) :
                 new ResponseAnalyzer.Inspection(null,false);
+        // For deployment access a non-empty HTML sample is sufficient, even on a large page.
+        if (web && "BODY_TOO_LARGE".equals(failure)) failure=null;
         if (failure==null) {
             if (result.status()<200 || result.status()>=300) failure="HTTP_ERROR";
             else if (web && (!"text/html".equalsIgnoreCase(result.headers().get("Content-Type"))
@@ -109,12 +131,33 @@ public class Observer {
             else if (!web && inspection.shape()==null) failure="INVALID_JSON";
             else if (route.kind().equals("HEALTH") && !inspection.healthy()) failure="UNHEALTHY";
         }
-        var row = new Observations.Summary(0,id,first.start(),auto,result.status(),failure,
-                TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-begin), result.bytes().length,result.failure()==null,
-                result==first ? 1 : 2, first.status(),null,null,false);
+        var last = result;
+        String cause = failure;
+        long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-begin);
         return tx.execute(status -> {
-            if (!auto && row.failure()==null)
+            var schedule = db.queryForMap("""
+                    select e.spent, e.due, s.automatic, e.minutes from monitored_endpoint e
+                    join monitored_service s on e.service_id=s.id where e.id=? for update of s,e
+                    """, id);
+            var blocked = budget.finish(finalTicket,delay,finalTicket.used()>=finalTicket.limit());
+            if ((int)schedule.get("spent")>=route.dailyLimit()) {
+                var midnight = finalTicket.date().plusDays(1).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
+                if (blocked==null || midnight.isAfter(blocked)) blocked=midnight;
+            }
+            Instant next = null;
+            if ((boolean)schedule.get("automatic") && (int)schedule.get("minutes")>0 && route.automatic()) {
+                next=((Timestamp)schedule.get("due")).toInstant();
+                if (blocked!=null && blocked.isAfter(next)) {
+                    next=blocked;
+                    db.update("update monitored_endpoint set due=? where id=?",Timestamp.from(next),id);
+                }
+                if (Boolean.TRUE.equals(db.queryForObject("select paused from monitor_control",Boolean.class))) next=null;
+            }
+            if (!auto && cause==null)
                 db.update("update monitored_endpoint set verified=true where id=?",id);
+            var row = new Observations.Summary(0,id,first.start(),auto,last.status(),cause,ms,
+                    last.bytes().length,last.failure()==null,last==first ? 1 : 2,first.status(),null,null,false,
+                    next,plan.projectId,route.environment(),plan.type,route.kind());
             return history.store(row,inspection.shape());
         });
     }
@@ -124,13 +167,13 @@ public class Observer {
         var ids = db.queryForList("""
                 select e.id from monitored_endpoint e join monitored_service s on e.service_id=s.id
                 left join provider_budget b on b.provider='ops:'||s.origin
-                where s.automatic and s.state='ACTIVE' and e.verified and e.minutes>0 and e.due<=clock_timestamp()
+                where not (select paused from monitor_control) and s.automatic and s.state='ACTIVE' and e.verified and e.minutes>0 and e.due<=clock_timestamp()
                   and (b.blocked_until is null or b.blocked_until<=clock_timestamp())
                   and (b.lease_until is null or b.lease_until<=clock_timestamp())
                 order by e.due,e.id
                 """,Long.class);
         for (long id : ids) {
-            try { check(id,true); }
+            try { check(id,true); break; } // Space out overdue targets, including after a restart.
             catch (ResponseStatusException ignored) { /* changed policy, busy, or paused */ }
         }
     }
