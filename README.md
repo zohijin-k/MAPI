@@ -10,11 +10,11 @@
 
 ### 모니터 신호등
 
-**모니터 → 현재 상태**에서 프로젝트별 응답 시간과 오류를 확인할 수 있습니다. 새로 장애가 발생한 프로젝트가 맨 앞에 표시됩니다.
+**모니터 → 현재 상태**에서 프로젝트별 웹 접근 상태와 응답 시간을 한눈에 확인할 수 있습니다. 새로 장애가 발생한 프로젝트가 맨 앞에 표시됩니다.
 
-[![웹 접근 모니터에서 HTTP 503 오류가 발생한 두 프로젝트를 먼저 표시하고 지연, 미확인, 정상 상태를 함께 보여 주는 신호등 화면](docs/screenshots/monitor-traffic-lights.png)](docs/screenshots/monitor-traffic-lights.png)
+[![MAPI, StepNav, Simbly, Aquadex, EAAI, NAVI의 웹 접근 상태가 모두 초록색으로 표시된 운영 화면](docs/screenshots/monitor-traffic-lights.png)](docs/screenshots/monitor-traffic-lights.png)
 
-위 화면은 테스트 데이터로 재현한 예시입니다. 빨간색은 실패, 노란색은 지연 또는 주의, 초록색은 정상을 뜻합니다. 미확인 상태에서는 불이 켜지지 않습니다.
+2026년 12월 16일에 캡처한 실제 운영 화면입니다. 당시 6개 프로젝트의 웹 응답 시간은 25~78ms로 모두 목표 시간인 500ms 이내였습니다.
 
 ### 프로젝트 관리와 API 테스트
 
