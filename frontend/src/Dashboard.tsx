@@ -327,12 +327,6 @@ function Analysis({ registered, runs, demo }: Snapshot & { demo: boolean }) {
   );
   return (
     <>
-      <h1 className="page-label">대시보드</h1>
-      {runs.length > 0 && (
-        <p className="studio-summary">
-          그래프에서 호출을 선택하면 요청 정보와 응답 구조를 확인할 수 있습니다.
-        </p>
-      )}
       <div className={"charts" + (runs.length ? "" : " no-data")}>
         <div className="visual">
           <Metrics

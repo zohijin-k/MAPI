@@ -13,7 +13,6 @@
   --warning-text: #76541e;
   --gap: clamp(12px, 2.2dvh, 24px);
   --bar: 60px;
-  --nav-height: 56px;
   --row: 46px;
   --heading: 36px;
   color: var(--ink);
@@ -167,19 +166,11 @@ button.primary:enabled:hover,
 .button.primary:hover {
   background: var(--brand-dark);
 }
-button.plain,
-button.icon {
+button.plain {
   background: transparent;
   border: 0;
   min-height: 30px;
   padding: 4px 6px;
-}
-button.icon {
-  width: 34px;
-  height: 34px;
-  padding: 7px;
-  color: #545460;
-  border-radius: 50%;
 }
 button svg,
 .button svg {
@@ -195,31 +186,11 @@ button svg,
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
-.app {
-  height: 100dvh;
-  display: grid;
-  grid-template-rows: calc(var(--bar) + var(--nav-height)) minmax(0, 1fr) auto;
-}
-.masthead {
-  position: relative;
-}
-.masthead::before {
-  content: "";
-  position: absolute;
-  inset: calc(var(--bar) - 1px) 0 auto;
-  height: 1px;
-  background: var(--line);
-}
-.top,
 main {
   width: min(1200px, 100% - 64px);
   margin-inline: auto;
   min-width: 0;
 }
-.top,
-.top nav,
-.top nav a,
-.mode,
 .actions,
 .title,
 section > header,
@@ -233,72 +204,6 @@ section > header,
   align-items: center;
   gap: 8px;
 }
-.top {
-  height: 100%;
-  padding-bottom: var(--nav-height);
-  gap: 16px;
-  position: relative;
-}
-.brand {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--ink);
-  font-family:
-    "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", Arial, sans-serif;
-  font-size: 20px;
-  letter-spacing: -0.02em;
-  font-weight: 800;
-  line-height: 1;
-}
-.brand img {
-  display: block;
-  width: auto;
-  height: 1em;
-}
-.top nav {
-  position: absolute;
-  inset: var(--bar) 0 auto;
-  height: var(--nav-height);
-  gap: 32px;
-  border-bottom: 1px solid var(--line);
-}
-.top nav a {
-  color: var(--ink);
-  height: calc(100% + 1px);
-  font-weight: 500;
-  border-bottom: 2px solid transparent;
-  padding-top: 2px;
-}
-.top nav a:hover {
-  color: var(--brand);
-}
-.top nav a[aria-current] {
-  border-color: var(--brand);
-  font-weight: 600;
-}
-.top .add-api {
-  position: absolute;
-  top: calc(var(--bar) + var(--nav-height) / 2);
-  transform: translateY(-50%);
-  right: 0;
-  z-index: 1;
-  background: var(--card);
-  border-color: transparent;
-  border-radius: 12px;
-  min-height: 40px;
-}
-.top .add-api:hover {
-  background: var(--active);
-  color: var(--brand);
-}
-.mode {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 12px;
-  margin-right: 12px;
-}
-.mode:before,
 .status:before,
 .legend span:before {
   content: "";

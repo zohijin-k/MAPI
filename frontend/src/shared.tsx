@@ -1,5 +1,25 @@
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import { type Run } from "./model";
+export function PageHeader({
+  title,
+  sub,
+  children,
+}: {
+  title: string;
+  sub?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="opHead">
+      <div>
+        <h1>{title}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
+      <div className="opActions">{children}</div>
+    </header>
+  );
+}
+
 export function Title({
   title,
   sub,
@@ -12,7 +32,7 @@ export function Title({
   return (
     <div className="title">
       <div>
-        <h1>{title}</h1>
+        <h2>{title}</h2>
         {sub && <p>{sub}</p>}
       </div>
       <div className="actions">{children}</div>
@@ -21,7 +41,7 @@ export function Title({
 }
 export function Add() {
   return (
-    <a className="button add-api" href="#new">
+    <a className="button primary" href="#new">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M5 12h14M12 5v14" />
       </svg>

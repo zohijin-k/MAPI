@@ -19,10 +19,6 @@ export function Library({ catalog }: { catalog: Catalog }) {
   const { data, error } = useData<Api[]>(`apis?page=${page}&size=${capacity}`);
   return (
     <>
-      <Title
-        title="API 라이브러리"
-        sub="API의 설정을 관리하고 요청을 실행하세요."
-      />
       <section className="list catalog">
         <div className="slot" ref={slot}>
           {!data ? (

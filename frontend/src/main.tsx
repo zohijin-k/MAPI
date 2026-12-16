@@ -5,15 +5,14 @@ import { Dashboard } from "./Dashboard";
 import { ApiPage, Editor, Library } from "./Library";
 import { Comparison, History } from "./History";
 import { Explorer } from "./Explorer";
-import { Add, Title, Wait } from "./shared";
-import wordmark from "./wordmark.svg?no-inline";
+import { Add, PageHeader, Wait } from "./shared";
 import "./style.css";
 import "./dashboard.css";
 import "./explorer.css";
 import "./compact.css";
 import "./dropdowns.css";
 import "./studio.css";
-import { Operations } from "./Operations";
+import { Operations, Rail } from "./Operations";
 import "./operations.css";
 const pages: Record<string, string> = {
   dashboard: "대시보드",
@@ -32,7 +31,6 @@ function Guide({ demo }: { demo: boolean }) {
   if (!demo)
     return (
       <>
-        <Title title="학습 가이드" sub="저장형 모드" />
         <section className="stack headers">
           <h2>로컬 실습 시작하기</h2>
           <p>
@@ -47,10 +45,6 @@ function Guide({ demo }: { demo: boolean }) {
     );
   return (
     <>
-      <Title
-        title="학습 가이드"
-        sub="모의 서버에서 세 가지 상황을 직접 확인해 보세요."
-      />
       <div className="lesson-picker tabs">
         {["A", "B", "C"].map((key, i) => (
           <button
@@ -138,15 +132,7 @@ function Screen({
     case "compare":
       return <Comparison id={id} other={other} />;
     case "history":
-      return (
-        <>
-          <Title
-            title="호출 이력"
-            sub="같은 API의 실행 두 건을 선택하면 응답 구조와 성능을 비교할 수 있습니다."
-          />
-          <History />
-        </>
-      );
+      return <History />;
     case "guide":
       return <Guide demo={catalog.demo} />;
     default:
@@ -165,33 +151,29 @@ function Workspace({ route }: { route: string }) {
       ? "history"
       : page;
   if (!catalog.data) return <Wait error={catalog.error} />;
+  const mode = catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용";
+  const description = {
+    dashboard: "API 실행 결과와 호출 이력",
+    library: "API 설정을 관리하고 요청을 실행합니다.",
+    history: "같은 API의 응답 두 건을 비교하세요.",
+    guide: catalog.data.demo
+      ? "모의 서버에서 세 가지 상황을 실습합니다."
+      : "로컬 실습 서버를 시작하는 방법입니다.",
+  }[page];
   return (
     <div className="app">
-      <div className="masthead">
-        <div className="top">
-          <a className="brand" href="#overview" aria-label="MAPI 홈">
-            <img src={wordmark} alt="MAPI" />
-          </a>
-          <a className="return-home" href="#overview">
-            ‹ 운영
-          </a>
-          {["dashboard", "library", "history"].includes(page) && <Add />}
-          <nav aria-label="Playground">
-            {nav.map((key) => (
-              <a
-                key={key}
-                href={"#" + key}
-                aria-current={key === section ? "page" : undefined}
-              >
-                {pages[key]}
-              </a>
-            ))}
-          </nav>
-          <span className="mode">
-            {catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용"}
-          </span>
+      <main className={"pageFrame page-" + page}>
+        <PageHeader
+          title="Playground"
+          sub={
+            <>
+              <span className="workspaceMode">{mode}</span>
+              {description && " · " + description}
+            </>
+          }
+        >
           <button
-            className="icon quick"
+            className="quick"
             aria-label="최근 등록 API"
             title="최근 등록 API"
             popoverTarget="recent-apis"
@@ -208,7 +190,6 @@ function Workspace({ route }: { route: string }) {
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2" />
             </svg>
-            <span>{catalog.data.demo ? "실습" : "로컬"}</span>
           </button>
           <div
             className="recent-menu"
@@ -233,10 +214,7 @@ function Workspace({ route }: { route: string }) {
             }}
           >
             <b>
-              최근 등록 API{" "}
-              <small>
-                {catalog.data.demo ? "학습용 가상 데이터" : "로컬 전용"}
-              </small>
+              최근 등록 API <small>{mode}</small>
             </b>
             {apis.data?.map((a) => (
               <a
@@ -261,7 +239,6 @@ function Workspace({ route }: { route: string }) {
             )}
           </div>
           <button
-            className="icon"
             aria-label="새로고침"
             title="새로고침"
             onClick={() => location.reload()}
@@ -270,27 +247,21 @@ function Workspace({ route }: { route: string }) {
               <path d="M20 11a8 8 0 1 0-1.5 5M20 5v6h-6" />
             </svg>
           </button>
-        </div>
-      </div>
-      <main className={"page-" + page}>
+          {["dashboard", "library", "history"].includes(page) && <Add />}
+        </PageHeader>
+        <nav className="playTabs" aria-label="Playground">
+          {nav.map((key) => (
+            <a
+              key={key}
+              href={"#" + key}
+              aria-current={key === section ? "page" : undefined}
+            >
+              {pages[key]}
+            </a>
+          ))}
+        </nav>
         <Screen page={page} id={id} other={other} catalog={catalog.data} />
       </main>
-      <footer className="workspace-footer">
-        <a className="brand" href="#dashboard">
-          MAPI
-        </a>
-        <a href="#guide" className="link">
-          실습 안내
-        </a>
-        <span>
-          {catalog.data.demo
-            ? "모든 요청은 로컬 모의 서버로 전송됩니다."
-            : "서버에 등록된 대상만 호출할 수 있습니다."}
-        </span>
-        <a href="#library" className="link">
-          API 관리
-        </a>
-      </footer>
     </div>
   );
 }
@@ -318,10 +289,17 @@ function App() {
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
-  if (
-    /^(overview|services?|register|observations?|difference)(\/|$)/.test(route)
-  )
-    return <Operations route={route} key={route} />;
-  return <Workspace route={route} key={route} />;
+  const operations =
+    /^(overview|services?|register|observations?|difference)(\/|$)/.test(route);
+  return (
+    <div className="shell">
+      <Rail page={route.split("/")[0]} />
+      {operations ? (
+        <Operations route={route} key={route} />
+      ) : (
+        <Workspace route={route} key={route} />
+      )}
+    </div>
+  );
 }
 createRoot(document.getElementById("root")!).render(<App />);

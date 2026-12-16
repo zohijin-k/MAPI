@@ -120,6 +120,7 @@ async function liveScreens() {
       await page.locator(".serviceCard").first().waitFor();
       if ((await page.locator("html").getAttribute("data-theme")) !== theme)
         await page.locator(".rail button").click();
+      let overviewHeader;
       for (const [hash, sel, title] of [
         ["overview", ".cards", "overview"],
         ["services", ".serviceCard", "services"],
@@ -144,6 +145,59 @@ async function liveScreens() {
           title + "-" + width + "-" + theme,
           width !== 1024 && width !== 320,
         );
+        const pinned = await page.locator(".rail").evaluate((rail) => {
+          const links = [...rail.querySelectorAll("nav a")];
+          const visible = () =>
+            links.every((link) => {
+              const r = link.getBoundingClientRect();
+              return (
+                r.left >= 0 &&
+                r.right <= rail.offsetWidth &&
+                r.top >= 0 &&
+                r.bottom <= innerHeight &&
+                link.contains(
+                  document.elementFromPoint(r.left + 10, r.top + 10),
+                )
+              );
+            });
+          const before = visible();
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          const after = visible();
+          window.scrollTo(0, 0);
+          return (
+            links.length === 4 &&
+            before &&
+            after &&
+            rail.getBoundingClientRect().left === 0
+          );
+        });
+        assert.ok(pinned, width + " " + hash + " left navigation");
+        if (
+          ["overview", "services", "observations", "dashboard"].includes(hash)
+        ) {
+          assert.equal(await page.locator("main h1").count(), 1);
+          const bounds = await page
+            .locator(".pageFrame > .opHead")
+            .evaluate((el) => {
+              const { left, top, width } = el.getBoundingClientRect();
+              return { left, top, width };
+            });
+          if (hash === "overview") overviewHeader = bounds;
+          assert.deepEqual(bounds, overviewHeader, hash + " header alignment");
+        }
+        if (hash === "dashboard") {
+          assert.equal(
+            await page
+              .locator(".rail [aria-current]")
+              .getAttribute("aria-label"),
+            "Playground",
+          );
+          assert.equal(await page.locator(".opHead + .playTabs a").count(), 4);
+          assert.equal(
+            await page.locator(".playTabs [aria-current]").innerText(),
+            "대시보드",
+          );
+        }
         count++;
       }
     }

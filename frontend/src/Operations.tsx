@@ -7,8 +7,9 @@ import {
   time,
   explain,
 } from "./model";
-import { Pager, Wait } from "./shared";
+import { PageHeader, Pager, Wait } from "./shared";
 import { Tree } from "./Explorer";
+import mark from "./mark.svg?no-inline";
 import wordmark from "./wordmark.svg?no-inline";
 
 type Route = {
@@ -123,24 +124,37 @@ function Icon({ name }: { name: string }) {
   );
 }
 const links = ["overview", "services", "observations", "dashboard"];
-function Rail({ section }: { section: number }) {
+export function Rail({ page }: { page: string }) {
+  const section =
+    page === "overview"
+      ? 0
+      : ["services", "register", "service"].includes(page)
+        ? 1
+        : ["observations", "observation", "difference"].includes(page)
+          ? 2
+          : 3;
   const [dark, set] = useState(
     document.documentElement.dataset.theme === "dark",
   );
   return (
     <aside className="rail">
       <a className="opsLogo" href="#overview">
-        <img src={wordmark} alt="MAPI" />
+        <picture>
+          <source media="(max-width: 1100px)" srcSet={mark} />
+          <img src={wordmark} alt="MAPI" />
+        </picture>
       </a>
       <nav aria-label="주 메뉴">
         {["Overview", "Services", "History", "Playground"].map((name, i) => (
           <a
             key={name}
+            aria-label={name}
+            title={name}
             href={"#" + links[i]}
             aria-current={section === i ? "page" : undefined}
           >
             <Icon name={name} />
-            {name}
+            <span>{name}</span>
           </a>
         ))}
       </nav>
@@ -161,25 +175,6 @@ function Rail({ section }: { section: number }) {
 }
 document.documentElement.dataset.theme =
   localStorage.getItem("mapiTheme") || "light";
-function Head({
-  title,
-  sub,
-  children,
-}: {
-  title: string;
-  sub?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <header className="opHead">
-      <div>
-        <h1>{title}</h1>
-        {sub && <p>{sub}</p>}
-      </div>
-      <div className="opActions">{children}</div>
-    </header>
-  );
-}
 function find(d: Data, r: Run) {
   const service = d.services.find((s) =>
     s.endpoints.some((e) => e.id === r.endpoint),
@@ -286,7 +281,7 @@ function Index({
   ).length;
   return (
     <>
-      <Head
+      <PageHeader
         title={all ? "서비스 관리" : "서비스 현황"}
         sub={
           all
@@ -301,7 +296,7 @@ function Index({
           <Icon name="add" />
           서비스 등록
         </a>
-      </Head>
+      </PageHeader>
       {!list.length ? (
         <Empty>
           <h2>표시할 서비스가 없습니다</h2>
@@ -473,7 +468,7 @@ function Register({
   const [manual, setManual] = useState(!choices.length);
   return (
     <>
-      <Head
+      <PageHeader
         title={
           parent ? parent.project.name + " · 환경·주소 추가" : "서비스 등록"
         }
@@ -604,7 +599,7 @@ function Service({ d, s, act }: { d: Data; s: Entry; act: Action }) {
       <a className="opBack" href="#services">
         ‹ 서비스 관리
       </a>
-      <Head
+      <PageHeader
         title={p.name}
         sub={entries
           .map((x) => x.project.description)
@@ -622,7 +617,7 @@ function Service({ d, s, act }: { d: Data; s: Entry; act: Action }) {
         <a className="button primary" href={"#observations/" + s.id}>
           History · 프로젝트 이력
         </a>
-      </Head>
+      </PageHeader>
       {d.paused && (
         <p>
           전체 자동 관측이 일시중지되었습니다. Services에서 재개할 수 있습니다.
@@ -934,7 +929,7 @@ function History({
   const ids = picked.map((r) => r.id).sort((a, b) => a - b);
   return (
     <>
-      <Head
+      <PageHeader
         title="관측 이력"
         sub="같은 경로에서 두 실행을 선택하세요. 날짜는 한국 시간 기준입니다."
       >
@@ -945,7 +940,7 @@ function History({
         ) : (
           <button disabled>비교 {ids.length}/2</button>
         )}
-      </Head>
+      </PageHeader>
       <div className="opFilters">
         <label>
           프로젝트
@@ -1140,7 +1135,7 @@ function Explorer({ d, id, other }: { d: Data; id: string; other: string }) {
       <a className="opBack" href={"#observations/" + s.id + "/" + e.id}>
         ‹ 경로 이력
       </a>
-      <Head
+      <PageHeader
         title={
           other
             ? "두 실행 비교"
@@ -1260,12 +1255,6 @@ export function Operations({ route }: { route: string }) {
   const [busy, lock] = useState(false),
     [error, fail] = useState(""),
     [d, update] = useState<Data>();
-  const section =
-    page === "overview"
-      ? 0
-      : ["services", "register", "service"].includes(page)
-        ? 1
-        : 2;
   async function load() {
     const data = await request<Data>("monitor");
     update(data);
@@ -1295,8 +1284,7 @@ export function Operations({ route }: { route: string }) {
   const service = d?.services.find((s) => s.id === Number(id));
   return (
     <div className="ops">
-      <Rail section={section} />
-      <main className="opsMain" aria-busy={busy}>
+      <main className="pageFrame opsMain" aria-busy={busy}>
         {error && <div role="alert">{error}</div>}
         {!d ? (
           !error && <Wait />

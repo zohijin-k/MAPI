@@ -1,5 +1,4 @@
 @media (max-width: 1100px) {
-  .top,
   main {
     width: calc(100% - 36px);
   }
@@ -13,21 +12,12 @@
   .fields label {
     justify-content: flex-end;
   }
-  .top nav {
-    gap: 15px;
-  }
   .editor,
   .execution {
     column-gap: 14px;
   }
 }
 @media (max-width: 920px) {
-  .top {
-    gap: 3px;
-  }
-  .mode {
-    margin-right: 0;
-  }
   .runs td:last-child,
   .runs th:last-child,
   .library td:last-child,
@@ -58,16 +48,8 @@
     --gap: 12px;
     font-size: 13px;
   }
-  .top,
   main {
     width: calc(100% - 28px);
-  }
-  .top nav {
-    gap: 12px;
-  }
-  .top nav a {
-    white-space: nowrap;
-    padding-inline: 0;
   }
   main {
     padding: 14px 0 10px;
@@ -371,7 +353,7 @@
   }
   .tree {
     --step: 11px;
-    --row: 30px;
+    --row: 27px;
   }
   .tree-foot {
     padding-top: 4px;
@@ -404,15 +386,6 @@
   }
 }
 @media (max-width: 610px) {
-  .top nav {
-    flex: 1;
-    justify-content: space-between;
-    gap: 5px;
-  }
-  .top > .icon,
-  .mode {
-    display: none;
-  }
   .dashboard-controls {
     gap: 4px;
   }
@@ -549,7 +522,6 @@
   h2 {
     font-size: 15px;
   }
-  .top,
   main {
     width: calc(100% - 20px);
   }
@@ -588,7 +560,7 @@
     display: none;
   }
 }
-@media (max-width: 740px) and (max-height: 810px), (max-width: 359px) {
+@media (max-width: 740px) and (max-height: 880px), (max-width: 359px) {
   .editor section:first-child {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -638,9 +610,6 @@
   }
   .trend {
     height: 154px;
-  }
-  .tree {
-    --row: 27px;
   }
   .inspector {
     gap: 2px 6px;

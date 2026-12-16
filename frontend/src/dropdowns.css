@@ -33,10 +33,7 @@ select:disabled {
 .quick {
   anchor-name: --recent-trigger;
 }
-.quick span {
-  display: none;
-}
-.top .quick:has(+ :popover-open) {
+.opHead .quick:has(+ :popover-open) {
   background: var(--active);
   color: var(--brand);
 }
@@ -58,7 +55,7 @@ select:disabled {
 @supports (position-anchor: --recent-trigger) {
   .recent-menu {
     position-anchor: --recent-trigger;
-    right: anchor(right);
+    right: min(anchor(right), max(8px, 100vw - var(--rail-width) - 298px));
     top: calc(anchor(bottom) + 9px);
   }
 }
@@ -100,35 +97,6 @@ select:disabled {
   color: var(--brand);
   background: var(--active);
   font-weight: 600;
-}
-@media (max-width: 610px) {
-  .top .icon.quick {
-    display: flex;
-    margin-left: 4px;
-    padding: 0;
-    gap: 3px;
-    width: 40px;
-    font-size: 11px;
-    border-radius: 8px;
-    color: var(--brand);
-    background: var(--hover);
-  }
-  .quick svg {
-    width: 15px;
-    height: 15px;
-  }
-  .quick span {
-    display: inline;
-  }
-}
-@media (max-width: 350px) {
-  .top .icon.quick {
-    width: 31px;
-    margin-left: 1px;
-  }
-  .quick span {
-    display: none;
-  }
 }
 /* Keep browser selection, typeahead, form submission and popup positioning. */
 @supports (appearance: base-select) and selector(::picker(select)) {
