@@ -158,12 +158,13 @@ try {
   await tab("상태 API").click();
   assert.deepEqual(await titles(), ["Signals"]);
   assert.deepEqual(await cardSizes(), [full[0]]);
-  const centerOffset = await p.locator(".traffic").evaluate((card) => {
+  const margins = await p.locator(".traffic").evaluate((card) => {
     const grid = card.parentElement.getBoundingClientRect();
     const box = card.getBoundingClientRect();
-    return (box.left + box.right - grid.left - grid.right) / 2;
+    return { left: box.left - grid.left, right: grid.right - box.right };
   });
-  assert.ok(Math.abs(centerOffset) < 1);
+  assert.equal(margins.left, 0);
+  assert.ok(margins.right >= full[0][0] * 5);
   services[8].project.name = "길이가 긴 프로젝트 이름 Long Service Name";
   await reload();
   assert.deepEqual(await cardSizes(), [full[0]]);
