@@ -181,6 +181,54 @@ class MonitorTests {
         conflict(()->registry.schedule(web,new Registry.Schedule(30,true)));
     }
 
+    @Test
+    void apiTestsShareOnlyEligibleTargetsAndNeverWriteMonitorResults() throws Exception {
+        String key="monitor-"+endpoint;
+        String registration="""
+                {"name":"상태 검사","method":"GET","target":"%s"}
+                """.formatted(key).strip();
+        http.request("apis",registration,400);
+        response="{\"status\":\"ok\",\"name\":\"private-value\",\"secret\":\"private-value\"}";
+        run(endpoint);
+        db.update("update provider_budget set finished_at=now()-interval '3 seconds' where provider like 'ops:%'");
+        registry.schedule(endpoint,new Registry.Schedule(15,true));
+        var original=registry.dashboard().services().getFirst().endpoints().getFirst();
+        assertThat(http.get("catalog",200).get("targets").has(key)).isTrue();
+        http.request("apis",registration.replace("상태 검사","user@example.org"),400);
+        http.request("apis",registration.replace("상태 검사","010-0000-0000"),400);
+        http.request("apis",registration.replace("GET","POST"),400);
+        http.request("apis",registration.replace("}",",\"parameters\":{\"pageNo\":1}}"),400);
+        long id=http.request("apis",registration,201).get("id").asLong();
+        var path="apis/"+id+"/executions?preview=true";
+        http.request(path,"{\"pageNo\":1}",400);
+        var result=http.request(path,"{}",201);
+        assertThat(result.at("/body/status").asString()).isEqualTo("ok");
+        assertThat(result.toString()).doesNotContain("private-value","secret");
+        var current=registry.dashboard().services().getFirst().endpoints().getFirst();
+        assertThat(current.due()).isEqualTo(original.due());
+        assertThat(current.used()).isEqualTo(original.used()+1);
+        assertThat(current.latest().id()).isEqualTo(original.latest().id());
+        assertThat(http.get("executions/"+result.at("/run/id").asLong(),200)).isEqualTo(result.get("run"));
+        assertThat(http.get("executions/search?api="+id+"&success=true&sort=slow",200).get("total").asInt()).isOne();
+        assertThat(http.get("executions/search?api="+id+"&success=false",200).get("total").asInt()).isZero();
+        registry.settings(service,new Registry.Settings("PAUSED",false));
+        http.request(path,"{}",422);
+        assertThat(hits).hasValue(2);
+    }
+
+    @Test
+    void noWebsiteOrManualOnlyResourceInTestCatalog() throws Exception {
+        long web=add(service,"/","WEB");
+        long manual=add(service,"/other","JSON");
+        response="<html>ok</html>";
+        run(web);
+        response="{\"data\":1}";
+        run(manual);
+        var targets=http.get("catalog",200).get("targets");
+        assertThat(targets.has("monitor-"+web)).isFalse();
+        assertThat(targets.has("monitor-"+manual)).isFalse();
+    }
+
     private void conflict(Runnable fn) {
         assertThatThrownBy(fn::run).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");

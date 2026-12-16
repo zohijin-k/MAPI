@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 20" width="70" height="20">
-  <style>@media (prefers-color-scheme: dark) { text { fill: #f1f3f6 } path { fill: #b49aff } }</style>
-  <path fill="#6944f2" d="M0 3h4v14H0zM7 7h4v10H7zM14 3h4v14h-4z"/>
+  <style>@media (prefers-color-scheme: dark) { text { fill: #f1f3f6 } path { fill: #f1f3f6 } }</style>
+  <path fill="#34363b" d="M0 3h4v14H0zM7 7h4v10H7zM14 3h4v14h-4z"/>
   <text x="25" y="18" textLength="44" lengthAdjust="spacingAndGlyphs" fill="#181b22" font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, Arial, sans-serif" font-size="20" letter-spacing="-.4" font-weight="800">MAPI</text>
 </svg>

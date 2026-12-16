@@ -119,7 +119,9 @@ export function ProviderPanel({ run }: { run: Run }) {
         )}
       </div>
       <div className="attempts">
-        <h3>전송 {attempts.length}회</h3>
+        <h3>
+          전송 {attempts.length}회 · 예산 {report.used}/{report.limit}
+        </h3>
         {attempts.map((a, i) => (
           <span key={i}>
             {i ? "재시도" : "최초"} · {a.status ?? a.failure} · {a.durationMs}{" "}

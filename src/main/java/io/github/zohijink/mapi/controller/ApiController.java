@@ -8,7 +8,7 @@ import io.github.zohijink.mapi.service.ExecutionService;
 import jakarta.validation.Valid;
 import java.util.List;
 import io.github.zohijink.mapi.analysis.ResponseComparison;
-import io.github.zohijink.mapi.client.TargetCatalog;
+import java.time.Instant;
 import io.github.zohijink.mapi.dto.Parameters;
 import io.github.zohijink.mapi.repository.ExecutionRepository;
 import org.springframework.data.domain.PageRequest;
@@ -29,7 +29,7 @@ public class ApiController {
     }
 
     @GetMapping("/api/catalog")
-    public TargetCatalog.Catalog catalog() { return apis.catalog(); }
+    public ApiService.Catalog catalog() { return apis.catalog(); }
 
     @GetMapping("/api/dashboard")
     public ExecutionRepository.Dashboard dashboard() { return executions.dashboard(); }
@@ -48,6 +48,14 @@ public class ApiController {
                                        @RequestParam(defaultValue = "20") int size,
                                        @RequestParam(defaultValue = "desc") String sort) {
         return executions.all(historyPage(page, size, sort));
+    }
+
+    @GetMapping("/api/executions/search")
+    public ExecutionService.Filtered filtered(@RequestParam(required=false) Long api,
+            @RequestParam(required=false) Boolean success, @RequestParam(required=false) Instant from,
+            @RequestParam(required=false) Instant until, @RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="20") int size, @RequestParam(defaultValue="desc") String sort) {
+        return executions.filter(api,success,from,until,historyPage(page,size,sort));
     }
 
     @GetMapping("/api/executions/{id}/compare")
@@ -74,8 +82,10 @@ public class ApiController {
 
     @PostMapping("/api/apis/{id}/executions")
     @ResponseStatus(HttpStatus.CREATED)
-    public ExecutionResponse execute(@PathVariable long id, @Valid @RequestBody(required = false) Parameters input) {
-        return executions.execute(id, input);
+    public Object execute(@PathVariable long id, @Valid @RequestBody(required = false) Parameters input,
+                          @RequestParam(defaultValue="false") boolean preview) {
+        var submitted=executions.execute(id,input,preview);
+        return preview ? submitted : submitted.run();
     }
 
     @GetMapping("/api/apis/{id}/executions")

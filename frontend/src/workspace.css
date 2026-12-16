@@ -1,0 +1,917 @@
+/* Shared frame, tabs and project table. Only API content needs these rules. */
+.apiPage {
+  --inset: clamp(18px, 2vw, 28px);
+  --control-height: 40px;
+  container-type: inline-size;
+  height: 100dvh;
+  padding-bottom: 18px;
+}
+.apiPage .opHead:has(.statusTabs) .opActions {
+  min-height: 41px;
+}
+.localOnly {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.localOnly:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.apiPage h2 {
+  font-size: 19px;
+  font-weight: 680;
+}
+.apiPage :is(button, .button, select, input) {
+  font-size: 14px;
+}
+.workspacePanel,
+.apiDialog,
+.apiPage .comparison,
+.apiPage .scroll {
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.workspacePanel {
+  overflow: auto;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.requestArea,
+.responseArea {
+  padding: var(--inset);
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.requestArea header,
+.apiDialog header,
+.responseTabs,
+.responseStatus,
+.apiToolbar,
+.apiSelection,
+.apiDates {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.requestArea header,
+.responseTabs,
+.apiDialog header,
+.apiSelection {
+  justify-content: space-between;
+}
+.ops .requestArea header select {
+  width: clamp(185px, 20vw, 264px);
+}
+.requestLine,
+.endpointInput {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+  --control-height: 50px;
+}
+.endpointInput {
+  flex: 1;
+}
+.endpointInput code {
+  display: grid;
+  place-items: center;
+  color: var(--ok);
+  font-weight: 700;
+  font-size: 16px;
+  padding-inline: 24px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ops .endpointInput select {
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-break: anywhere;
+  font:
+    14px ui-monospace,
+    Menlo,
+    monospace;
+  letter-spacing: 0;
+}
+.requestLine button {
+  min-width: 130px;
+}
+fieldset.queryFields {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.queryFields legend {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 9px;
+}
+.queryFields > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 12px;
+}
+.queryFields label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+.queryFields code,
+.requestPreview {
+  color: var(--muted);
+}
+.requestPreview {
+  font-size: 12px;
+}
+.responseArea {
+  border-top: 1px solid var(--line);
+  gap: 12px;
+}
+.responseStatus {
+  font-size: 14px;
+  color: var(--muted);
+  gap: 5px 18px;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+.successText,
+.apiMethod {
+  color: var(--ok);
+}
+.responseTabs {
+  border-bottom: 1px solid var(--line);
+}
+.ops .responseTabs .recordKinds {
+  gap: 18px;
+}
+.ops .responseTabs .recordKinds button,
+.ops .copyButton {
+  font-size: 14px;
+  --control-height: 36px;
+}
+.ops .responseTabs .recordKinds button[aria-pressed] {
+  border: 0;
+  border-radius: 0;
+  padding-inline: 4px;
+}
+.ops .responseTabs .recordKinds button[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--brand);
+  background: none;
+}
+.codeView {
+  margin: 0;
+  max-height: clamp(180px, 36dvh, 480px);
+  overflow: auto;
+  padding: 14px 0;
+  background: var(--card);
+  border-radius: 10px;
+  counter-reset: line;
+}
+.codeView code {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.codeView span {
+  display: block;
+  padding-right: 16px;
+}
+.codeView span:before {
+  content: counter(line);
+  counter-increment: line;
+  display: inline-block;
+  width: 4ch;
+  padding-inline: 8px 12px;
+  text-align: right;
+  color: var(--muted);
+  margin-right: 14px;
+  border-right: 1px solid var(--line);
+  user-select: none;
+}
+.codeView span:hover {
+  background: var(--hover);
+}
+.responseArea .empty,
+.apiSlot .empty {
+  padding: 24px 12px;
+  font-size: 14px;
+}
+.headerData {
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+}
+.headerData h3 {
+  margin-bottom: 8px;
+}
+.headerData dt {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+.responseArea .opTree {
+  padding: 12px;
+}
+.responseArea .treegrid {
+  height: clamp(250px, 36dvh, 438px);
+}
+.apiPage .recordBody .opTree {
+  padding: 8px;
+}
+.apiPage .provider-panel {
+  overflow: visible;
+}
+.apiPage .provider-panel h2 {
+  font-size: 16px;
+}
+.apiPage .attempts {
+  margin-top: 14px;
+}
+.apiPage .recordBody .warning {
+  margin-bottom: 15px;
+}
+.apiPage .provider-panel dl {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.apiDialog {
+  margin: auto;
+  padding: 24px;
+  color: var(--ink);
+  width: min(680px, 96vw);
+  max-width: calc(100vw - 18px);
+  max-height: 94dvh;
+  overflow: auto;
+  box-shadow: 0 12px 56px #0001;
+}
+.apiDialog::backdrop {
+  background: #15171a55;
+}
+.apiDialog header {
+  margin-bottom: 18px;
+}
+.apiDialog header button {
+  border: none;
+  padding: 6px;
+  --control-height: 34px;
+}
+.apiDialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.apiDialog form > label,
+.endpointField {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 550;
+}
+.apiDialog :is(input, select) {
+  color: var(--ink);
+  font-weight: 400;
+}
+.apiDialog .endpointInput {
+  --control-height: 44px;
+}
+.apiDialog .queryFields,
+.apiDialog footer {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.apiDialog .queryFields legend {
+  float: left;
+  width: 100%;
+}
+.apiDialog .queryFields > div {
+  clear: both;
+}
+.apiDialog footer {
+  display: flex;
+  justify-content: end;
+  gap: 8px;
+}
+.apiDialog > p {
+  margin-block: 12px;
+}
+
+.apiSlot {
+  flex: 1;
+  min-height: 0;
+  --row: 66px;
+  --foot: 54px;
+  --heading: 176px;
+  --control-height: 38px;
+}
+.apiSlot .projectHeading {
+  height: 48px;
+}
+.apiToolbar {
+  padding: 15px var(--inset);
+  color: var(--muted);
+  font-size: 14px;
+  min-height: 70px;
+}
+.apiTable .apiToolbar {
+  justify-content: space-between;
+}
+.apiSearch {
+  position: relative;
+  width: min(320px, 70%);
+}
+.apiSearch svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  color: var(--muted);
+}
+.apiSearch input {
+  padding-left: 38px;
+}
+.apiRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 90px minmax(0, 2.4fr) 143px;
+  align-items: center;
+  gap: 14px;
+  height: var(--row);
+  padding-inline: var(--inset);
+  border-top: 1px solid var(--line);
+}
+.apiRow:not(.projectHeading):hover {
+  background: var(--hover);
+}
+.apiRow .opActions {
+  justify-content: end;
+}
+.apiRow.projectHeading > span:last-child {
+  width: 100%;
+}
+.apiRow .button {
+  min-width: 82px;
+}
+.apiRow :is(.apiAddress, .apiName) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.apiName {
+  font-weight: 660;
+  font-size: 16px;
+}
+.apiName:hover {
+  text-decoration: underline;
+}
+.apiAddress {
+  color: var(--muted);
+  font-size: 14px;
+}
+.apiMethod {
+  font-size: 14px;
+  font-weight: 650;
+}
+.apiRow .opActions > button {
+  padding: 6px 10px;
+}
+.apiMenu {
+  background: var(--page);
+  padding: 5px;
+  margin: auto;
+  color: var(--ink);
+  width: 130px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--menu-shadow);
+}
+.apiMenu:popover-open {
+  display: grid;
+}
+.apiMenu :is(a, button) {
+  display: flex;
+  border: none;
+  align-items: center;
+  justify-content: start;
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.apiMenu button {
+  color: var(--error);
+}
+.apiMenu a:hover {
+  background: var(--hover);
+}
+@supports (position-area: bottom) {
+  .apiMenu {
+    position: fixed;
+    inset: auto;
+    position-area: bottom span-left;
+    justify-self: end;
+    margin: 5px 0;
+    position-try-fallbacks: flip-block;
+  }
+}
+.ops .testHistory .apiToolbar select {
+  width: auto;
+  max-width: 26%;
+  color: var(--ink);
+}
+.compareAction {
+  margin-left: auto;
+  min-width: 100px;
+}
+.compareAction:enabled {
+  background: var(--action);
+  color: #fff;
+}
+.apiSelection,
+.apiDates {
+  padding-inline: var(--inset);
+  font-size: 14px;
+  height: 44px;
+}
+.apiSelection span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.apiDates input {
+  max-width: 172px;
+}
+.testHistory {
+  --columns: minmax(0, 1.7fr) minmax(80px, 0.74fr) minmax(90px, 0.82fr)
+    minmax(156px, 1fr) 20px;
+}
+.testHistory .runRow a,
+.testColumns {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  gap: 12px;
+}
+.testColumns {
+  padding: 0 16px 0 52px;
+}
+.testHistory .projectHeading > span:last-child {
+  width: auto;
+  text-align: left;
+}
+.testHistory .runRow a {
+  font-size: 15px;
+}
+.testHistory .runIdentity b {
+  font-size: 16px;
+}
+.testHistory .runRow time {
+  font-size: 14px;
+}
+.testHistory .projectFoot {
+  gap: 10px;
+}
+.ops .testHistory .projectFoot > select {
+  margin-right: auto;
+  width: 98px;
+  font-size: 13px;
+  --control-height: 32px;
+  border: 0;
+}
+.apiPage.page-compare {
+  --control-height: 36px;
+}
+.apiPage .comparison,
+.apiPage .scroll {
+  padding: 14px;
+}
+.apiPage .title {
+  flex-wrap: wrap;
+}
+.apiPage .comparison .slot {
+  min-height: 88px;
+}
+.apiPage .comparison .changes {
+  table-layout: fixed;
+  white-space: normal;
+}
+.apiPage .changes th:nth-child(2) {
+  width: 40%;
+}
+.apiPage .comparison .foot {
+  color: var(--muted);
+}
+.apiPage .comparison {
+  min-height: 200px;
+}
+
+@media (max-height: 800px) {
+  .apiPage {
+    --inset: 18px;
+    --control-height: 36px;
+  }
+  .apiSlot {
+    --row: 56px;
+    --foot: 46px;
+    --control-height: 34px;
+  }
+  .apiSlot .projectHeading {
+    height: 40px;
+  }
+  .apiToolbar {
+    min-height: 54px;
+    padding-block: 9px;
+  }
+  .requestArea,
+  .responseArea {
+    gap: 10px;
+  }
+  .requestLine,
+  .endpointInput {
+    --control-height: 42px;
+  }
+  .apiDialog form {
+    gap: 10px;
+  }
+}
+@container (max-width:770px) {
+  .apiRow {
+    grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1.5fr) 112px;
+    gap: 8px;
+  }
+  .apiRow .button {
+    min-width: 60px;
+    padding-inline: 8px;
+  }
+  .testHistory {
+    --columns: minmax(0, 1fr) 66px 82px 134px 16px;
+  }
+  .testHistory .runRow a,
+  .testColumns {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .testHistory .runRow time {
+    font-size: 12px;
+  }
+  .apiRow :is(.apiName, .apiAddress) {
+    font-size: 13px;
+  }
+}
+@container (max-width:580px) {
+  .workspacePanel,
+  .apiSlot,
+  .apiPage .scroll,
+  .apiPage .comparison {
+    --inset: 12px;
+    --control-height: 36px;
+  }
+  .apiPage h2 {
+    font-size: 16px;
+  }
+  .apiPage :is(button, .button, input, select) {
+    font-size: 13px;
+  }
+  .apiPage .localOnly {
+    font-size: 12px;
+  }
+  .requestArea,
+  .responseArea {
+    gap: 12px;
+  }
+  .requestArea header {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .requestArea header .opActions {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .ops .requestArea header select {
+    width: 0;
+    flex: 1;
+  }
+  .requestArea .opActions button,
+  .requestLine button {
+    padding-inline: 10px;
+  }
+  .requestLine {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .endpointInput {
+    --control-height: 42px;
+    gap: 6px;
+  }
+  .endpointInput code {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+  .ops .endpointInput select {
+    font-size: 12px;
+  }
+  .queryFields > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .queryFields label:last-child {
+    grid-column: 1/-1;
+  }
+  .queryFields code {
+    font-size: 11px;
+  }
+  .responseArea header {
+    align-items: start;
+    flex-wrap: wrap;
+  }
+  .responseStatus {
+    font-size: 12px;
+    gap: 7px;
+  }
+  .responseTabs,
+  .ops .responseTabs .recordKinds {
+    gap: 4px;
+  }
+  .ops .responseTabs .recordKinds button[aria-pressed],
+  .ops .copyButton {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  .codeView code {
+    font-size: 12px;
+  }
+  .codeView span:before {
+    width: 2ch;
+    margin-right: 8px;
+    padding-inline: 4px;
+  }
+  .responseArea .treegrid {
+    height: 460px;
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .responseArea .tree {
+    --step: 9px;
+  }
+  .apiSlot {
+    --row: 78px;
+    --foot: 46px;
+  }
+  .apiToolbar {
+    min-height: 58px;
+    font-size: 13px;
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .apiRow {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .apiRow .apiName {
+    grid-column: 1/3;
+  }
+  .apiRow .opActions {
+    grid-area: 1/3/3/4;
+    gap: 4px;
+  }
+  .apiRow .opActions > button {
+    padding-inline: 5px;
+  }
+  .apiMethod,
+  .apiRow .apiAddress {
+    font-size: 12px;
+  }
+  .apiRow .button {
+    min-width: 0;
+  }
+  .apiRow.projectHeading,
+  .testColumns {
+    display: none;
+  }
+  .testHistory .apiToolbar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .ops .testHistory .apiToolbar select,
+  .testHistory .compareAction {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .testHistory {
+    --columns: minmax(0, 1fr) auto;
+  }
+  .testHistory .runRow {
+    padding-right: 10px;
+  }
+  .testHistory .runRow label {
+    width: 33px;
+  }
+  .testHistory .runRow input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+  }
+  .testHistory .runRow a {
+    gap: 2px 5px;
+  }
+  .testHistory .runIdentity {
+    display: contents;
+  }
+  .testHistory .runIdentity b {
+    font-size: 14px;
+  }
+  .testHistory .runIdentity code {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 11px;
+  }
+  .testHistory .runRow .signal {
+    grid-area: 1/2;
+    text-align: right;
+    justify-self: end;
+    font-size: 12px;
+  }
+  .testHistory .runRow .testMs {
+    grid-area: 2/2;
+    font-size: 12px;
+    justify-self: end;
+  }
+  .testHistory .runRow time {
+    grid-area: 3/1/4/-1;
+    font-size: 11px;
+  }
+  .testHistory .runRow svg {
+    display: none;
+  }
+  .apiSlot .projectFoot {
+    padding-inline: 8px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .apiSlot .projectFoot .pager {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .apiSlot .projectFoot .pager button {
+    padding: 0 1px;
+  }
+  .ops .testHistory .projectFoot > select {
+    width: 79px;
+    padding-left: 4px;
+    font-size: 12px;
+    --arrow-space: 19px;
+  }
+  .apiPage .title h2 {
+    font-size: 16px;
+  }
+  .apiPage .comparison,
+  .apiPage .scroll {
+    padding: 6px;
+  }
+  .apiPage th,
+  .apiPage td {
+    padding: 4px;
+    font-size: 11px;
+    white-space: normal;
+  }
+  .apiPage .diff th span,
+  .apiPage .comparison .foot {
+    display: none;
+  }
+  .apiPage .diff .status,
+  .apiPage .pill {
+    white-space: normal;
+    padding: 2px;
+    font-size: 11px;
+  }
+  .apiPage .diff .status:before {
+    display: none;
+  }
+  .apiPage .changes th:nth-child(2) {
+    width: 32%;
+  }
+  .apiPage .changes code {
+    font-size: 11px;
+  }
+}
+@media (max-width: 740px) {
+  .apiPage .opHead .opActions {
+    min-height: 0;
+  }
+  .apiPage .opHead .statusTabs {
+    width: 100%;
+  }
+  .apiDialog {
+    padding: 16px;
+  }
+  .apiDialog .queryFields > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apiDialog .queryFields label {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    align-items: center;
+  }
+}
+@media (max-width: 360px) {
+  .apiPage .statusTabs a {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .apiPage .opHead .opActions .button svg {
+    display: none;
+  }
+}
+.workspacePanel:has(.codeView) {
+  display: flex;
+  flex-direction: column;
+}
+.workspacePanel .requestArea {
+  flex: none;
+}
+.responseArea:has(.codeView) {
+  display: flex;
+  flex-direction: column;
+  min-height: 232px;
+}
+.responseArea:has(.codeView) > :not(.codeView) {
+  flex: none;
+}
+.responseArea .codeView {
+  min-height: 90px;
+  max-height: none;
+}
+.apiSlot .apiRow:not(.projectHeading) {
+  align-content: center;
+  row-gap: 2px;
+}
+
+.apiPage .opHead:has(.statusTabs) .opActions .button {
+  min-height: 41px;
+}
+.apiPage .provider-panel .attempts {
+  padding-bottom: 6px;
+}
+.apiPage .responseArea .opTree .treegrid {
+  height: clamp(182px, calc(100dvh - 696px), 400px);
+}
+@container (max-width:580px) {
+  .apiPage .responseArea .opTree .treegrid {
+    height: 420px;
+  }
+  .apiPage .opHead:has(.statusTabs) .opActions,
+  .apiPage .opHead:has(.statusTabs) .opActions .button {
+    min-height: 36px;
+  }
+  .apiPage .workspacePanel .queryFields > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .apiPage .queryFields label:last-child {
+    grid-column: auto;
+  }
+  .apiPage .queryFields :is(input, select) {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .apiPage .queryFields select {
+    --arrow-space: 18px;
+  }
+  .apiPage .requestArea {
+    gap: 9px;
+  }
+  .apiPage .requestLine {
+    --control-height: 40px;
+  }
+  .apiPage .responseArea {
+    gap: 8px;
+  }
+  .apiPage .requestPreview {
+    font-size: 11px;
+  }
+  .apiPage .workspacePanel .queryFields legend {
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+}
+@container (max-width:305px) {
+  .apiPage .workspacePanel .queryFields > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .apiPage .workspacePanel .queryFields label:last-child {
+    grid-column: 1/-1;
+  }
+  .apiPage .workspacePanel .queryFields label:last-child:only-child {
+    grid-column: auto;
+  }
+}

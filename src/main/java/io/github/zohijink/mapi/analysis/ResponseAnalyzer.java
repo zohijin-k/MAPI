@@ -10,6 +10,8 @@ import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import java.util.Set;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
@@ -69,6 +71,52 @@ public class ResponseAnalyzer {
             "error","code","message","time","timestamp","data","items","total","count","ok",
             "apps","id","scope","label","task","platforms","memory","minGb","recommendedGb","diskFreeGb",
             "os","source","sources","checkedAt","name","url","type","value","details","healthy");
+
+    // A display-only projection for the initiating POST. Never serialize upstream text or arbitrary keys.
+    private static final Set<String> EXTRA = Set.of("users","station","temperature","humidity","windSpeed","alert");
+    private static final Set<String> MEASURES = Set.of("temperature","humidity","windSpeed","count","total",
+            "pageNo","numOfRows","totalCount","uptime_seconds","resultCode","returnReasonCode","obsrValue");
+
+    public JsonNode preview(byte[] bytes, String format) {
+        try {
+            var root = "XML".equals(format) ? new SafeXml().parse(bytes) : readJson(bytes);
+            return project(root,"",0,new int[]{MAX_NODES});
+        } catch (JacksonException | javax.xml.stream.XMLStreamException ignored) {
+            return null;
+        }
+    }
+
+    private JsonNode project(JsonNode node,String field,int depth,int[] left) {
+        var factory=JsonNodeFactory.instance;
+        var mask=factory.stringNode("•••");
+        if (--left[0]<0 || depth>MAX_DEPTH) return mask;
+        if (node.isObject()) {
+            var out=factory.objectNode();
+            for (var pair:node.properties()) {
+                var key=pair.getKey();
+                if (left[0]<=0) { out.set("masked",mask); break; }
+                if (PUBLIC_FIELDS.contains(key) || ProviderAnalyzer.FIELDS.contains(key) || EXTRA.contains(key))
+                    out.set(key,project(pair.getValue(),key,depth+1,left));
+                else out.set("masked",mask);
+            }
+            return out;
+        }
+        if (node.isArray()) {
+            var out=factory.arrayNode();
+            for (var item:node) {
+                if (left[0]<=0) { out.add(mask); break; }
+                out.add(project(item,field,depth+1,left));
+            }
+            return out;
+        }
+        if (node.isNull() || node.isBoolean()) return node;
+        String value=node.asString();
+        if (field.equals("status") && value.matches("(?i)ok|up|down|healthy|unhealthy|error")
+                || field.equals("service") && value.equals("MAPI")
+                || field.equals("dataType") && value.matches("(?i)xml|json")
+                || MEASURES.contains(field) && value.matches("-?[0-9]{1,8}([.][0-9]{1,4})?")) return node;
+        return mask;
+    }
 
     public record Inspection(Shape shape, boolean healthy) {}
 

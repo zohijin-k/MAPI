@@ -356,7 +356,7 @@ async function liveScreens() {
           ".opError",
           "failure",
         ],
-        ["dashboard", ".metrics", "playground"],
+        ["test", ".workspacePanel", "api-test"],
       ]) {
         await page.goto(live + "#" + hash);
         await page.locator(sel).first().waitFor();
@@ -505,9 +505,7 @@ async function liveScreens() {
           await page.keyboard.press("Escape");
           assert.equal(await field.inputValue(), "");
         }
-        if (
-          ["overview", "services", "observations", "dashboard"].includes(hash)
-        ) {
+        if (["overview", "services", "observations", "test"].includes(hash)) {
           assert.equal(await page.locator("main h1").count(), 1);
           assert.equal(
             await page.locator("main h1").innerText(),
@@ -524,17 +522,17 @@ async function liveScreens() {
           if (hash === "overview") overviewHeader = bounds;
           assert.deepEqual(bounds, overviewHeader, hash + " header alignment");
         }
-        if (hash === "dashboard") {
+        if (hash === "test") {
           assert.equal(
             await page
               .locator(".rail [aria-current]")
               .getAttribute("aria-label"),
             "API 테스트",
           );
-          assert.equal(await page.locator(".opHead + .playTabs a").count(), 4);
+          assert.equal(await page.locator(".opHead .statusTabs a").count(), 3);
           assert.equal(
-            await page.locator(".playTabs [aria-current]").innerText(),
-            "대시보드",
+            await page.locator(".statusTabs [aria-current]").innerText(),
+            "테스트",
           );
         }
         count++;
@@ -695,13 +693,17 @@ async function localFlow() {
   await wait(1000);
   await button("라이트 모드");
   await link("API 테스트");
-  await link("학습 가이드");
-  await page.locator(".guide").waitFor();
+  await page.locator(".workspacePanel").waitFor();
+  await link("등록 API");
+  await page.getByText("등록한 API가 없습니다.").waitFor();
+  await link("테스트 기록");
+  await page.getByText("조건에 맞는 테스트 기록이 없습니다.").waitFor();
+  await link("테스트");
   await wait(1800);
   await ctx.close();
   await page.video().saveAs(dir + "/MAPI-v2.1.webm");
   console.log(
-    "Mock registration, partial success, 503, comparison, pause and Playground PASS",
+    "Mock registration, partial success, 503, comparison, pause and API tests PASS",
   );
 }
 try {

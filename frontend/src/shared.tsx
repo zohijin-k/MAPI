@@ -95,7 +95,7 @@ export function Pager({
 
 // A table gets the space left after its toolbar and filters. Keep the pager
 // outside the measured slot so a resize never toggles the number of rows.
-export function useCapacity(max = 20) {
+export function useCapacity(max = 20, fixedRows?: string, layoutKey?: string) {
   const [element, slot] = useState<HTMLDivElement | null>(null);
   const [count, setCount] = useState<number>();
   useLayoutEffect(() => {
@@ -104,7 +104,13 @@ export function useCapacity(max = 20) {
       if (!element || !element.clientHeight) return;
       const css = getComputedStyle(element);
       const row = parseFloat(css.getPropertyValue("--row")) || 44;
-      const heading = parseFloat(css.getPropertyValue("--heading")) || 0;
+      const heading = fixedRows
+        ? parseFloat(css.getPropertyValue("--foot")) +
+          Array.from(element.querySelectorAll<HTMLElement>(fixedRows)).reduce(
+            (sum, row) => sum + row.offsetHeight,
+            0,
+          )
+        : parseFloat(css.getPropertyValue("--heading")) || 0;
       setCount(
         Math.max(
           1,
@@ -114,8 +120,10 @@ export function useCapacity(max = 20) {
     }
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    if (fixedRows && element.firstElementChild)
+      observer.observe(element.firstElementChild);
     measure();
     return () => observer.disconnect();
-  }, [max, element]);
+  }, [max, element, fixedRows, layoutKey]);
   return [slot, count ?? 4, count !== undefined] as const;
 }

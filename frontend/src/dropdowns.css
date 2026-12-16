@@ -7,8 +7,7 @@
 }
 select,
 option,
-optgroup,
-.recent-menu {
+optgroup {
   text-align: center;
 }
 select {
@@ -32,79 +31,6 @@ select:disabled {
   cursor: default;
   opacity: 0.6;
 }
-.quick {
-  anchor-name: --recent-trigger;
-}
-.opHead .quick:has(+ :popover-open) {
-  background: var(--active);
-  color: var(--brand);
-}
-.recent-menu {
-  margin: 0;
-  position: fixed;
-  inset: calc(var(--bar) + 4px) max(12px, (100% - 1200px) / 2) auto auto;
-  width: min(290px, 100vw - 24px);
-  max-height: min(420px, 100dvh - var(--bar) - 16px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 6px;
-  color: var(--ink);
-  background: var(--page);
-  border: 1px solid var(--menu-line);
-  border-radius: 14px;
-  box-shadow: var(--menu-shadow);
-}
-@supports (position-anchor: --recent-trigger) {
-  .recent-menu {
-    position-anchor: --recent-trigger;
-    right: min(anchor(right), max(8px, 100vw - var(--rail-width) - 298px));
-    top: calc(anchor(bottom) + 9px);
-  }
-}
-.recent-menu b,
-.recent-menu p {
-  display: block;
-  font-size: 12px;
-  padding: 9px 11px;
-  color: var(--muted);
-}
-.recent-menu b {
-  border-bottom: 1px solid var(--line);
-  margin: 0 4px 4px;
-}
-.recent-menu b small {
-  margin-left: 8px;
-  font-weight: 400;
-}
-.recent-menu a {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 32px;
-  align-items: center;
-  min-height: 40px;
-  font-size: 14px;
-  padding: 7px 11px;
-  border-radius: 8px;
-}
-.recent-menu a span {
-  grid-column: 2;
-  overflow-wrap: anywhere;
-}
-.recent-menu a small {
-  justify-self: end;
-}
-.recent-menu small {
-  white-space: nowrap;
-}
-.recent-menu a:is(:hover, :focus-visible) {
-  background: var(--hover);
-  color: var(--brand);
-  outline-offset: -2px;
-}
-.recent-menu a[aria-current] {
-  color: var(--brand);
-  background: var(--active);
-  font-weight: 600;
-}
 /* Keep browser selection, typeahead, form submission and popup positioning. */
 @supports (appearance: base-select) and selector(::picker(select)) {
   select,
@@ -124,14 +50,6 @@ select:disabled {
     padding-inline: 13px var(--arrow-space);
     text-align: left;
     text-align-last: left;
-  }
-  .app main select {
-    --arrow-space: 24px;
-    padding-inline: var(--arrow-space);
-  }
-  .app .chart-tools select {
-    --arrow-space: 19px;
-    --arrow-size: 14px;
   }
   select::before,
   select::picker-icon {
@@ -260,71 +178,5 @@ select:disabled {
     background: var(--active);
     outline-color: transparent;
     font-weight: 600;
-  }
-  select[name="method"] option {
-    font-family: ui-monospace, monospace;
-    font-size: 13px;
-  }
-  .dashboard-controls > select::picker(select) {
-    width: clamp(230px, 22vw, 290px);
-  }
-  .dashboard-range select {
-    width: 108px;
-  }
-  .chart-tools select {
-    width: 96px;
-  }
-  .history header select {
-    width: 147px;
-  }
-  @media (max-width: 740px) {
-    .app main select {
-      --arrow-space: 18px;
-      --arrow-size: 14px;
-    }
-    .app .chart-tools select,
-    .app .dashboard-controls select {
-      --arrow-space: 17px;
-      --arrow-size: 13px;
-      padding-inline-start: 5px;
-    }
-    select::picker(select) {
-      max-height: min(306px, 45dvh);
-    }
-    option {
-      font-size: 13px;
-      min-height: 42px;
-    }
-    .history header select {
-      width: 118px;
-    }
-    .dashboard-range select {
-      width: 84px;
-    }
-    .chart-tools select {
-      width: 83px;
-    }
-    .dashboard-controls > select::picker(select) {
-      width: min(220px, 100vw - 108px);
-    }
-  }
-  @media (max-width: 380px) {
-    .history header select {
-      width: 108px;
-    }
-    .dashboard-range select {
-      width: 79px;
-    }
-  }
-  @media (min-width: 351px) and (max-width: 420px) {
-    .app .dashboard-range select {
-      width: 78px;
-    }
-    .app .dashboard-controls button {
-      padding-inline: 3px;
-    }
-    .app .dashboard-controls .reset {
-      padding-inline: 0;
-    }
   }
 }

@@ -3,6 +3,7 @@ package io.github.zohijink.mapi.monitor;
 import io.github.zohijink.mapi.analysis.ResponseAnalyzer;
 import io.github.zohijink.mapi.client.MonitorCatalog;
 import io.github.zohijink.mapi.service.CallBudget;
+import io.github.zohijink.mapi.client.ExternalApiClient;
 import java.util.*;
 import java.time.*;
 import java.sql.Timestamp;
@@ -55,7 +56,56 @@ public class Observer {
         return ticket;
     }
 
-    private Plan reserve(long id, boolean auto) {
+    public record TestRoute(long id, String name, MonitorCatalog.Route route) {}
+
+    // Only verified non-web routes already approved for unattended reads can be reused.
+    public Map<String,TestRoute> testTargets() {
+        var targets = new LinkedHashMap<String,TestRoute>();
+        var routes = catalog.routes();
+        db.query("""
+                select e.id,p.name,s.environment,s.origin,e.path,e.kind from monitored_endpoint e
+                join monitored_service s on s.id=e.service_id join monitor_project p on p.id=s.project_id
+                where s.state='ACTIVE' and e.verified and e.kind in ('JSON','HEALTH','API_JSON') order by e.id
+                """, rs -> {
+            var env=rs.getString("environment");
+            var origin=rs.getString("origin");
+            var path=rs.getString("path");
+            var kind=rs.getString("kind");
+            for (var r: routes) {
+                if (r.automatic() && r.environment().equals(env) && r.origin().equals(origin)
+                        && r.path().equals(path) && r.kind().equals(kind)) {
+                    long id=rs.getLong("id");
+                    targets.put("monitor-"+id,new TestRoute(id,rs.getString("name"),r));
+                }
+            }
+        });
+        return targets;
+    }
+
+    // Share reservations and cooldowns, but leave verification, schedule and history untouched.
+    public ExternalApiClient.Result test(TestRoute target) {
+        if (!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.CONFLICT,"동시 호출 한도에 도달했습니다.");
+        try {
+            var plan=tx.execute(status -> reserve(target.id,false,target.route));
+            long delay=0;
+            try {
+                var result=catalog.read(plan.route);
+                delay=cooldown(result);
+                return result;
+            } finally {
+                budget.finish(plan.ticket,delay,plan.ticket.used()>=plan.ticket.limit());
+            }
+        } finally {
+            slots.release();
+        }
+    }
+
+    private static long cooldown(ExternalApiClient.Result result) {
+        String retry=result.headers().get("Retry-After");
+        return retry!=null ? Math.max(1,Long.parseLong(retry)) : Objects.equals(result.status(),429) ? 60 : 0;
+    }
+
+    private Plan reserve(long id, boolean auto, MonitorCatalog.Route test) {
         var r = db.queryForList("""
                 select s.*,e.observation_type,e.path,e.kind,e.verified,e.minutes,e.due<=clock_timestamp() as ready
                 from monitored_service s join monitored_endpoint e on e.service_id=s.id
@@ -66,10 +116,12 @@ public class Observer {
         if (!"ACTIVE".equals(r.get("state")) || (auto && (!route.automatic() || !(boolean)r.get("automatic")
                 || !(boolean)r.get("verified") || (int)r.get("minutes")==0 || !Boolean.TRUE.equals(r.get("ready")))))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"현재 관측을 실행할 수 없습니다.");
+        if (test!=null && (!test.equals(route) || !route.automatic() || route.kind().equals("WEB")
+                || !(boolean)r.get("verified"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if (auto) requireRunning();
         var ticket = charge(id,route,null);
         // A restart skips missed ticks. Advance the due date only with a committed reservation.
-        db.update("""
+        if (test==null) db.update("""
                 update monitored_endpoint set due=clock_timestamp()+minutes*interval '1 minute'
                 where id=? and minutes>0 and ?
                 """,id,r.get("automatic"));
@@ -79,7 +131,7 @@ public class Observer {
     public long check(long id, boolean auto) {
         if (!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.CONFLICT,"동시 관측 한도에 도달했습니다.");
         try {
-            Plan plan = tx.execute(status -> reserve(id,auto));
+            Plan plan = tx.execute(status -> reserve(id,auto,null));
             return execute(id, auto, plan);
         } finally {
             slots.release();
@@ -115,8 +167,7 @@ public class Observer {
                 // Keep the first response if the reservation cannot be extended.
             }
         }
-        String retry = result.headers().get("Retry-After");
-        long delay = retry!=null ? Math.max(1,Long.parseLong(retry)) : Objects.equals(result.status(),429) ? 60 : 0;
+        long delay = cooldown(result);
         var finalTicket = ticket;
         String failure = result.failure();
         boolean web = route.kind().equals("WEB");

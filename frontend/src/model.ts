@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 export type Catalog = {
-  demo: boolean;
+  projects: Record<string, string>;
   targets: Record<string, string>;
   previews: Record<string, Record<string, string>>;
 };
@@ -69,12 +69,6 @@ export type Run = {
     bodyComplete: boolean;
   };
 };
-export type Stats = {
-  registered: number;
-  calls: number;
-  succeeded: number;
-  averageMs: number | null;
-};
 export type Diff = {
   before: Run;
   after: Run;
@@ -86,7 +80,7 @@ export type Diff = {
 export const labels: Record<string, string> = {
   tago: "국토교통부 · 주변 버스정류소",
   kma: "기상청 · 초단기실황",
-  stations: "기상 관측 · 구조 변경",
+  stations: "기상 관측",
   ok: "중첩 JSON",
   array: "배열",
   delay: "지연 응답",
@@ -109,6 +103,7 @@ export const labels: Record<string, string> = {
   error: "503 서비스 중지",
 };
 export const explain: Record<string, string> = {
+  UNHEALTHY: "상태 응답이 정상 범위를 벗어났습니다.",
   TIMEOUT: "제한 시간 안에 수신을 마치지 못했습니다.",
   NETWORK_ERROR: "연결이 끊겼거나 올바른 HTTP 응답을 받지 못했습니다.",
   HTTP_ERROR: "대상 서버가 2xx 외의 상태를 반환했습니다.",
@@ -151,7 +146,7 @@ export async function request<T>(
                   ? err.message
                   : "변경 사항을 새로고침해 주세요."
                 : r.status === 400
-                  ? "입력값, 허용된 파라미터와 인증정보 포함 여부를 확인하세요."
+                  ? "입력값, 허용된 파라미터와 인증정보·연락처 포함 여부를 확인하세요."
                   : "요청을 처리하지 못했습니다.";
     throw new Error(
       `${r.status} · ${message}` +

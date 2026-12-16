@@ -28,7 +28,9 @@ public class ProviderExecution {
         this.analyzer = analyzer;
     }
 
-    public ApiExecution run(ApiResponse api, Provider provider, URI target, Parameters parameters) {
+    public record Received(ApiExecution row, byte[] bytes) {}
+
+    public Received run(ApiResponse api, Provider provider, URI target, Parameters parameters) {
         var plan = provider.plan(target, parameters, Instant.now());
         String query = plan.url().getRawQuery();
         var ticket = budget.reserve(provider.id, query, null);
@@ -78,7 +80,7 @@ public class ProviderExecution {
         var observation = new Observation(Map.of("Accept", plan.accept()), result.headers(),
                 result.bytes().length, result.failure() == null, analysis.shape(), analysis.format(),
                 api.name(), api.target(), plan.url().toASCIIString(), report);
-        return new ApiExecution(api.id(), api.method(), start, result.response(),
-                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin), result.status(), failure, observation);
+        return new Received(new ApiExecution(api.id(), api.method(), start, result.response(),
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin), result.status(), failure, observation), result.bytes());
     }
 }

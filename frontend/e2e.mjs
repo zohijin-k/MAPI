@@ -1,170 +1,137 @@
+import { check, get } from "./browser.mjs";
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
-import { chromium } from "playwright";
-
-const base =
-  "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18083) + "/";
-async function get(path) {
-  const r = await fetch(base + "api/" + path);
-  assert.equal(r.status, 200);
-  return r.json();
-}
-assert.equal((await get("catalog")).demo, true);
-const before = await get("dashboard");
-const directory = process.env.SCREEN_DIR || "../build/browser";
-await mkdir(directory, { recursive: true });
-const browser = await chromium.launch({
-  channel: process.env.BROWSER_CHANNEL || "chrome",
-  headless: true,
-});
-const errors = [];
-try {
-  const page = await browser.newPage({
-    viewport: { width: 1440, height: 960 },
-    locale: "ko-KR",
-  });
-  page.setDefaultTimeout(6000);
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
-  });
-  await page.route("**/*", (route) =>
-    route.request().url().startsWith(base) ? route.continue() : route.abort(),
-  );
-  const by = (role, name) => page.getByRole(role, { name, exact: true });
-  const click = async (role, name) => by(role, name).click();
-  const wait = async (text) =>
-    page.getByText(text, { exact: true }).first().waitFor();
-  async function shot(file) {
-    await page.evaluate(() => document.fonts.ready);
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      true,
-      file + " overflow",
-    );
-    await page.screenshot({
-      path: directory + "/" + file + ".png",
-      fullPage: true,
-    });
-  }
-  await page.goto(base + "#dashboard");
-  await wait("최근 호출");
-  assert.equal(
-    await page.locator(".metrics strong").nth(1).innerText(),
-    before.calls + " 건",
-  );
-  await shot("dashboard");
-  await click("link", "API 라이브러리");
-  await page.locator("table,.empty:not([role=status])").first().waitFor();
-  await shot("library");
-  await click("link", "API 등록");
-  await page.getByLabel("서비스명").fill("기상 관측 실습");
-  await page.getByLabel("엔드포인트").selectOption("stations");
-  await page.getByLabel("pageNo").fill("1");
-  await page.getByLabel("numOfRows").fill("10");
-  await page.getByLabel("_type").selectOption("json");
-  await shot("register");
-  await click("button", "저장");
-  await page.waitForURL(/#api\/\d+$/);
-  await wait("요청 설정");
-  const id = Number(page.url().split("/").at(-1));
-  await click("link", "수정");
-  await page.waitForURL(/#edit\/\d+$/);
-  await page.getByLabel("설명").fill("페이지에 따른 필드와 타입 비교");
-  await click("button", "저장");
-  await page.waitForURL(/#api\/\d+$/);
-  await wait("페이지에 따른 필드와 타입 비교");
-  for (const number of [1, 2]) {
-    await click("link", "실행 준비");
-    await page.getByLabel("pageNo").fill(String(number));
-    if (number === 2) await shot("execution");
-    await click("button", "요청 전송");
-    await wait("노드 상세");
-    await page.getByText("temperature", { exact: true }).click();
-    await wait('$["response"]["body"]["items"][0]["temperature"]');
-    await wait(number === 1 ? "BigDecimal · 범위 확인" : "String");
-    if (number === 2) {
-      await shot("explorer");
-      await click("button", "요청·응답 헤더");
-      await wait("Content-Length");
-      await shot("headers");
+await check(
+  async ({ page, go, shot, button, link }) => {
+    async function inspectTemperature() {
+      const field = page.getByText("temperature", { exact: true });
+      await page.locator(".node").first().waitFor();
+      for (let i = 0; i < 12 && !(await field.count()); i++)
+        await page.locator(".tree-foot").getByText("다음").click();
+      await field.click();
+      await page
+        .locator(".inspector")
+        .getByText("temperature", { exact: false })
+        .waitFor();
     }
-    await click("link", "API 상세");
-    await wait("요청 설정");
-  }
-  await page.getByRole("checkbox").nth(1).waitFor();
-  await shot("detail");
-  await click("link", "테스트 기록");
-  const boxes = page.getByRole("checkbox");
-  await boxes.nth(0).check();
-  await boxes.nth(1).check();
-  await shot("history");
-  await click("button", "응답 비교 (2/2)");
-  await wait("타입 변경");
-  await wait("미관찰");
-  await wait("추가");
-  await shot("comparison");
-  await click("button", "최근 등록 API");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
-  await wait("타입 변경");
-  await shot("mobile-comparison");
-  await page.goto(base + "#api/" + id);
-  await click("link", "실행 준비");
-  await click("button", "요청 전송");
-  await wait("노드 상세");
-  await page.getByText("temperature", { exact: true }).click();
-  await shot("mobile-explorer");
-  await click("link", "API 상세");
-  await click("link", "수정");
-  await page.waitForURL(/#edit\/\d+$/);
-  await page.getByLabel("엔드포인트").selectOption("slow");
-  await click("button", "저장");
-  await page.waitForURL(/#api\/\d+$/);
-  await click("link", "실행 준비");
-  await click("button", "요청 전송");
-  await wait("응답 대기 중…");
-  assert.equal(await page.locator("form button").isDisabled(), true);
-  await wait("TIMEOUT");
-  await click("link", "API 상세");
-  await click("link", "수정");
-  await page.waitForURL(/#edit\/\d+$/);
-  await page.getByLabel("엔드포인트").selectOption("quota");
-  await click("button", "저장");
-  await page.waitForURL(/#api\/\d+$/);
-  await click("link", "실행 준비");
-  await click("button", "요청 전송");
-  await wait("HTTP_ERROR");
-  await shot("mobile-error");
-  await click("link", "API 상세");
-  page.once("dialog", (d) => d.accept());
-  await click("button", "삭제");
-  await page.waitForURL("**/#library");
-  const after = await get("dashboard");
-  assert.equal(after.registered, before.registered);
-  assert.equal(after.calls, before.calls + 5);
-  assert.equal(after.succeeded, before.succeeded + 3);
-  const archived = (await get("executions?size=1"))[0];
-  assert.equal(archived.apiId, id);
-  await page.goto(base + "#result/" + archived.id);
-  await wait("삭제된 API");
-  await click("link", "테스트 기록");
-  await page.getByRole("checkbox").first().waitFor();
-  await shot("mobile-history");
-  await page.goto(base + "#dashboard");
-  await wait("최근 호출");
-  await shot("mobile-dashboard");
-  assert.equal(
-    await page.evaluate(() => localStorage.length + sessionStorage.length),
-    0,
-  );
-  assert.deepEqual(errors, []);
-  console.log("PASS", browser.version(), { before, after, errors });
-} catch (e) {
-  console.log(errors);
-  throw e;
-} finally {
-  await browser.close();
-}
+    const before = await get("dashboard");
+    const title = "관측소별 기상 정보";
+    await go("test", ".workspacePanel");
+    assert.deepEqual(await page.locator(".statusTabs a").allTextContents(), [
+      "테스트",
+      "등록 API",
+      "테스트 기록",
+    ]);
+    await link("등록 API");
+    await link("API 등록");
+    await page.getByLabel("API 이름").fill(title);
+    const endpoint = page.getByLabel("엔드포인트", { exact: true });
+    await endpoint.selectOption("ok");
+    assert.equal(await page.locator(".queryFields").count(), 0);
+    await endpoint.selectOption("stations");
+    const number = page.getByLabel("pageNo", { exact: true });
+    await number.fill("0");
+    assert.equal(await number.evaluate((e) => e.validity.rangeUnderflow), true);
+    await number.fill("1");
+    await shot("register");
+    await button("저장");
+    await page.waitForURL("**/#library");
+    const row = page.locator(".apiRow").filter({ hasText: title });
+    await row.waitFor();
+    const id = Number(
+      (await row.locator(".apiName").getAttribute("href")).split("/")[1],
+    );
+    await page.reload();
+    await page.getByLabel("API 검색").fill(title);
+    assert.equal(await page.locator(".apiName").count(), 1);
+    await button(title + " 관리");
+    await link("수정");
+    await page.getByLabel("설명 (선택)").fill("관측값 조회");
+    await button("저장");
+    await page.waitForURL("**/#library");
+    await row.waitFor();
+    assert.equal((await get("apis/" + id)).description, "관측값 조회");
+    await row.getByText("테스트", { exact: true }).click();
+    for (const n of [1, 2]) {
+      await number.fill(String(n));
+      await button("요청 전송");
+      await page.locator(".codeView").waitFor();
+      await button("복사");
+      await page.getByText("복사됨", { exact: true }).waitFor();
+      const payload = JSON.parse(
+        await page.evaluate(() => navigator.clipboard.readText()),
+      );
+      assert.equal(payload.response.body.pageNo, n);
+      await shot("workspace");
+      await button("헤더");
+      await page.getByText("Content-Type", { exact: true }).waitFor();
+      await shot("headers");
+      await page.locator(".responseStatus").waitFor();
+      await button("구조");
+      await inspectTemperature();
+      await shot("structure");
+    }
+    await link("테스트 기록");
+    const boxes = page.locator(".runRow input");
+    await boxes.first().check();
+    assert.ok(await boxes.nth(2).isDisabled());
+    await boxes.nth(1).check();
+    await button("비교 2/2");
+    for (const label of ["타입 변경", "미관찰", "추가"])
+      await page.getByText(label, { exact: true }).first().waitFor();
+    await shot("comparison");
+    await buttonOrLinkReverse();
+    async function buttonOrLinkReverse() {
+      const old = page.url().split("/").slice(-2);
+      await link("순서 바꾸기");
+      await page.waitForURL("**/#compare/" + old[1] + "/" + old[0]);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await page.locator(".diff").waitFor();
+    await shot("mobile-comparison");
+    await go("execute/" + id, ".requestArea");
+    await button("요청 전송");
+    await page.locator(".responseStatus").waitFor();
+    await button("구조");
+    await inspectTemperature();
+    await shot("mobile-structure");
+    for (const [target, error] of [
+      ["slow", "TIMEOUT"],
+      ["large", "BODY_TOO_LARGE"],
+    ]) {
+      await go("edit/" + id, ".apiDialog");
+      await endpoint.selectOption(target);
+      await button("저장");
+      await page.waitForURL("**/#library");
+      await row.waitFor();
+      await row.getByText("테스트", { exact: true }).click();
+      await button("요청 전송");
+      if (target === "slow") {
+        await page.getByText("응답 대기 중…").waitFor();
+        assert.ok(
+          await page.getByRole("button", { name: "전송 중…" }).isDisabled(),
+        );
+      }
+      await page.getByText(error, { exact: true }).waitFor();
+      await shot(target);
+    }
+    await link("등록 API");
+    await button(title + " 관리");
+    await button("삭제");
+    await page.getByRole("dialog").getByText("삭제", { exact: true }).click();
+    await row.waitFor({ state: "detached" });
+    const after = await get("dashboard");
+    assert.equal(after.calls, before.calls + 5);
+    assert.equal(after.succeeded, before.succeeded + 3);
+    assert.equal(after.registered, before.registered);
+    const [archived] = await get("executions");
+    assert.equal(archived.apiId, id);
+    await go("result/" + archived.id, ".recordPanel");
+    await page.getByText("삭제된 API").waitFor();
+    assert.equal(await page.getByText("다시 테스트").count(), 0);
+    console.log(
+      "PASS API CRUD, reload, supported parameters, POST execution, protected copy, headers, structure, comparison, timeout, partial response, archive",
+    );
+  },
+  { video: process.argv.includes("--record") },
+);

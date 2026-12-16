@@ -6,7 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
-public interface ExecutionRepository extends JpaRepository<ApiExecution, Long> {
+public interface ExecutionRepository extends JpaRepository<ApiExecution, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<ApiExecution> {
     interface Dashboard {
         long getRegistered();
         long getCalls();

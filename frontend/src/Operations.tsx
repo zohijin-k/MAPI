@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Icon, RecordRow, RecordDrawer, RecordPager } from "./Records";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   type TreeNode,
   type Diff,
@@ -112,31 +107,6 @@ const short: Record<string, string> = {
   UNHEALTHY: "상태 이상",
   HTTP_ERROR: "HTTP 오류",
 };
-const icons: Record<string, string> = {
-  Overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
-  Services: "M3 4h18v6H3z M3 14h18v6H3z M6 7h1M6 17h1",
-  Playground: "M4 5h16v14H4z M8 9l3 3-3 3M13 15h3",
-  dark: "M20 14a8 8 0 0 1-10-10 8.5 8.5 0 1 0 10 10",
-  light:
-    "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
-  add: "M12 5v14M5 12h14",
-  arrow: "M9 6l6 6-6 6",
-  back: "M15 6l-6 6 6 6",
-  close: "M6 6l12 12M18 6 6 18",
-  down: "M6 9l6 6 6-6",
-  calendar:
-    "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4M17 3v4M3 10h18",
-  filter:
-    "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
-  refresh: "M20 10a8 8 0 1 0-1 7 M20 4v6h-6",
-};
-function Icon({ name }: { name: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d={icons[name]} />
-    </svg>
-  );
-}
 const links = [
   {
     route: "overview",
@@ -151,8 +121,8 @@ const links = [
     compact: "관리",
   },
   {
-    route: "dashboard",
-    icon: "Playground",
+    route: "test",
+    icon: "Test",
     label: "API 테스트",
     compact: "API",
   },
@@ -167,7 +137,7 @@ export function Rail({ page }: { page: string }) {
     ? "overview"
     : ["services", "register", "service"].includes(page)
       ? "services"
-      : "dashboard";
+      : "test";
   const [dark, set] = useState(
     document.documentElement.dataset.theme === "dark",
   );
@@ -1708,60 +1678,47 @@ function History({
               const { service: s, endpoint: e } = find(d, r),
                 checked = ids.includes(r.id);
               return (
-                <div className="runRow" key={r.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      aria-label={"실행 " + r.id + " 선택"}
-                      checked={checked}
-                      disabled={
-                        !checked &&
-                        (picked.length === 2 ||
-                          (!!picked.length &&
-                            picked[0].endpoint !== r.endpoint))
-                      }
-                      onChange={() =>
-                        pick(
-                          checked
-                            ? picked.filter((x) => x.id !== r.id)
-                            : [...picked, r],
-                        )
-                      }
-                    />
-                  </label>
-                  <a
-                    href={"#observation/" + r.id}
-                    aria-current={record?.id === r.id ? "true" : undefined}
-                    onClick={(ev) => {
-                      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)
-                        return;
-                      ev.preventDefault();
-                      move(page * capacity + index);
-                      openRecord(r);
-                    }}
-                  >
-                    <div className="runIdentity">
-                      <span
-                        title={s.project.name + " · " + s.project.environment}
-                      >
-                        <b>{s.project.name}</b> · {s.project.environment}
-                      </span>
-                      <code title={e.path}>{e.path}</code>
-                    </div>
-                    <Dot text={result(r)} />
-                    <div className="runSummary">
-                      <span title={outcome(r)}>{outcome(r)}</span>
-                      <p>
-                        {e.kind === "JSON"
-                          ? "배포 · 공개 데이터"
-                          : kinds[e.kind]}{" "}
-                        · {r.automatic ? "자동" : "수동"}
-                      </p>
-                    </div>
-                    <time>{time(r.at)}</time>
-                    <Icon name="arrow" />
-                  </a>
-                </div>
+                <RecordRow
+                  key={r.id}
+                  id={r.id}
+                  checked={checked}
+                  locked={
+                    !checked &&
+                    (picked.length === 2 ||
+                      (!!picked.length && picked[0].endpoint !== r.endpoint))
+                  }
+                  onToggle={() =>
+                    pick(
+                      checked
+                        ? picked.filter((x) => x.id !== r.id)
+                        : [...picked, r],
+                    )
+                  }
+                  href={"#observation/" + r.id}
+                  current={record?.id === r.id}
+                  open={() => {
+                    move(page * capacity + index);
+                    openRecord(r);
+                  }}
+                >
+                  <div className="runIdentity">
+                    <span
+                      title={s.project.name + " · " + s.project.environment}
+                    >
+                      <b>{s.project.name}</b> · {s.project.environment}
+                    </span>
+                    <code title={e.path}>{e.path}</code>
+                  </div>
+                  <Dot text={result(r)} />
+                  <div className="runSummary">
+                    <span title={outcome(r)}>{outcome(r)}</span>
+                    <p>
+                      {e.kind === "JSON" ? "배포 · 공개 데이터" : kinds[e.kind]}{" "}
+                      · {r.automatic ? "자동" : "수동"}
+                    </p>
+                  </div>
+                  <time>{time(r.at)}</time>
+                </RecordRow>
               );
             })
           )}
@@ -1777,31 +1734,14 @@ function History({
       )}
       <nav className="historyPages" aria-label="관측 기록 페이지">
         {pages > 0 && (
-          <div className="pager">
-            <button
-              aria-label="이전 페이지"
-              disabled={page === 0}
-              onClick={() => {
-                openRecord(undefined);
-                move((page - 1) * capacity);
-              }}
-            >
-              <Icon name="back" />
-            </button>
-            <span aria-live="polite">
-              {page + 1}/{pages}
-            </span>
-            <button
-              aria-label="다음 페이지"
-              disabled={page + 1 >= pages}
-              onClick={() => {
-                openRecord(undefined);
-                move((page + 1) * capacity);
-              }}
-            >
-              <Icon name="arrow" />
-            </button>
-          </div>
+          <RecordPager
+            page={page}
+            pages={pages}
+            go={(n) => {
+              openRecord(undefined);
+              move(n * capacity);
+            }}
+          />
         )}
       </nav>
     </>
@@ -1820,7 +1760,7 @@ function RecordPanel({
   const category = categories.find((c) => c.kind === e.kind);
   const web = e.kind === "WEB";
   const [tab, choose] = useState("개요");
-  const panel = useRef<HTMLDialogElement>(null);
+
   const detail = useData<Detail>(
     "monitor/history/" + r.id,
     tab === "응답 구조",
@@ -1829,62 +1769,20 @@ function RecordPanel({
     "monitor/history/" + r.previous + "/compare?with=" + r.id,
     tab === "변경 사항" && !!r.previous,
   );
-  useLayoutEffect(() => {
-    const el = panel.current!;
-    const wide = window.matchMedia("(min-width: 1024px)");
-    function display() {
-      if (el.open) el.close();
-      if (wide.matches) el.show();
-      else el.showModal();
-    }
-    function escape(ev: KeyboardEvent) {
-      if (
-        wide.matches &&
-        ev.key === "Escape" &&
-        !document.querySelector(":popover-open")
-      )
-        dismiss();
-    }
-    display();
-    wide.addEventListener("change", display);
-    document.addEventListener("keydown", escape);
-    return () => {
-      el.close();
-      wide.removeEventListener("change", display);
-      document.removeEventListener("keydown", escape);
-    };
-  }, []);
   return (
-    <dialog
-      className="recordPanel"
-      aria-label="관측 상세"
-      ref={panel}
-      onCancel={dismiss}
-    >
-      <header>
-        <div className="opSplit">
-          <span>관측 상세</span>
-          <button aria-label="관측 상세 닫기" onClick={dismiss}>
-            <Icon name="close" />
-          </button>
-        </div>
-        <h2>{s.project.name}</h2>
-        <p>
+    <RecordDrawer
+      label="관측 상세"
+      title={s.project.name}
+      dismiss={dismiss}
+      status={r.status}
+      ms={r.ms}
+      subtitle={
+        <>
           {s.project.environment} · {category?.title} ·{" "}
           <code title={s.project.origin + e.path}>GET {e.path}</code>
-        </p>
-      </header>
-      <div className="recordMetrics">
-        <div>
-          HTTP 상태
-          <strong data-http={r.status ? Math.floor(r.status / 100) : 0}>
-            {r.status === 200 ? "200 OK" : r.status || "응답 없음"}
-          </strong>
-        </div>
-        <div>
-          응답 시간<strong>{r.ms.toLocaleString()} ms</strong>
-        </div>
-      </div>
+        </>
+      }
+    >
       {!web && (
         <div className="recordKinds" role="group" aria-label="상세 항목">
           {["개요", "응답 구조", ...(r.previous ? ["변경 사항"] : [])].map(
@@ -1964,7 +1862,7 @@ function RecordPanel({
           </a>
         </footer>
       )}
-    </dialog>
+    </RecordDrawer>
   );
 }
 function Changes({ diff }: { diff: Diff }) {
