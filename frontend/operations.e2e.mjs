@@ -149,6 +149,22 @@ async function liveScreens() {
   const aqua = d.services.find((s) => s.project.name === "Aquadex");
   await page.goto(live + "#overview");
   await page.locator(".trafficBoard").waitFor();
+  assert.match(await page.locator(".boardControl").innerText(), /프로젝트 6개/);
+  await page.getByRole("button", { name: "자동 관측 10개" }).click();
+  const schedule = page.locator(".scheduleList a");
+  assert.equal(await schedule.count(), 10);
+  assert.equal(await schedule.filter({ hasText: "웹 접근" }).count(), 6);
+  assert.equal(await schedule.filter({ hasText: "공개 데이터" }).count(), 2);
+  assert.equal(await schedule.filter({ hasText: "상태 API" }).count(), 2);
+  assert.equal(await schedule.filter({ hasText: "EAAI" }).count(), 1);
+  const trip = schedule
+    .filter({ hasText: "TRIPICK" })
+    .filter({ hasText: "상태 API" });
+  assert.match(await trip.innerText(), /6시간/);
+  await trip.click();
+  await page.waitForURL(live + "#service/" + tr.id);
+  await page.goto(live + "#overview");
+  await page.locator(".trafficBoard").waitFor();
   await page
     .locator(".trafficTabs button")
     .filter({ hasText: "웹 접근" })
@@ -304,6 +320,37 @@ async function liveScreens() {
           );
         });
         assert.ok(pinned, width + " " + hash + " left navigation");
+        if (hash === "overview" || hash === "services") {
+          assert.equal(
+            await page.locator('a[href="#register"]').count(),
+            Number(hash === "services"),
+          );
+          await page.locator(".scheduleToggle").click();
+          const panel = page.locator("#schedule:popover-open");
+          await panel.waitFor();
+          assert.ok(
+            await panel.evaluate((el) => {
+              const b = el.getBoundingClientRect();
+              return (
+                b.left >= 0 &&
+                b.top >= 0 &&
+                b.right <= innerWidth &&
+                b.bottom <= innerHeight &&
+                [
+                  ...el.querySelectorAll(".scheduleList, .scheduleList a"),
+                ].every((x) => x.scrollWidth <= x.clientWidth + 1)
+              );
+            }),
+          );
+          if (
+            hash === "overview" &&
+            ((width === 1440 && theme === "light") ||
+              (width === 390 && theme === "dark"))
+          )
+            await shot(page, "schedule-" + width + "-" + theme);
+          await page.keyboard.press("Escape");
+          assert.equal(await panel.count(), 0);
+        }
         if (hash === "observations") {
           await checkHistoryPage(page);
           if (width === 1440 && theme === "light")
@@ -331,6 +378,12 @@ async function liveScreens() {
           ["overview", "services", "observations", "dashboard"].includes(hash)
         ) {
           assert.equal(await page.locator("main h1").count(), 1);
+          assert.equal(
+            await page.locator("main h1").innerText(),
+            await page
+              .locator(".rail [aria-current]")
+              .getAttribute("aria-label"),
+          );
           const bounds = await page
             .locator(".pageFrame > .opHead")
             .evaluate((el) => {
@@ -345,7 +398,7 @@ async function liveScreens() {
             await page
               .locator(".rail [aria-current]")
               .getAttribute("aria-label"),
-            "Playground",
+            "API 실행·분석",
           );
           assert.equal(await page.locator(".opHead + .playTabs a").count(), 4);
           assert.equal(
@@ -392,6 +445,7 @@ async function localFlow() {
   await page.locator(".opEmpty").waitFor();
   await shot(page, "empty");
   await wait(900);
+  await link("서비스 관리");
   await link("서비스 등록");
   await page.getByLabel("서비스명").fill("카탈로그 실습");
   await page.getByLabel("서비스 유형").fill("모의 서버");
@@ -407,7 +461,7 @@ async function localFlow() {
     .click();
   await page.getByText("응답 분석").waitFor();
   await wait(900);
-  await link("Overview");
+  await link("서비스 현황");
   await page.locator(".traffic[data-state=미확인]").first().waitFor();
   await shot(page, "partial");
   await wait(900);
@@ -440,7 +494,7 @@ async function localFlow() {
   await page.getByText("타입 변경").waitFor();
   await shot(page, "comparison");
   await wait(1700);
-  await link("History");
+  await link("관측 이력");
   const success = page
     .locator(".resultChoices")
     .getByRole("button", { name: "성공" });
@@ -462,7 +516,7 @@ async function localFlow() {
   await link("두 실행 비교");
   await page.getByText("미관찰").waitFor();
   await wait(900);
-  await link("Overview");
+  await link("서비스 현황");
   await button("다크 모드");
   await wait(900);
   await page.locator(".traffic").first().click();
@@ -470,11 +524,16 @@ async function localFlow() {
   await page.getByLabel("자동 주기").selectOption("60");
   await button("자동 관측 켜기");
   await page.getByText(/다음 확인/).waitFor();
-  await link("Services");
+  await link("서비스 관리");
   await button("전체 일시중지");
-  await page.getByText("전체 자동 관측 중지됨").waitFor();
+  await button("자동 관측 1개 중지됨");
+  await page.locator(".scheduleList").getByText("일시중지").waitFor();
+  assert.equal(await page.locator(".scheduleList time").count(), 0);
   await page.reload();
   await button("전체 재개");
+  await button("자동 관측 1개");
+  await page.locator(".scheduleList time").waitFor();
+  await page.keyboard.press("Escape");
   await page.locator(".serviceCard").click();
   await page.getByText(/다음 확인/).waitFor();
   await button("일시중지");
@@ -482,7 +541,7 @@ async function localFlow() {
   await page.getByText("관측 재개").waitFor();
   await wait(1000);
   await button("라이트 모드");
-  await link("Playground");
+  await link("API 실행·분석");
   await link("학습 가이드");
   await page.locator(".guide").waitFor();
   await wait(1800);

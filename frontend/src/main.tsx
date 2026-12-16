@@ -164,7 +164,7 @@ function Workspace({ route }: { route: string }) {
     <div className="app">
       <main className={"pageFrame page-" + page}>
         <PageHeader
-          title="Playground"
+          title="API 실행·분석"
           sub={
             <>
               <span className="workspaceMode">{mode}</span>
@@ -249,7 +249,7 @@ function Workspace({ route }: { route: string }) {
           </button>
           {["dashboard", "library", "history"].includes(page) && <Add />}
         </PageHeader>
-        <nav className="playTabs" aria-label="Playground">
+        <nav className="playTabs" aria-label="API 실행·분석">
           {nav.map((key) => (
             <a
               key={key}

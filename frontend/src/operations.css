@@ -76,6 +76,9 @@
 .rail nav a {
   background: var(--subtle);
 }
+.rail .compactLabel {
+  display: none;
+}
 .rail nav a:hover,
 .ops .opList > a:hover,
 .runRow:hover {
@@ -419,6 +422,11 @@
   .rail span {
     display: none;
   }
+  .rail .compactLabel {
+    display: block;
+    font-size: 11px;
+    line-height: 1;
+  }
   .opsLogo img {
     width: 22px;
   }
@@ -441,7 +449,8 @@
   .rail button {
     flex-direction: row;
   }
-  .rail span {
+  .rail span,
+  .rail .compactLabel {
     display: none;
   }
 }
@@ -872,8 +881,8 @@
   .opHead h1 {
     font-size: 20px;
   }
-  .app .opHead h1:lang(en) {
-    font-size: 18px;
+  .app .opHead h1 {
+    font-size: 17px;
   }
   .app .opHead p {
     font-size: 12px;
@@ -882,6 +891,9 @@
     width: 32px;
   }
   .app .opHead .opActions > .button svg {
+    display: none;
+  }
+  .ops .opHead a[href="#register"] svg {
     display: none;
   }
   .recent .pager button {

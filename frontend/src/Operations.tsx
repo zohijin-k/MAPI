@@ -132,7 +132,32 @@ function Icon({ name }: { name: string }) {
     </svg>
   );
 }
-const links = ["overview", "services", "observations", "dashboard"];
+const links = [
+  {
+    route: "overview",
+    icon: "Overview",
+    label: "서비스 현황",
+    compact: "현황",
+  },
+  {
+    route: "services",
+    icon: "Services",
+    label: "서비스 관리",
+    compact: "관리",
+  },
+  {
+    route: "observations",
+    icon: "History",
+    label: "관측 이력",
+    compact: "이력",
+  },
+  {
+    route: "dashboard",
+    icon: "Playground",
+    label: "API 실행·분석",
+    compact: "API",
+  },
+];
 export function Rail({ page }: { page: string }) {
   const section =
     page === "overview"
@@ -154,16 +179,17 @@ export function Rail({ page }: { page: string }) {
         </picture>
       </a>
       <nav aria-label="주 메뉴">
-        {["Overview", "Services", "History", "Playground"].map((name, i) => (
+        {links.map(({ route, icon, label, compact }, i) => (
           <a
-            key={name}
-            aria-label={name}
-            title={name}
-            href={"#" + links[i]}
+            key={route}
+            aria-label={label}
+            title={label}
+            href={"#" + route}
             aria-current={section === i ? "page" : undefined}
           >
-            <Icon name={name} />
-            <span>{name}</span>
+            <Icon name={icon} />
+            <span>{label}</span>
+            <span className="compactLabel">{compact}</span>
           </a>
         ))}
       </nav>
@@ -262,6 +288,67 @@ function automation(d: Data, s: Entry, e: Endpoint) {
   if (!s.automatic || !e.minutes) return "자동 꺼짐";
   return d.paused ? "자동 일시중지" : "자동 " + e.minutes + "분";
 }
+function Schedule({
+  entries,
+  paused,
+}: {
+  entries: ReturnType<typeof targets>;
+  paused: boolean;
+}) {
+  return (
+    <section id="schedule" popover="auto" aria-label="자동 관측 일정">
+      <header>
+        <h2>자동 관측 경로 {entries.length}개</h2>
+        <small>한국 시간</small>
+        <button
+          popoverTarget="schedule"
+          popoverTargetAction="hide"
+          aria-label="닫기"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="scheduleColumns" aria-hidden="true">
+        <span>프로젝트</span>
+        <span>관측 대상</span>
+        <span>주기</span>
+        <span>다음 확인</span>
+      </div>
+      <div className="scheduleList">
+        {entries.map(({ s, e }) => {
+          const waiting = s.blocked && Date.parse(s.blocked) > Date.now();
+          const address = s.project.origin + e.path;
+          return (
+            <a key={e.id} href={"#service/" + s.id} title={address}>
+              <span>
+                <strong>{s.project.name}</strong>
+                <small>{s.project.environment}</small>
+              </span>
+              <span>
+                {e.kind === "WEB" ? "웹 접근" : kinds[e.kind]}
+                <code>{e.path}</code>
+              </span>
+              <span>
+                {e.minutes % 60 ? e.minutes + "분" : e.minutes / 60 + "시간"}
+              </span>
+              <span>
+                {paused ? (
+                  "일시중지"
+                ) : waiting ? (
+                  "호출 대기"
+                ) : e.due ? (
+                  <time dateTime={e.due}>{time(e.due).slice(0, 11)}</time>
+                ) : (
+                  "예약 대기"
+                )}
+              </span>
+            </a>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 function Index({
   d,
   all,
@@ -286,17 +373,28 @@ function Index({
         : state(s) === t,
     );
   const enabled = targets(d.services).filter(
-    ({ s, e }) => s.automatic && e.minutes && policyFor(d, s, e)?.automatic,
-  ).length;
+    ({ s, e }) =>
+      s.state === "ACTIVE" &&
+      s.automatic &&
+      e.minutes &&
+      policyFor(d, s, e)?.automatic,
+  );
   const checks = targets(list.flat());
   const control = (
     <>
-      <span>
-        {d.paused ? "전체 자동 관측 중지됨" : "자동 관측 " + enabled + "개"}
-      </span>
-      <button onClick={() => act("automation", { paused: !d.paused }, "PUT")}>
-        {d.paused ? "전체 재개" : "전체 일시중지"}
-      </button>
+      {enabled.length ? (
+        <button className="scheduleToggle" popoverTarget="schedule">
+          자동 관측 {enabled.length}개{d.paused && " 중지됨"}{" "}
+          <Icon name="down" />
+        </button>
+      ) : (
+        <span>자동 관측 0개</span>
+      )}
+      {(enabled.length > 0 || d.paused) && (
+        <button onClick={() => act("automation", { paused: !d.paused }, "PUT")}>
+          {d.paused ? "전체 재개" : "전체 일시중지"}
+        </button>
+      )}
     </>
   );
   return (
@@ -306,25 +404,35 @@ function Index({
         sub={
           all ? (
             "프로젝트별 관측 대상과 자동 실행 설정을 관리합니다."
-          ) : enabled || d.paused ? (
-            <span className="boardControl">{control}</span>
           ) : (
-            "경로별 마지막 관측 결과 · 한국 시간"
+            <span className="boardControl">
+              프로젝트 {list.length}개 <span aria-hidden="true">·</span>{" "}
+              {control}
+            </span>
           )
         }
       >
         <button aria-label="목록 새로고침" onClick={reload}>
           <Icon name="refresh" />
         </button>
-        <a href="#register" className="button primary">
-          <Icon name="add" />
-          서비스 등록
-        </a>
+        {all && (
+          <a href="#register" className="button primary">
+            <Icon name="add" />
+            서비스 등록
+          </a>
+        )}
       </PageHeader>
+      {enabled.length > 0 && <Schedule entries={enabled} paused={d.paused} />}
       {!list.length ? (
         <Empty>
           <h2>표시할 서비스가 없습니다</h2>
-          <p>서비스를 등록한 뒤 첫 경로를 수동으로 확인하세요.</p>
+          {all ? (
+            <p>서비스를 등록한 뒤 첫 경로를 수동으로 확인하세요.</p>
+          ) : (
+            <a className="link" href="#services">
+              서비스 관리로 이동
+            </a>
+          )}
         </Empty>
       ) : !all ? (
         checks.length ? (
@@ -642,12 +750,13 @@ function Service({ d, s, act }: { d: Data; s: Entry; act: Action }) {
           환경·주소 추가
         </a>
         <a className="button primary" href={"#observations/" + s.id}>
-          History · 프로젝트 이력
+          프로젝트 관측 이력
         </a>
       </PageHeader>
       {d.paused && (
         <p>
-          전체 자동 관측이 일시중지되었습니다. Services에서 재개할 수 있습니다.
+          전체 자동 관측이 일시중지되었습니다. 서비스 관리에서 재개할 수
+          있습니다.
         </p>
       )}
       {envs.map((env) => {

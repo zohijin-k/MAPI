@@ -4,8 +4,9 @@
 }
 .boardControl {
   display: inline-flex;
-  gap: 12px;
+  gap: 7px;
   align-items: center;
+  flex-wrap: wrap;
 }
 .ops .boardControl button {
   --control-height: 22px;
@@ -14,6 +15,154 @@
   padding: 0;
   font-size: inherit;
   color: var(--brand);
+}
+.ops .scheduleToggle {
+  anchor-name: --schedule;
+  gap: 2px;
+}
+.ops .scheduleToggle svg {
+  width: 15px;
+  height: 15px;
+}
+.ops:has(#schedule:popover-open) .scheduleToggle svg {
+  transform: rotate(180deg);
+}
+.boardControl .scheduleToggle + button {
+  color: var(--muted);
+  font-weight: 500;
+  margin-left: 6px;
+}
+.boardControl button:hover:enabled {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#schedule {
+  --panel: min(590px, 100vw - 24px);
+  position: fixed;
+  margin: auto;
+  inset: 0;
+  width: var(--panel);
+  max-height: calc(100dvh - 28px);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--page);
+  color: var(--ink);
+  box-shadow: var(--menu-shadow);
+  padding: 0;
+  font-size: 14px;
+}
+#schedule:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+@supports (position-anchor: --schedule) {
+  @media (min-width: 741px) and (min-height: 680px) {
+    #schedule {
+      position-anchor: --schedule;
+      margin: 0;
+      inset: auto;
+      top: clamp(12px, calc(anchor(bottom) + 8px), 210px);
+      left: clamp(12px, anchor(left), calc(100vw - var(--panel) - 12px));
+      max-height: calc(100dvh - 228px);
+    }
+  }
+}
+#schedule header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 10px 18px;
+}
+#schedule h2 {
+  font-size: 17px;
+  letter-spacing: 0.01em;
+}
+#schedule header small {
+  margin: 0 auto 0 8px;
+}
+#schedule header button {
+  --control-height: 32px;
+  width: 32px;
+  padding: 0;
+  border: none;
+  color: var(--muted);
+}
+.scheduleList {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.scheduleColumns,
+.scheduleList a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 56px 100px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+}
+.scheduleColumns {
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: 13px;
+}
+.scheduleList a {
+  line-height: 1.35;
+  outline-offset: -3px;
+}
+.scheduleList a + a {
+  border-top: 1px solid var(--line);
+}
+.scheduleList a:hover {
+  background: var(--hover);
+}
+.scheduleList :is(small, code) {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.scheduleColumns span:last-child,
+.scheduleList span:last-child {
+  text-align: right;
+}
+@media (max-width: 590px) {
+  .scheduleColumns {
+    display: none;
+  }
+  .scheduleList a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 8px 14px;
+    gap: 2px 8px;
+    font-size: 13px;
+  }
+  .scheduleList span:nth-child(2) {
+    grid-area: 2 / 1 / 3 / -1;
+    color: var(--muted);
+  }
+  .scheduleList span:nth-child(3) {
+    grid-area: 1 / 2;
+    text-align: right;
+  }
+  .scheduleList span:last-child {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .scheduleList time::before {
+    content: "다음 확인 ";
+  }
+  .scheduleList :is(small, code) {
+    display: inline;
+    margin-left: 6px;
+  }
+}
+@media (max-width: 380px) {
+  .boardControl {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .boardControl .scheduleToggle + button {
+    margin-left: 0;
+  }
 }
 .overviewSlot {
   --strip: 64px;
