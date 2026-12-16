@@ -210,7 +210,10 @@ select:disabled {
     display: block;
     padding-block: 10px;
   }
-  .endpointFilter option span {
+  .endpointFilter [data-environment]::after {
+    content: " · " attr(data-environment);
+  }
+  .endpointFilter [data-origin] {
     display: block;
     margin-top: 3px;
     font-size: 12px;
@@ -218,7 +221,7 @@ select:disabled {
     color: var(--muted);
     word-break: break-all;
   }
-  .endpointFilter option span::before {
+  .endpointFilter [data-origin]::before {
     content: attr(data-origin);
   }
   optgroup {

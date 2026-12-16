@@ -57,10 +57,12 @@ public class Observations {
     }
 
     public List<Summary> list(Long project, String environment, String type, Long service, Long endpoint, String result, Instant from, Instant until,
-                              boolean ascending, int page) {
-        if (page < 0 || page > 100000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+                              boolean ascending, int page, int size, Long maxId) {
+        if (page < 0 || page > 100000 || size < 1 || size > 30 || (maxId != null && maxId < 0))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var sql = new StringBuilder("select o.* from monitor_history o where true");
         var params = new ArrayList<Object>();
+        if (maxId != null) { sql.append(" and o.id<=?"); params.add(maxId); }
         if (project != null) { sql.append(" and project_id=?"); params.add(project); }
         if (environment != null) { sql.append(" and environment=?"); params.add(environment); }
         if (type != null) { sql.append(" and observation_type=?"); params.add(type); }
@@ -76,8 +78,10 @@ public class Observations {
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         });
         sql.append(ascending ? " order by requested_at,o.id" : " order by requested_at desc,o.id desc");
-        params.add(page*30);
-        return db.query(sql + " limit 31 offset ?", Observations::summary, params.toArray());
+        // One lookahead row signals another page without a separate count query.
+        params.add(size + 1);
+        params.add(page * size);
+        return db.query(sql + " limit ? offset ?", Observations::summary, params.toArray());
     }
 
     long store(Summary s, Shape shape) {

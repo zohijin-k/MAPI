@@ -133,6 +133,30 @@ class MonitorTests {
     }
 
     @Test
+    void historyPagesKeepTheirBoundaryWhenAnotherRunArrives() throws Exception {
+        db.update("""
+                insert into observation(endpoint_id, requested_at, automatic, status, duration_ms,
+                    bytes_read, complete, attempts, scope_changed)
+                select ?, now(), false, 200, 1, 0, true, 1, false from generate_series(1,32)
+                """, endpoint);
+        var all = http.get("monitor/history", 200);
+        assertThat(all.size()).isEqualTo(31);
+        String path = "monitor/history?size=4&maxId=" + all.get(0).get("id").asLong();
+        var first = http.get(path, 200);
+        assertThat(first.size()).isEqualTo(5);
+        run(endpoint);
+        var second = http.get(path + "&page=1", 200);
+        assertThat(second.get(0)).isEqualTo(first.get(4));
+        assertThat(second.get(0)).isEqualTo(all.get(4));
+        assertThat(http.get(path + "&page=7", 200).size()).isEqualTo(4);
+        assertThat(http.get(path + "&page=8", 200).size()).isZero();
+        assertThat(http.get(path + "&ascending=true&page=7", 200).get(3)).isEqualTo(first.get(0));
+        http.get("monitor/history?size=0", 400);
+        http.get("monitor/history?size=31", 400);
+        http.get("monitor/history?maxId=-1", 400);
+    }
+
+    @Test
     void registryUsesExactRoutesAndKeepsEnvironmentHistoriesSeparate() throws Exception {
         long second=add(service,"/other","JSON");
         long mock=register("Mock","모의");

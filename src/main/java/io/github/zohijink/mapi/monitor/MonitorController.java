@@ -52,8 +52,9 @@ public class MonitorController {
             @RequestParam(required=false) Long service,
             @RequestParam(required=false) Long endpoint, @RequestParam(defaultValue="all") String result,
             @RequestParam(required=false) Instant from, @RequestParam(required=false) Instant until,
-            @RequestParam(defaultValue="false") boolean ascending, @RequestParam(defaultValue="0") int page) {
-        return history.list(project,environment,type,service,endpoint,result,from,until,ascending,page);
+            @RequestParam(defaultValue="false") boolean ascending, @RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="30") int size, @RequestParam(required=false) Long maxId) {
+        return history.list(project,environment,type,service,endpoint,result,from,until,ascending,page,size,maxId);
     }
 
     @GetMapping("/history/{id}")

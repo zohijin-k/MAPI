@@ -166,11 +166,12 @@ export async function request<T>(
     data.active = r.headers.get("X-Api-Active") === "true";
   return data;
 }
-export function useData<T>(path: string) {
+export function useData<T>(path: string, enabled = true) {
   const [state, set] = useState<{ path: string; data?: T; error?: string }>({
     path,
   });
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     request<T>(path)
       .then((data) => {
@@ -182,7 +183,7 @@ export function useData<T>(path: string) {
     return () => {
       active = false;
     };
-  }, [path]);
+  }, [path, enabled]);
   return state.path === path ? state : { path };
 }
 export function time(utc: string) {

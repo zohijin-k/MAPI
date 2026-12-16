@@ -7,7 +7,7 @@ import {
   time,
   explain,
 } from "./model";
-import { PageHeader, Pager, Wait } from "./shared";
+import { PageHeader, Pager, useCapacity, Wait } from "./shared";
 import { Tree } from "./Explorer";
 import mark from "./mark.svg?no-inline";
 import wordmark from "./wordmark.svg?no-inline";
@@ -859,7 +859,14 @@ function History({
   service: string;
   endpoint: string;
 }) {
-  const [query, set] = useState({
+  // Freeze the highest recorded ID across pages, even while the scheduler runs.
+  const latestId = () =>
+    targets(d.services).reduce(
+      (id, { e }) => Math.max(id, e.latest?.id ?? 0),
+      0,
+    );
+  const [query, set] = useState(() => ({
+    maxId: latestId(),
     project: String(
       d.services.find((s) => s.id === Number(service))?.project.projectId ?? "",
     ),
@@ -870,12 +877,15 @@ function History({
     start: "",
     end: "",
     ascending: "false",
-  });
-  const [page, move] = useState(0),
-    [picked, pick] = useState<Run[]>([]);
+  }));
+  const [slot, capacity, measured] = useCapacity(30);
+  const [offset, move] = useState(0);
+  const [picked, pick] = useState<Run[]>([]);
+  const page = Math.floor(offset / capacity);
   function change(k: string, v: string) {
     set({
       ...query,
+      maxId: latestId(),
       [k]: v,
       ...(k === "project" ? { type: "", environment: "" } : {}),
       ...(["project", "environment", "type"].includes(k)
@@ -888,6 +898,8 @@ function History({
   const params = new URLSearchParams({
     result: query.result,
     ascending: query.ascending,
+    maxId: String(query.maxId),
+    size: String(capacity),
     page: String(page),
   });
   if (query.project) params.set("project", query.project);
@@ -902,7 +914,7 @@ function History({
         Date.parse(query.end + "T00:00:00+09:00") + 86400000,
       ).toISOString(),
     );
-  const { data, error } = useData<Run[]>("monitor/history?" + params);
+  const { data, error } = useData<Run[]>("monitor/history?" + params, measured);
   const inProject = d.services.filter(
     (s) => !query.project || s.project.projectId === Number(query.project),
   );
@@ -915,7 +927,8 @@ function History({
         .filter((e) => !query.type || e.observationType === query.type)
         .map((e) => ({
           id: e.id,
-          name: s.project.name + " · " + s.project.environment,
+          name: s.project.name,
+          environment: s.project.environment,
           path: e.path,
           origin: s.project.origin,
         })),
@@ -926,7 +939,7 @@ function History({
     <>
       <PageHeader
         title="관측 이력"
-        sub="같은 경로에서 두 실행을 선택하세요. 날짜는 한국 시간 기준입니다."
+        sub="같은 경로의 두 실행 비교 · 한국 시간 기준"
       >
         {ids.length === 2 ? (
           <a className="button primary" href={"#difference/" + ids.join("/")}>
@@ -991,27 +1004,16 @@ function History({
             onChange={(e) => change("endpoint", e.target.value)}
           >
             <option value="">전체</option>
-            {es.map(({ id, name, path, origin }) => (
+            {es.map(({ id, name, environment, path, origin }) => (
               <option
                 key={id}
                 value={id}
-                aria-label={name + " " + origin + path}
+                aria-label={name + " · " + environment + " " + origin + path}
               >
-                {name} <span data-origin={origin}>{path}</span>
+                <span data-environment={environment}>{name}</span>{" "}
+                <span data-origin={origin}>{path}</span>
               </option>
             ))}
-          </select>
-        </label>
-        <label>
-          결과
-          <select
-            value={query.result}
-            onChange={(e) => change("result", e.target.value)}
-          >
-            <option value="all">전체</option>
-            <option value="success">성공</option>
-            <option value="failure">실패·불완전</option>
-            <option value="change">구조·범위 변화</option>
           </select>
         </label>
         <label>
@@ -1033,6 +1035,18 @@ function History({
           />
         </label>
         <label>
+          결과
+          <select
+            value={query.result}
+            onChange={(e) => change("result", e.target.value)}
+          >
+            <option value="all">전체</option>
+            <option value="success">성공</option>
+            <option value="failure">실패·불완전</option>
+            <option value="change">구조·범위 변화</option>
+          </select>
+        </label>
+        <label>
           정렬
           <select
             value={query.ascending}
@@ -1043,14 +1057,14 @@ function History({
           </select>
         </label>
       </div>
-      {!data ? (
-        <Wait error={error} />
-      ) : !data.length ? (
-        <Empty>조건에 맞는 관측이 없습니다.</Empty>
-      ) : (
-        <>
+      <div className="historyRows" ref={slot} aria-busy={!data && !error}>
+        {!data ? (
+          <Wait error={error} />
+        ) : !data.length ? (
+          <Empty>조건에 맞는 관측이 없습니다.</Empty>
+        ) : (
           <div className="opList">
-            {data.slice(0, 30).map((r) => {
+            {data.slice(0, capacity).map((r) => {
               const { service: s, endpoint: e } = find(d, r),
                 checked = ids.includes(r.id);
               return (
@@ -1076,15 +1090,17 @@ function History({
                     />
                   </label>
                   <a href={"#observation/" + r.id}>
-                    <div>
-                      <b>{s.project.name}</b> · {s.project.environment}
-                      <p>
-                        <code>{e.path}</code>
-                      </p>
+                    <div className="runIdentity">
+                      <span
+                        title={s.project.name + " · " + s.project.environment}
+                      >
+                        <b>{s.project.name}</b> · {s.project.environment}
+                      </span>
+                      <code title={e.path}>{e.path}</code>
                     </div>
                     <Dot text={result(r)} />
-                    <div>
-                      {outcome(r)}
+                    <div className="runSummary">
+                      <span title={outcome(r)}>{outcome(r)}</span>
                       <p>
                         {e.kind === "JSON"
                           ? "배포 · 공개 데이터"
@@ -1099,9 +1115,15 @@ function History({
               );
             })}
           </div>
-          <Pager page={page} more={data.length > 30} set={move} />
-        </>
-      )}
+        )}
+      </div>
+      <nav className="historyPages" aria-label="관측 이력 페이지">
+        <Pager
+          page={page}
+          more={!!data && data.length > capacity}
+          set={(n) => move(n * capacity)}
+        />
+      </nav>
     </>
   );
 }
@@ -1288,7 +1310,14 @@ export function Operations({ route }: { route: string }) {
   const service = d?.services.find((s) => s.id === Number(id));
   return (
     <div className="ops">
-      <main className="pageFrame opsMain" aria-busy={busy}>
+      <main
+        className={
+          page === "observations"
+            ? "pageFrame opsMain historyPage"
+            : "pageFrame opsMain"
+        }
+        aria-busy={busy}
+      >
         {error && <div role="alert">{error}</div>}
         {!d ? (
           !error && <Wait />

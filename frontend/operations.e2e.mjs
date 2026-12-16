@@ -48,6 +48,47 @@ async function shot(page, name, save = true) {
     });
   assert.equal(excess, 0, name);
 }
+async function checkHistoryPage(page) {
+  const rows = page.locator(".runRow a");
+  const ids = () => rows.evaluateAll((links) => links.map((link) => link.hash));
+  const first = await ids();
+  const fits = await page.evaluate(() => {
+    const controls = [
+      ...document.querySelectorAll(".opFilters :is(input,select)"),
+    ];
+    const last = document
+      .querySelector(".runRow:last-child")
+      .getBoundingClientRect();
+    const pager = document
+      .querySelector(".historyPages")
+      .getBoundingClientRect();
+    return (
+      controls.length === 8 &&
+      controls.every(
+        (el) =>
+          el.offsetHeight === controls[0].offsetHeight &&
+          getComputedStyle(el).textAlign === "center",
+      ) &&
+      last.bottom <= pager.top &&
+      pager.bottom <= innerHeight &&
+      document.documentElement.scrollHeight <= innerHeight
+    );
+  });
+  assert.ok(fits, "History controls, rows and pager must fit the viewport");
+  const pager = page.locator(".historyPages");
+  const checkbox = page.locator(".runRow input").first();
+  await checkbox.check();
+  await pager.getByRole("button", { name: "다음" }).click();
+  await pager.getByText("2 페이지").waitFor();
+  await rows.first().waitFor();
+  assert.ok((await ids()).every((id) => !first.includes(id)));
+  await pager.getByRole("button", { name: "이전" }).click();
+  await pager.getByText("1 페이지").waitFor();
+  await rows.first().waitFor();
+  assert.deepEqual(await ids(), first);
+  assert.ok(await checkbox.isChecked());
+  await checkbox.uncheck();
+}
 async function liveScreens() {
   const page = await browser.newPage({ locale: "ko-KR" });
   await setup(page, live);
@@ -177,6 +218,7 @@ async function liveScreens() {
         });
         assert.ok(pinned, width + " " + hash + " left navigation");
         if (hash === "observations") {
+          await checkHistoryPage(page);
           const field = page.getByLabel("엔드포인트");
           await field.click();
           await page.locator("select:open").waitFor();

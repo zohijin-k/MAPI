@@ -94,7 +94,7 @@ export function Pager({
 // outside the measured slot so a resize never toggles the number of rows.
 export function useCapacity(max = 20) {
   const [element, slot] = useState<HTMLDivElement | null>(null);
-  const [count, setCount] = useState(4);
+  const [count, setCount] = useState<number>();
   useLayoutEffect(() => {
     if (!element) return;
     function measure() {
@@ -114,5 +114,5 @@ export function useCapacity(max = 20) {
     measure();
     return () => observer.disconnect();
   }, [max, element]);
-  return [slot, count] as const;
+  return [slot, count ?? 4, count !== undefined] as const;
 }

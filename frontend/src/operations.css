@@ -122,7 +122,7 @@
 }
 .opHead .opActions > :is(button, .button),
 .ops :is(.button, button, select, input):not([type="checkbox"], .treegrid *) {
-  min-height: 48px;
+  min-height: var(--control-height, 48px);
   border-radius: 10px;
 }
 .ops :is(input, select) {
@@ -349,49 +349,6 @@
   font-size: 14px;
   color: var(--muted);
 }
-.opFilters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.opFilters label {
-  font-size: 13px;
-  color: var(--muted);
-}
-.opFilters :is(input, select) {
-  color: var(--ink);
-  font-weight: 400;
-}
-.runRow {
-  display: flex;
-  align-items: center;
-  padding: 0 16px 0 4px;
-}
-.ops .runRow label {
-  display: grid;
-  width: 48px;
-  min-height: 60px;
-  place-items: center;
-  flex: none;
-  cursor: pointer;
-}
-.runRow a {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr) auto 20px;
-  gap: 12px;
-  align-items: center;
-  padding: 16px 0;
-  font-size: 14px;
-}
-.runRow p,
-.runRow time {
-  font-size: 13px;
-  color: var(--muted);
-}
-.runRow:has(:checked) {
-  background: var(--hover);
-}
 .opPair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -525,29 +482,12 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  .opFilters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .opEndpoint,
   .opForm,
   .opPair > a,
   .opsMain > .facts,
   .opTree {
     padding: 16px;
-  }
-  .runRow a {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 7px;
-  }
-  .runRow a svg {
-    display: none;
-  }
-  .runRow a > div:nth-child(3) {
-    grid-column: 1/-1;
-  }
-  .runRow time {
-    grid-row: 3;
-    grid-column: 1/-1;
   }
   .opTree .treegrid {
     height: 530px;
@@ -705,16 +645,10 @@
   ) {
   min-width: 0;
 }
-.ops .opFilters {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
 @media (max-width: 1170px) {
   .opList .cardCheck {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
-  }
-  .ops .opFilters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 680px) {
@@ -739,17 +673,8 @@
   .opTree {
     padding: 12px;
   }
-  .ops .opFilters {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .ops .opLine {
     gap: 8px;
-  }
-  .runRow {
-    padding-inline: 0 8px;
-  }
-  .ops .runRow label {
-    width: 36px;
   }
   .app .recent-menu {
     max-width: calc(100vw - var(--rail-width) - 16px);
@@ -992,5 +917,254 @@
   }
   .playTabs a {
     min-height: 34px;
+  }
+}
+
+/* Reserve the pager before measuring the remaining space for whole rows. */
+.historyPage {
+  height: 100dvh;
+  padding-bottom: 18px;
+  gap: min(16px, var(--page-gap));
+}
+.opFilters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  --control-height: 42px;
+  gap: 12px;
+}
+.opFilters label {
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ops .opFilters :is(input, select) {
+  color: var(--ink);
+  font-weight: 400;
+  height: var(--control-height);
+  padding-block: 0;
+  text-align: center;
+}
+.ops .opFilters select {
+  text-align-last: center;
+  padding-inline: var(--arrow-space, 12px);
+}
+.ops .opFilters .endpointFilter::picker(select) {
+  width: max(anchor-size(width), 292px);
+}
+.ops .opFilters option {
+  text-align: center;
+  justify-content: center;
+  padding-inline: 28px;
+}
+.opFilters input[type="date"] {
+  border-color: var(--line-strong);
+}
+.opFilters input[type="date"]::-webkit-datetime-edit {
+  text-align: center;
+  padding-inline-start: 18px;
+}
+.historyRows {
+  flex: 1;
+  min-height: 0;
+  --heading: 0px;
+  --row: 68px;
+}
+.historyPages {
+  display: flex;
+  justify-content: center;
+  --control-height: 38px;
+  height: var(--control-height);
+}
+.ops .historyPages button {
+  padding-inline: 16px;
+}
+.historyPages .pager span {
+  min-width: 64px;
+  text-align: center;
+}
+.runRow {
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  padding: 0 16px 0 4px;
+}
+.ops .runRow label {
+  display: grid;
+  width: 48px;
+  height: 100%;
+  place-items: center;
+  flex: none;
+  cursor: pointer;
+}
+.runRow a {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr) auto 20px;
+  gap: 12px;
+  align-items: center;
+  align-content: center;
+  height: 100%;
+  font-size: 14px;
+}
+.runRow :is(.runIdentity, .runSummary) > * {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runRow :is(p, code, time) {
+  font-size: 13px;
+  color: var(--muted);
+}
+.runRow:has(:checked) {
+  background: var(--active);
+}
+@media (max-width: 900px), (max-height: 800px) {
+  .historyPage {
+    padding-bottom: 10px;
+    gap: min(12px, var(--page-gap));
+  }
+  .opFilters {
+    --control-height: 38px;
+    gap: 8px;
+  }
+  .ops .opFilters :is(input, select) {
+    --arrow-space: 24px;
+    font-size: 13px;
+  }
+  .opFilters input[type="date"] {
+    padding-inline: 6px;
+  }
+  .historyRows {
+    --row: 60px;
+  }
+}
+@media (min-width: 741px) and (max-width: 900px) {
+  .runRow a {
+    grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr) auto 20px;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .runRow :is(code, p, time) {
+    font-size: 12px;
+  }
+}
+@media (max-width: 740px) {
+  .opFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .opFilters label {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .historyRows {
+    --row: 104px;
+  }
+  .runRow {
+    padding-inline: 0 10px;
+  }
+  .ops .runRow label {
+    width: 38px;
+  }
+  .runRow a {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "name name state"
+      "path path path"
+      "summary summary summary"
+      "meta date date";
+    gap: 2px 5px;
+  }
+  .runRow :is(.runIdentity, .runSummary) {
+    display: contents;
+  }
+  .runIdentity span {
+    grid-area: name;
+  }
+  .runIdentity code {
+    grid-area: path;
+  }
+  .runRow .signal {
+    grid-area: state;
+  }
+  .runSummary span {
+    grid-area: summary;
+  }
+  .runSummary p {
+    grid-area: meta;
+  }
+  .runRow time {
+    grid-area: date;
+  }
+  .runRow a svg {
+    display: none;
+  }
+  .runRow :is(p, code, time, .signal) {
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .ops .opFilters :is(input, select) {
+    --arrow-space: 18px;
+    font-size: 12px;
+  }
+  .opFilters input[type="date"]::-webkit-datetime-edit {
+    padding-inline-start: 0;
+  }
+  .ops .opFilters option {
+    font-size: 12px;
+    padding-inline: 9px 24px;
+  }
+  .historyRows {
+    --row: 118px;
+  }
+  .runRow a {
+    font-size: 13px;
+    grid-template-areas:
+      "name name state"
+      "path path path"
+      "summary summary summary"
+      "meta meta meta"
+      "date date date";
+  }
+}
+@media (max-height: 540px) {
+  .historyPage {
+    padding-block: 6px;
+    gap: 6px;
+  }
+  .historyPage .opHead p {
+    display: none;
+  }
+  .historyPage .opHead h1 {
+    font-size: 21px;
+  }
+  .ops .historyPage .opHead .opActions > :is(button, .button) {
+    min-height: 32px;
+    padding-block: 0;
+  }
+  .ops .opFilters :is(input, select) {
+    font-size: 12px;
+  }
+  .historyPages,
+  .opFilters {
+    --control-height: 32px;
+  }
+  .opFilters {
+    gap: 4px 8px;
+  }
+  .opFilters label {
+    gap: 1px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) and (min-width: 556px) {
+  .opFilters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .opFilters input[type="date"]::-webkit-datetime-edit {
+    padding-inline-start: 0;
   }
 }
