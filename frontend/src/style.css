@@ -9,7 +9,8 @@
   --ink: #181b22;
   --muted: #5e6675;
   --hover: #f1f3f6;
-  --brand: #6038dc;
+  --brand-solid: #6038dc;
+  --brand: var(--brand-solid);
   --action: #6944f2;
   --action-hover: #5931db;
   --active: #f0ecff;

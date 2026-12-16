@@ -144,8 +144,8 @@
   background: var(--hover);
 }
 .statusTabs a[aria-current] {
-  background: var(--active);
-  color: var(--brand);
+  background: var(--brand-solid);
+  color: #fff;
   font-weight: 650;
 }
 @media (min-width: 741px) {
