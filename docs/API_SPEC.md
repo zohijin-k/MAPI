@@ -1,0 +1,153 @@
+# 운영 HTTP 계약 · v2.1
+
+모든 경로는 로컬 앱 기준이다. 등록·설정은 application/json을 사용한다. /api/health는 MAPI 프로세스의 상태를 반환한다. 관측 조회는 외부 호출을 만들지 않는다.
+
+|요청|결과|
+|---|---|
+|GET /api/monitor|200. 전체 자동 중지 여부 paused, 허용 routes, 환경별 services 및 endpoints와 latest, 최근 changes 5건. includeDeleted=true는 기록 조회에 필요한 삭제된 주소와 경로도 포함한다|
+|PUT /api/monitor/automation|204. JSON의 paused에 true를 보내면 전체 자동 관측만 일시중지한다. false로 재개한다. 누락은 400|
+|POST /api/monitor/services|201. Project를 등록하고 숫자 ID 반환|
+|PUT /api/monitor/projects/{id}|204. 프로젝트 ID로 공통 name과 project를 수정한다. 링크는 GitHub 저장소 주소 또는 빈 문자열이다. 기존 주소와 이력을 유지한다|
+|DELETE /api/monitor/projects/{id}|204. 프로젝트의 모든 주소를 DELETED로 표시하고 자동 실행·주기·예약을 해제한다. 기존 관측 이력은 보존한다. 없는 프로젝트 또는 이미 삭제된 프로젝트는 404|
+|POST /api/monitor/services/{id}/endpoints|201. path, kind가 허용된 경우 숫자 경로 ID 반환|
+|PUT /api/monitor/services/{id}|204. state는 ACTIVE, PAUSED, ARCHIVED. automatic은 boolean|
+|PUT /api/monitor/endpoints/{id}|204. minutes는 0 또는 5~1440 정수. enable은 기본 false로 주소의 자동 설정을 유지한다. 양수와 enable=true를 보내면 필요 시 주소도 활성화한다|
+|POST /api/monitor/endpoints/{id}/check|200. 본문은 필요 없다. 관측을 시도하고 저장한 숫자 ID를 반환한다. 대상 HTTP 상태와 구별한다|
+|GET /api/monitor/history|200. 요약 배열. 기본 30건. 다음 페이지가 있으면 판정용 1건을 추가로 반환. withTotal=true이면 {items, total} 반환|
+|GET /api/monitor/history/{id}|200. run과 shape 반환. 미분석 시 shape는 null|
+|GET /api/monitor/history/{id}/compare?with={other}|200. before, after, diff. 서로 다른 경로 또는 같은 실행은 400|
+
+프로젝트 최초 등록은 projectId를 생략한다. 반환값은 해당 주소의 서비스 ID다. 기존 프로젝트에 주소나 환경을 추가하려면 GET 결과에서 services[].project.projectId를 가져와 같은 name과 project 링크로 등록한다. 프로젝트 ID와 서비스 ID를 구별한다. 등록된 환경과 기본 주소 조합은 중복 등록할 수 없다. 삭제 후 같은 환경과 주소를 새로 등록하면 새 ID가 발급된다. 새 경로는 다시 수동 확인해야 하며 동일 경로의 당일 예산 사용량은 이어진다.
+
+- routes는 environment, origin, path, kind, automatic(자동 허용), timeoutMs, dailyLimit을 반환한다. 정책 허용과 서비스별 automatic(실제 설정)은 별개다.
+- endpoints는 id, path, kind, observationType, verified, minutes, due, latest, used, lastFailure, failedAt, failureSince를 담는다. failedAt은 마지막 오류 시각이다. failureSince는 같은 엔드포인트에서 현재 연속 실패가 시작된 시각이다. 성공 또는 과거 본문 상한 초과 기록으로 연속 실패가 끝나면 null이다. due는 호출 대기를 반영한 예약 시각이다. 전체 중지 시 예약을 보존한다.
+- WEB과 정적 JSON은 Deployment, HEALTH와 명시적 API_JSON은 API다. 자동 허용 경로를 수동으로 성공시킨 뒤 minutes 지정과 서비스 automatic 활성화가 필요하다. 개별 끔은 minutes=0이다. 마지막 주기를 끄면 주소의 automatic도 꺼진다. 중지·보관 중인 주소 또는 자동 관측을 꺼 둔 주소에 다른 경로의 주기가 남아 있으면 개별 활성화를 409로 거부한다.
+
+등록 예시는 새 Compose 설치 기준이다. 기본 주소는 컨테이너에서 보는 주소다. Local과 Mock은 포트 1024~65535를 지정한다. Preview와 Production은 공개 HTTPS 도메인을 사용한다. 설명·프로젝트가 없으면 빈 문자열을 보낸다.
+
+```json
+{"name":"MAPI","category":"백엔드","description":"자체 상태","project":"","environment":"Local","origin":"http://127.0.0.1:8080"}
+```
+
+```json
+{"path":"/api/health","kind":"HEALTH"}
+```
+
+- 관측 기록의 선택 조건은 project(프로젝트 숫자 ID), environment, type(Deployment 또는 API), kind(WEB·JSON·HEALTH·API_JSON), service, endpoint, result(all·success·failure·change), from(포함), until(제외), ascending(기본 false), page(0부터), size(1~30, 기본 30), maxId(포함, 생략 가능), withTotal(기본 false)이다. withTotal=true이면 items에는 현재 페이지의 요약만 최대 size건 담고 total에는 같은 필터와 ID 상한을 적용한 전체 건수를 담는다. 같은 조건으로 페이지를 넘길 때는 최초 조회 시점의 최대 관측 ID를 maxId로 유지한다. 시간은 ISO 8601 Instant다. 예를 들어 /api/monitor/history?result=failure&from=2026-12-15T15:00:00Z 로 조회한다.
+- run은 id, endpoint, at, automatic, status, failure, ms, bytes, complete, attempts, firstStatus, previous, changed, scopeChanged, projectId, environment, observationType, kind, nextDue를 담는다. 실패 사유는 TIMEOUT, NETWORK_ERROR, HTTP_ERROR, BODY_TOO_LARGE, INVALID_JSON, INVALID_HTML, UNHEALTHY 중 하나다. status는 응답을 못 받으면 null이다. nextDue는 관측 완료 시의 예정 시각으로 예약이 없거나 중지됐거나 과거 기록이면 null이다. WEB의 2xx HTML은 크기 상한을 넘겨도 접근 성공과 complete=false를 함께 기록하고 shape는 null로 둔다.
+- diff.coverage는 COMPLETE, PARTIAL, UNAVAILABLE이다. changes의 ADDED, REMOVED, TYPE은 각각 추가 관찰, 미관찰, 타입 변화다. changed가 null이면 변화 여부를 확정할 수 없다.
+- 400은 형식·요청 조건, 403은 경로 또는 출처 제한, 404는 없는 항목, 409는 중복·일시중지·예약 불가, 429는 예산·대기다. 5xx라면 즉시 반복하기 전에 이력을 확인한다. [예약 규칙](MONITORING_POLICY.md)
+
+## API 테스트
+
+격리 시험 서버는 `http://127.0.0.1:18083`이다. Compose 기본 주소는 `http://127.0.0.1:8083`이다. 등록과 수정은 JSON을 사용한다. 실행은 저장된 GET 정의에 한정한다. 브라우저에서 자유 URL은 받지 않는다.
+
+- `GET /api/catalog`의 projects는 재사용 가능한 monitor-{경로 ID} 별칭과 프로젝트 이름의 맵이다. targets에는 기존 별칭과 이 경로의 URI가 있다. 운영 경로에는 별도 쿼리를 지정할 수 없다. 비활성·미검증·수동 전용·웹 경로는 제외한다.
+- `POST /api/apis/{id}/executions?preview=true`는 201과 함께 run에 기존 실행 결과, body에 값과 필드가 제한된 미리보기를 반환한다. 부분 수신 또는 분석 불가 시 body는 null이다. XML은 안전하게 파싱한 트리를 화면에서 다시 표시한다. 기본 요청은 기존 실행 결과 한 건을 반환한다.
+- `GET /api/executions/search`는 items와 total을 반환한다. api는 등록 ID, success는 true 또는 false, from은 포함, until은 제외하는 ISO 시각이다. page·size·sort는 기존 이력과 같다. 날짜를 직접 선택하면 화면이 한국 시간으로 자정 경계를 계산한다.
+
+|요청|정상 응답|의미|
+|---|---|---|
+|GET /api/health|200|기존 service=MAPI, status=UP. 프로세스 응답 확인용|
+|POST /api/apis|201|등록된 API|
+|GET /api/apis|200|API 배열, ID 내림차순|
+|GET /api/apis/{id}|200|API 한 건|
+|POST /api/apis/{id}/executions|201|본문 없이 실행하고 저장한 이력 반환|
+|GET /api/apis/{id}/executions|200|해당 API의 이력 배열, ID 내림차순|
+|GET /api/executions/{id}|200|실행 한 건|
+
+목록은 `page=0&size=20`부터 시작한다. size는 1~100이다. 없는 API의 이력 조회는 404, 있는 API에 이력이 없으면 200과 빈 배열이다.
+
+등록 예시
+
+```json
+{"name":"회원 조회","method":"GET","target":"sample"}
+```
+
+- name은 공백만으로 구성할 수 없고 최대 100자다. method는 GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS 중 하나다. 응답에는 숫자 id가 추가된다.
+- target은 생략 가능하다. 기본 설정에서 `{"name":"목록","method":"GET"}`으로 등록하면 target은 null이다. sample은 운영자가 설정한 경우에만 허용한다. URL 등 정의되지 않은 필드는 400이다.
+- 400은 형식·값 오류, 404는 없는 ID, 422는 GET이 아니거나 현재 실행할 대상이 없는 경우다. 오류에는 code와 message가 있다.
+- 201은 MAPI가 이력을 저장했다는 뜻이다. 외부 HTTP 상태는 externalStatus에서 읽는다. 실패한 실행도 저장되면 201이다.
+
+## 기관 실행
+
+다음 기관 옵션은 tago, kma 대상에만 적용한다.
+
+- `GET /api/catalog`은 targets와 함께 previews에 기관별 공개 기본 쿼리를 반환한다. 시각은 실행 때 재계산된다. 등록 시 선택한 항목만 덮어쓰고 나머지 필수값은 어댑터가 보완한다. TAGO의 _type과 기상청의 dataType을 구별한다.
+- `POST /api/apis/{id}/executions`의 로컬 409는 진행 중 또는 직전 중복, 로컬 429는 대기 또는 일일 예산 소진이다. 둘 다 REQUEST_REJECTED이며 새 이력이 없다. 기관의 HTTP 429는 저장 성공 시 201과 externalStatus 429로 반환된다.
+- `observation.report`에는 provider, parameters, code, page, attempts, used, limit, blockedUntil이 있다. page는 pageNo, numOfRows, totalCount, pages, hasNext, received를 담는다. page와 code는 판정할 수 없으면 null이다. 이전 이력은 report가 null이다.
+- format은 JSON, XML, UNPARSED, INCOMPLETE 중 하나다. HTTP 성공 뒤에도 API_ERROR, INVALID_XML, INVALID_JSON, INVALID_ENVELOPE, INVALID_PAGE가 가능하다. durationMs는 최초 전송부터 한도 갱신까지, attempts는 각 전송의 상태·실패·소요 시간이다. 응답 시각, 크기와 구조는 최종 시도 기준이다.
+- JSONB에는 공개 요청 URL과 제한된 결과만 들어간다. 인증키·헤더 원문·응답 원문은 제외한다.
+
+## 기존 실행 결과 읽기
+
+요청에 지정한 이름과 target은 API 상세에서 확인한다.
+
+|필드|의미|
+|---|---|
+|id, apiId, method|실행 식별자, API 식별자, 외부 요청 메서드. 두 ID는 서로 다른 순서로 발급된다.|
+|requestedAt, respondedAt|UTC 요청 시작과 유효한 응답 헤더를 받은 시각. 헤더를 받지 못하면 respondedAt은 null이다.|
+|durationMs|HTTP 클라이언트 호출 시작부터 본문 수신 종료 또는 중단까지의 경과 시간. 분석 및 DB 쓰기 시간은 제외한다.|
+|externalStatus|외부 상태 코드. 정상적인 응답 상태를 얻지 못하면 null이다.|
+|success, failure|2xx이고 본문을 모두 읽고 JSON으로 분석했으며 대상별 업무 오류가 없으면 true와 null이다.|
+|observation.requestHeaders|코드가 지정한 Accept 값. 전송 실패 시 도달을 증명하지 않는다.|
+|observation.responseHeaders|응답에서 추출한 Content-Type의 미디어 타입과 숫자 Content-Length와 초로 변환한 Retry-After. 형식이 잘못된 대기 지시는 60초로 처리한다.|
+|observation.bytesRead, bodyComplete|헤더를 제외하고 읽은 본문 바이트와 끝까지 읽었는지 여부. false이면 전체 크기를 알 수 없다.|
+|observation.shape|분석 불가 시 null, 가능하면 nodes와 truncated를 포함한다.|
+
+nodes는 루트부터 순서대로 기록한다. 첫 노드의 type으로 OBJECT와 ARRAY를 구분한다. 자식의 parent는 부모 노드가 위치한 0부터 시작하는 번호다. 객체 자식은 field에 키를, 배열 원소는 index에 순번을 갖는다. 타입은 OBJECT, ARRAY, NUMBER, STRING, BOOLEAN, NULL이다. JSON 리터럴 null은 관찰 가능한 NULL 한 개다. 필수 여부, 향후 배열의 모든 타입, 문자열의 날짜 형식 등은 추정하지 않는다.
+
+### 실패 우선순위
+
+|순서|failure|예시|
+|---|---|---|
+|1|TIMEOUT, NETWORK_ERROR, BODY_TOO_LARGE|시간 초과, 연결 단절 또는 잘못된 프로토콜, 본문 한도 초과. 받은 상태가 있으면 보존한다.|
+|2|HTTP_ERROR|완독한 302, 404, 503 등. JSON이면 구조도 남는다.|
+|3|API_ERROR, UNSUPPORTED_XML|모의 business 응답의 업무 오류 또는 XML 추정 본문|
+|4|INVALID_JSON|2xx지만 비어 있는 204, 깨진 JSON, 중복 키, 연속된 여러 문서, 파서 제한 초과 등|
+
+Content-Type은 관찰 정보로 남긴다. 실제 분석은 본문 파싱 결과에 따른다. 크기 판정은 선언한 길이와 독립적이다. 65,536바이트까지 허용하고 한 바이트를 더 읽으면 중단한다. 이때 bytesRead는 65537, bodyComplete는 false다. 구조는 루트를 깊이 0으로 하여 8까지, 128개 노드까지 저장한다. 64자를 넘거나 제어 문자가 있는 키는 생략한다. 구조를 일부 생략하면 truncated가 true다. 유효한 JSON의 구조 일부만 생략한 경우 성공할 수 있다.
+
+### 요청 오류 예시
+
+```json
+{"code":"INVALID_FIELD","message":"Invalid method"}
+```
+
+400은 INVALID_FIELD, INVALID_REQUEST 또는 REQUEST_REJECTED로 구분한다. 404와 422의 도메인 오류에는 REQUEST_REJECTED를 사용한다. 명세 밖 경로, 지원하지 않는 콘텐츠 타입, 컨테이너가 먼저 거부한 HTTP 메시지 등은 MVC까지 도달하면 code, message를 반환한다. 컨테이너가 먼저 거절하면 형식이 다를 수 있다. 등록 시 필드 중복, 숫자·불리언의 문자열 자동 변환, 제어 문자를 포함한 이름을 거부한다. 이름 길이는 공백 제거 전 Java String 길이로 검증한다. 등록 본문의 JSON 파서 제한은 문서 길이 8192, 문자열 길이 512, 중첩 4다.
+
+## 설정과 이력 경로
+
+- PUT /api/apis/{id} 전체 정의 교체, DELETE /api/apis/{id} 삭제 표시(204)
+- GET /api/catalog 현재 모드와 허용 대상, GET /api/dashboard 전체 집계
+- GET /api/executions 전체 이력, GET /api/executions/{id}/compare?with=다음ID 동일 API 비교
+- 기존 실행 POST는 본문 생략을 유지한다. 선택적으로 기본 파라미터의 이번 실행 값만 덮어쓴다.
+
+### 설정과 입력
+
+`GET /api/catalog`의 `demo`는 테스트 서버 여부이고 `targets`는 별칭에서 URI로 가는 맵이다. 모의 주소는 서버 전용 이름이다. 문서 주소는 HTTPS만 허용하고 사용자 정보·포트·쿼리·fragment는 거절한다. 서버가 문서 주소를 가져오지 않는다.
+
+`POST /api/apis`와 `PUT /api/apis/{id}` 공통 본문 예시다. PUT은 생략한 선택 항목을 지운다. 등록 응답은 201, 수정 응답은 200이고 같은 모델에 id가 붙는다. description은 제어문자를 제외한 최대 400자, documentationUrl은 최대 512자다.
+
+```json
+{
+  "name":"지역 기상 관측", "method":"GET", "target":"stations",
+  "description":"격리 시험 표본", "documentationUrl":"https://example.org/docs",
+  "parameters":{"pageNo":1,"numOfRows":10,"type":"json"}
+}
+```
+
+- pageNo는 1~10000, numOfRows는 1~100 정수다. type은 json 또는 xml이며 외부 쿼리에 _type으로 표기한다. 생략 또는 null이면 정의하지 않는다. 실행 본문은 예를 들어 `{"pageNo":2}`이다. 설정된 필드만 덮어쓰고 누락 또는 null은 기본값을 쓴다. 임의 키·문자열 숫자·소수·범위 이탈을 거부한다. 값은 서버 요청에 포함되고 저장되므로 공개 값만 사용한다. 형식을 요청해도 실제 응답 형식은 서버가 결정한다.
+- API 삭제 후 목록에서 제외하고 상세·수정·실행·개별 API 이력은 404다. 전체 이력, 실행 단건과 비교는 유지한다. 단건 응답 헤더 X-Api-Active는 현재 정의의 활성 여부다. 동시 수정 충돌은 409 CONFLICT다.
+- 이력 두 목록은 page, size 외에 sort를 받는다. desc는 ID 내림차순, asc는 오름차순, slow는 durationMs와 ID 내림차순이다. 배열 계약을 유지해 정확히 한 페이지가 꽉 차면 다음 페이지가 비어 있을 수 있다.
+- `GET /api/dashboard`는 활성 정의 수 registered, 전체 calls, 성공 건수 succeeded, 실패 포함 평균 averageMs를 반환한다. 실행이 없으면 평균은 null이다. 기존 클라이언트와 자동화 검사 호환용이다. 화면에서는 사용하지 않는다.
+- observation에 apiName, target, requestUrl, format(JSON, XML_LIKE, OTHER, INCOMPLETE)이 추가된다. 배열 노드의 length는 원래 배열 길이다. 구형 이력의 새 속성은 null이다. 민감 키는 field=null, type=MASKED로 대체하고 하위 구조를 버린다. 잘린 키·가려진 키는 비교에서 제외한다.
+- `GET /api/executions/23/compare?with=24`는 before, after 두 건과 뒤에서 앞을 뺀 durationDeltaMs, bytesDelta, coverage, changes를 반환한다. 부분 수신 시 크기 차이는 null이다. 경로·종류(ADDED, REMOVED, TYPE)·전후 타입 집합을 표시한다. COMPLETE는 두 구조 모두 관찰, PARTIAL은 일부 관찰, UNAVAILABLE은 한쪽 이상 분석 불가다. 같은 실행이나 다른 API끼리는 400, 없는 실행은 404다.
+- 앱 요청에는 서버가 발급한 X-Request-Id가 붙는다. 로컬 Host와 일치하지 않는 Origin 등은 403 LOCAL_ONLY다. 예상하지 못한 MVC 예외는 500 INTERNAL_ERROR로 감춘다. 저장 실패 후 자동 재시도하지 않는다.
+
+## 통합판 보완
+
+- 실행 이력 쓰기에서 Spring 데이터 접근 또는 트랜잭션 예외가 발생하면 500과 `EXECUTION_SAVE_FAILED`를 반환한다. 저장을 확인할 수 없다는 뜻이다. 서버는 전송을 되돌리거나 자동으로 재전송하지 않는다. 사용자도 먼저 이력을 확인한다. 예산 처리 등 다른 예외는 기존 일반 오류 계약을 따른다.
+- `REMOVED`의 화면 표기는 **미관찰**이다. 경로가 보이지 않는 쪽의 구조가 잘렸으면 해당 부재를 차이로 단정하지 않는다. 배열 타입 집합도 같은 원칙을 쓴다. 양쪽에서 확인한 단일 경로의 직접적인 타입 변화는 유지한다. PARTIAL에서 changes가 비어 있어도 전체 구조 동일성을 보장하지 않는다.
+- 기관 응답의 Retry-After는 200을 포함해 적용하고 여러 값 중 가장 긴 지시를 채택한다. 429 기본값은 60초다. 관측 경로를 재사용하면 해당 주소의 대기 정책이 적용된다.
+- 기관 전송 횟수는 각 이력의 report.attempts 길이로 확인한다. 저장 실패 등으로 누락된 시도는 이 값에 포함되지 않는다. used는 해당 실행 당시 DB의 예약 누계다.
