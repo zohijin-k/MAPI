@@ -9,6 +9,7 @@ import {
 } from "./model";
 import { PageHeader, useCapacity, Wait } from "./shared";
 import { Tree } from "./Explorer";
+import { Overview } from "./Overview";
 import mark from "./mark.svg?no-inline";
 import wordmark from "./wordmark.svg?no-inline";
 
@@ -51,11 +52,12 @@ type Detail = {
   run: Run;
   shape: { nodes: TreeNode[]; truncated: boolean } | null;
 };
-type Endpoint = {
+export type Endpoint = {
   observationType: string;
   used: number;
   lastFailure: string | null;
   failedAt: string | null;
+  failureSince: string | null;
   id: number;
   path: string;
   kind: string;
@@ -64,7 +66,7 @@ type Endpoint = {
   due: string | null;
   latest: Run | null;
 };
-type Entry = {
+export type Entry = {
   id: number;
   project: Project;
   state: string;
@@ -286,14 +288,29 @@ function Index({
   const enabled = targets(d.services).filter(
     ({ s, e }) => s.automatic && e.minutes && policyFor(d, s, e)?.automatic,
   ).length;
+  const checks = targets(list.flat());
+  const control = (
+    <>
+      <span>
+        {d.paused ? "전체 자동 관측 중지됨" : "자동 관측 " + enabled + "개"}
+      </span>
+      <button onClick={() => act("automation", { paused: !d.paused }, "PUT")}>
+        {d.paused ? "전체 재개" : "전체 일시중지"}
+      </button>
+    </>
+  );
   return (
     <>
       <PageHeader
         title={all ? "서비스 관리" : "서비스 현황"}
         sub={
-          all
-            ? "프로젝트별 관측 대상과 자동 실행 설정을 관리합니다."
-            : "경로별 마지막 관측 결과 · 한국 시간"
+          all ? (
+            "프로젝트별 관측 대상과 자동 실행 설정을 관리합니다."
+          ) : enabled || d.paused ? (
+            <span className="boardControl">{control}</span>
+          ) : (
+            "경로별 마지막 관측 결과 · 한국 시간"
+          )
         }
       >
         <button aria-label="목록 새로고침" onClick={reload}>
@@ -309,6 +326,56 @@ function Index({
           <h2>표시할 서비스가 없습니다</h2>
           <p>서비스를 등록한 뒤 첫 경로를 수동으로 확인하세요.</p>
         </Empty>
+      ) : !all ? (
+        checks.length ? (
+          <Overview
+            checks={checks.map(({ s, e }) => ({
+              s,
+              e,
+              stale: stale(e, s),
+              summary: e.latest ? outcome(e.latest) : "관측 기록 없음",
+            }))}
+            changes={
+              d.changes.length > 0 && (
+                <>
+                  <button popoverTarget="recentChanges">
+                    최근 변화 {d.changes.length}
+                  </button>
+                  <div popover="auto" id="recentChanges">
+                    <h2>최근 구조 변화</h2>
+                    <div className="opList">
+                      {d.changes.map((r) => {
+                        const { service, endpoint } = find(d, r);
+                        return (
+                          <a
+                            className="changeLink"
+                            key={r.id}
+                            href={"#difference/" + r.previous + "/" + r.id}
+                          >
+                            <b>
+                              {service.project.name} ·{" "}
+                              {service.project.environment}
+                            </b>
+                            <code>{endpoint.path}</code>
+                            <span>{outcome(r)}</span>
+                            {time(r.at)}
+                          </a>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )
+            }
+          />
+        ) : (
+          <Empty>
+            등록된 관측 경로가 없습니다.
+            <a className="link" href="#services">
+              서비스 관리
+            </a>
+          </Empty>
+        )
       ) : (
         <>
           <div className="counts">
@@ -337,24 +404,9 @@ function Index({
                 </button>
               ) : null;
             })}
-            {(enabled > 0 || all || d.paused) && (
-              <div className="autoBar">
-                <span>
-                  {d.paused
-                    ? "전체 자동 관측 중지됨"
-                    : "자동 관측 " + enabled + "개"}
-                </span>
-                <button
-                  onClick={() =>
-                    act("automation", { paused: !d.paused }, "PUT")
-                  }
-                >
-                  {d.paused ? "전체 재개" : "전체 일시중지"}
-                </button>
-              </div>
-            )}
+            <div className="autoBar">{control}</div>
           </div>
-          <div className={all ? "opList" : "cards"}>
+          <div className="opList">
             {list
               .filter((entries) => matches(entries, filter))
               .map((entries) => {
@@ -396,19 +448,11 @@ function Index({
                                   <Dot text={state(s, e)} />
                                 </div>
                                 <div>
-                                  {all ||
-                                  checks.filter((x) => x.e.kind === e.kind)
-                                    .length > 1 ? (
-                                    <code>
-                                      {all ? s.project.origin : ""}
-                                      {e.path}
-                                    </code>
-                                  ) : e.latest ? (
-                                    outcome(e.latest)
-                                  ) : (
-                                    "관측 전"
-                                  )}
-                                  {all && <span>{automation(d, s, e)}</span>}
+                                  <code>
+                                    {s.project.origin}
+                                    {e.path}
+                                  </code>
+                                  <span>{automation(d, s, e)}</span>
                                   <time>
                                     {e.latest ? time(e.latest.at) : "—"}
                                   </time>
@@ -422,30 +466,6 @@ function Index({
                   </a>
                 );
               })}
-          </div>
-        </>
-      )}
-      {!all && d.changes.length > 0 && (
-        <>
-          <h2>최근 구조 변화</h2>
-          <div className="opList">
-            {d.changes.map((r) => {
-              const { service, endpoint } = find(d, r);
-              return (
-                <a
-                  className="changeLink"
-                  key={r.id}
-                  href={"#difference/" + r.previous + "/" + r.id}
-                >
-                  <b>
-                    {service.project.name} · {service.project.environment}
-                  </b>
-                  <code>{endpoint.path}</code>
-                  <span>{outcome(r)}</span>
-                  {time(r.at)}
-                </a>
-              );
-            })}
           </div>
         </>
       )}
@@ -1476,7 +1496,9 @@ export function Operations({ route }: { route: string }) {
         className={
           page === "observations"
             ? "pageFrame opsMain historyPage"
-            : "pageFrame opsMain"
+            : page === "overview"
+              ? "pageFrame opsMain boardPage"
+              : "pageFrame opsMain"
         }
         aria-busy={busy}
       >

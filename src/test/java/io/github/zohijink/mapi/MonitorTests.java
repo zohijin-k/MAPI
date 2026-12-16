@@ -133,6 +133,30 @@ class MonitorTests {
     }
 
     @Test
+    void dashboardTracksTheStartOfTheCurrentFailureStreak() throws Exception {
+        String path = "/services/0/endpoints/0";
+        String insert = """
+                insert into observation(endpoint_id, requested_at, automatic, failure, duration_ms,
+                    bytes_read, complete, attempts, scope_changed)
+                values (?, now() - (? * interval '1 minute'), true, ?, 4, 0, false, 1, false)
+                """;
+        db.update(insert, endpoint, 8, "TIMEOUT");
+        var first = http.get("monitor", 200).at(path);
+        assertThat(first.get("failureSince").asString()).isEqualTo(first.get("latest").get("at").asString());
+        db.update(insert, endpoint, 6, "HTTP_ERROR");
+        var repeat = http.get("monitor", 200).at(path);
+        assertThat(repeat.get("failureSince")).isEqualTo(first.get("failureSince"));
+        assertThat(repeat.get("failedAt")).isNotEqualTo(first.get("failedAt"));
+        db.update(insert, endpoint, 4, null);
+        assertThat(http.get("monitor", 200).at(path + "/failureSince").isNull()).isTrue();
+        db.update(insert, endpoint, 2, "NETWORK_ERROR");
+        var next = http.get("monitor", 200).at(path);
+        assertThat(next.get("failureSince")).isEqualTo(next.get("failedAt")).isNotEqualTo(first.get("failureSince"));
+        db.update(insert, endpoint, 1, "BODY_TOO_LARGE");
+        assertThat(http.get("monitor", 200).at(path + "/failureSince").isNull()).isTrue();
+    }
+
+    @Test
     void historyPagesKeepTheirBoundaryWhenAnotherRunArrives() throws Exception {
         db.update("""
                 insert into observation(endpoint_id, requested_at, automatic, status, duration_ms,

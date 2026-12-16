@@ -22,7 +22,7 @@ public class Registry {
                         List<Endpoint> endpoints) {}
     public record Endpoint(long id, String path, String kind, boolean verified, int minutes,
                            Instant due, Observations.Summary latest, String observationType,
-                           int used, String lastFailure, Instant failedAt) {}
+                           int used, String lastFailure, Instant failedAt, Instant failureSince) {}
     public record Dashboard(boolean paused, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes) {}
     private final JdbcTemplate db;
     private final MonitorCatalog catalog;
@@ -148,7 +148,16 @@ public class Registry {
                 select o.*, e.id as eid,e.service_id as sid,e.path,e.kind as ekind,e.verified,e.minutes,
                   e.observation_type as etype, greatest(e.due,b.blocked_until) as planned,
                   e.due, case when e.spent_on=(now() at time zone 'Asia/Seoul')::date then e.spent else 0 end as used,
-                  f.failure as last_failure,f.requested_at as failed_at
+                  f.failure as last_failure,f.requested_at as failed_at,
+                  case when o.failure is not null and o.failure <> 'BODY_TOO_LARGE' then (
+                    select first.requested_at from observation first
+                    where first.endpoint_id=e.id and first.id > coalesce((
+                      select prev.id from observation prev where prev.endpoint_id=e.id
+                        and (prev.failure is null or prev.failure='BODY_TOO_LARGE')
+                      order by prev.id desc limit 1
+                    ),0)
+                    order by first.id limit 1
+                  ) end as failure_since
                 from monitored_endpoint e join monitored_service s on s.id=e.service_id
                 left join provider_budget b on b.provider='ops:'||s.origin
                 left join lateral (select * from monitor_history where endpoint_id=e.id order by id desc limit 1) o on true
@@ -159,7 +168,8 @@ public class Registry {
                     rs.getLong("eid"),rs.getString("path"),rs.getString("ekind"),rs.getBoolean("verified"),
                     rs.getInt("minutes"),rs.getTimestamp("due")==null ? null : instant(rs.getTimestamp("planned")),
                     rs.getObject("id")==null ? null : Observations.summary(rs,0),rs.getString("etype"),
-                    rs.getInt("used"),rs.getString("last_failure"),instant(rs.getTimestamp("failed_at"))));
+                    rs.getInt("used"),rs.getString("last_failure"),instant(rs.getTimestamp("failed_at")),
+                    instant(rs.getTimestamp("failure_since"))));
         });
         var services = db.query("""
                 select s.*,p.name as project_name,b.blocked_until from monitored_service s

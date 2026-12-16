@@ -148,13 +148,34 @@ async function liveScreens() {
   const web = step.endpoints.find((e) => e.kind === "WEB");
   const aqua = d.services.find((s) => s.project.name === "Aquadex");
   await page.goto(live + "#overview");
-  await page.locator(".cards").waitFor();
-  assert.equal(await page.locator(".serviceCard").count(), 6);
+  await page.locator(".trafficBoard").waitFor();
+  await page
+    .locator(".trafficTabs button")
+    .filter({ hasText: "웹 접근" })
+    .click();
+  assert.equal(await page.locator(".traffic").count(), 6);
   for (const name of ["Aquadex", "StepNav", "Simbly"])
     assert.doesNotMatch(
-      await page.locator(".serviceCard").filter({ hasText: name }).innerText(),
+      await page.locator(".traffic").filter({ hasText: name }).innerText(),
       /API|Preview/,
     );
+  await page
+    .locator(".trafficTabs button")
+    .filter({ hasText: "상태 API" })
+    .click();
+  assert.equal(await page.locator(".traffic").count(), 3);
+  assert.doesNotMatch(
+    await page.locator(".trafficGrid").innerText(),
+    /Aquadex|StepNav|Simbly/,
+  );
+  await page
+    .locator(".trafficTabs button")
+    .filter({ hasText: "공개 데이터" })
+    .click();
+  assert.deepEqual(
+    (await page.locator(".traffic strong").allTextContents()).sort(),
+    ["Simbly", "StepNav"],
+  );
   await page.goto(live + "#service/" + aqua.id);
   await page.locator(".opEndpoint").first().waitFor();
   assert.doesNotMatch(
@@ -228,12 +249,12 @@ async function liveScreens() {
     await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 });
     for (const theme of ["light", "dark"]) {
       await page.goto(live + "#overview");
-      await page.locator(".serviceCard").first().waitFor();
+      await page.locator(".trafficBoard").waitFor();
       if ((await page.locator("html").getAttribute("data-theme")) !== theme)
         await page.locator(".rail button").click();
       let overviewHeader;
       for (const [hash, sel, title] of [
-        ["overview", ".cards", "overview"],
+        ["overview", ".trafficBoard", "overview"],
         ["services", ".serviceCard", "services"],
         ["register", ".opForm", "register"],
         ["service/" + step.id, ".opEndpoint", "detail"],
@@ -387,10 +408,11 @@ async function localFlow() {
   await page.getByText("응답 분석").waitFor();
   await wait(900);
   await link("Overview");
-  await page.locator(".serviceCard [data-state=미확인]").first().waitFor();
+  await page.locator(".traffic[data-state=미확인]").first().waitFor();
   await shot(page, "partial");
   await wait(900);
-  await page.locator(".serviceCard").click();
+  await page.locator(".traffic").first().click();
+  await link("서비스 상세");
   await page
     .locator(".opEndpoint")
     .first()
@@ -443,7 +465,8 @@ async function localFlow() {
   await link("Overview");
   await button("다크 모드");
   await wait(900);
-  await page.locator(".serviceCard").click();
+  await page.locator(".traffic").first().click();
+  await link("서비스 상세");
   await page.getByLabel("자동 주기").selectOption("60");
   await button("자동 관측 켜기");
   await page.getByText(/다음 확인/).waitFor();
