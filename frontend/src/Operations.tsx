@@ -913,19 +913,14 @@ function History({
     .flatMap((s) =>
       s.endpoints
         .filter((e) => !query.type || e.observationType === query.type)
-        .map(
-          (e) =>
-            [
-              e.id,
-              s.project.name +
-                " · " +
-                s.project.environment +
-                " · " +
-                s.project.origin +
-                e.path,
-            ] as const,
-        ),
+        .map((e) => ({
+          id: e.id,
+          name: s.project.name + " · " + s.project.environment,
+          path: e.path,
+          origin: s.project.origin,
+        })),
     );
+  const selectedEndpoint = es.find((e) => e.id === Number(query.endpoint));
   const ids = picked.map((r) => r.id).sort((a, b) => a - b);
   return (
     <>
@@ -987,13 +982,22 @@ function History({
         <label>
           엔드포인트
           <select
+            className="endpointFilter"
+            title={
+              selectedEndpoint &&
+              selectedEndpoint.origin + selectedEndpoint.path
+            }
             value={query.endpoint}
             onChange={(e) => change("endpoint", e.target.value)}
           >
             <option value="">전체</option>
-            {es.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
+            {es.map(({ id, name, path, origin }) => (
+              <option
+                key={id}
+                value={id}
+                aria-label={name + " " + origin + path}
+              >
+                {name} <span data-origin={origin}>{path}</span>
               </option>
             ))}
           </select>

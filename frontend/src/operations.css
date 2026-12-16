@@ -45,7 +45,6 @@
     .pill,
     .recent-menu,
     .quick,
-    .dropdown,
     .what-if
   ) {
   background: var(--page);
@@ -578,9 +577,6 @@
   .opFilters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .opFilters :is(select, input) {
-    padding: 6px;
-  }
   .opEndpoint,
   .opForm,
   .opPair > a,
@@ -624,7 +620,7 @@
 [data-theme="dark"] .note.caution {
   background: #43301a;
 }
-[data-theme="dark"] :is(select:enabled:hover, tbody tr:hover, tr.picked) {
+[data-theme="dark"] :is(tbody tr:hover, tr.picked) {
   background: var(--active);
 }
 [data-theme="dark"]
@@ -647,11 +643,6 @@
 }
 .ops .opTree .node button:last-child {
   min-width: 0;
-}
-.ops select {
-  --arrow-space: 22px;
-  padding-inline: var(--arrow-space);
-  text-align-last: left;
 }
 .ops .opLine label {
   display: flex;

@@ -98,6 +98,10 @@ async function liveScreens() {
   await page.getByLabel("관측 유형").selectOption("Deployment");
   await page.getByLabel("실행 환경").selectOption("Production");
   await page.getByLabel("엔드포인트").selectOption(String(web.id));
+  assert.equal(
+    await page.getByLabel("엔드포인트").getAttribute("title"),
+    step.project.origin + web.path,
+  );
   await page.locator(".runRow").first().waitFor();
   assert.doesNotMatch(
     await page.locator(".opList").innerText(),
@@ -172,6 +176,26 @@ async function liveScreens() {
           );
         });
         assert.ok(pinned, width + " " + hash + " left navigation");
+        if (hash === "observations") {
+          const field = page.getByLabel("엔드포인트");
+          await field.click();
+          await page.locator("select:open").waitFor();
+          const fits = await field.evaluate((el) =>
+            [...el.options].every((option) => {
+              const box = option.getBoundingClientRect();
+              return (
+                box.left >= 0 &&
+                box.right <= innerWidth &&
+                option.scrollWidth <= option.clientWidth + 1
+              );
+            }),
+          );
+          assert.ok(fits, width + " " + theme + " endpoint menu");
+          if (width === 390 && theme === "dark")
+            await shot(page, "endpoints-390-dark");
+          await page.keyboard.press("Escape");
+          assert.equal(await field.inputValue(), "");
+        }
         if (
           ["overview", "services", "observations", "dashboard"].includes(hash)
         ) {

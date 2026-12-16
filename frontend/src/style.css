@@ -135,8 +135,7 @@ button,
     color 0.15s;
 }
 button:hover:enabled,
-.button:hover,
-select:hover {
+.button:hover {
   background-color: var(--card);
   border-color: #c9cad2;
 }
