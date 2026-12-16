@@ -52,6 +52,9 @@ async function checkHistoryPage(page) {
   const rows = page.locator(".runRow a");
   const ids = () => rows.evaluateAll((links) => links.map((link) => link.hash));
   const first = await ids();
+  const filters = page.locator(".filterToggle");
+  assert.equal(await filters.getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator(".opFilters").isVisible(), false);
   const fits = await page.evaluate(() => {
     const controls = [
       ...document.querySelectorAll(".opFilters :is(input,select)"),
@@ -76,18 +79,36 @@ async function checkHistoryPage(page) {
   });
   assert.ok(fits, "History controls, rows and pager must fit the viewport");
   const pager = page.locator(".historyPages");
+  const label = await pager.locator("span").textContent();
+  assert.match(label, /^1\/\d+$/);
+  const pages = Number(label.split("/")[1]);
+  assert.ok(pages > 1);
+  assert.ok(
+    await pager.getByRole("button", { name: "이전 페이지" }).isDisabled(),
+  );
   const checkbox = page.locator(".runRow input").first();
   await checkbox.check();
   await pager.getByRole("button", { name: "다음" }).click();
-  await pager.getByText("2 페이지").waitFor();
+  await pager.getByText("2/" + pages, { exact: true }).waitFor();
   await rows.first().waitFor();
   assert.ok((await ids()).every((id) => !first.includes(id)));
   await pager.getByRole("button", { name: "이전" }).click();
-  await pager.getByText("1 페이지").waitFor();
+  await pager.getByText("1/" + pages, { exact: true }).waitFor();
   await rows.first().waitFor();
   assert.deepEqual(await ids(), first);
   assert.ok(await checkbox.isChecked());
   await checkbox.uncheck();
+  await filters.click();
+  await page.waitForFunction((n) => {
+    const rows = document.querySelectorAll(".runRow");
+    return rows.length > 0 && rows.length < n;
+  }, first.length);
+  assert.ok(await page.locator(".opFilters").isVisible());
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight <= innerHeight,
+    ),
+  );
 }
 async function liveScreens() {
   const page = await browser.newPage({ locale: "ko-KR" });
@@ -128,6 +149,7 @@ async function liveScreens() {
     /API Endpoints|Preview/,
   );
   await page.goto(live + "#observations");
+  await page.locator(".filterToggle").click();
   await page.locator(".opFilters").waitFor();
   assert.doesNotMatch(
     await page.getByLabel("실행 환경").textContent(),
@@ -351,10 +373,19 @@ async function localFlow() {
   await shot(page, "comparison");
   await wait(1700);
   await link("History");
+  await page.locator(".filterToggle").click();
   await page.getByLabel("결과").selectOption("success");
   await page.waitForFunction(
     () => document.querySelectorAll(".runRow").length === 2,
   );
+  const toggle = page.locator(".filterToggle");
+  await toggle.click();
+  assert.match(await toggle.textContent(), /필터\s*1/);
+  await page.locator(".historyPages").getByText("1/1").waitFor();
+  assert.equal(await page.locator(".historyPages button:disabled").count(), 2);
+  await toggle.click();
+  assert.equal(await page.getByLabel("결과").inputValue(), "success");
+  await toggle.click();
   await page.locator("input[type=checkbox]").first().check();
   await page.locator("input[type=checkbox]").last().check();
   await wait(900);

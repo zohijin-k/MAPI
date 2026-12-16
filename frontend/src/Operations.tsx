@@ -7,7 +7,7 @@ import {
   time,
   explain,
 } from "./model";
-import { PageHeader, Pager, useCapacity, Wait } from "./shared";
+import { PageHeader, useCapacity, Wait } from "./shared";
 import { Tree } from "./Explorer";
 import mark from "./mark.svg?no-inline";
 import wordmark from "./wordmark.svg?no-inline";
@@ -114,6 +114,9 @@ const icons: Record<string, string> = {
     "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
   add: "M12 5v14M5 12h14",
   arrow: "M9 6l6 6-6 6",
+  back: "M15 6l-6 6 6 6",
+  filter:
+    "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   refresh: "M20 10a8 8 0 1 0-1 7 M20 4v6h-6",
 };
 function Icon({ name }: { name: string }) {
@@ -878,6 +881,17 @@ function History({
     end: "",
     ascending: "false",
   }));
+  const [filtersOpen, showFilters] = useState(false);
+  const activeFilters = [
+    query.project,
+    query.environment,
+    query.type,
+    query.endpoint,
+    query.start,
+    query.end,
+    query.result !== "all",
+    query.ascending === "true",
+  ].filter(Boolean).length;
   const [slot, capacity, measured] = useCapacity(30);
   const [offset, move] = useState(0);
   const [picked, pick] = useState<Run[]>([]);
@@ -899,6 +913,7 @@ function History({
     result: query.result,
     ascending: query.ascending,
     maxId: String(query.maxId),
+    withTotal: "true",
     size: String(capacity),
     page: String(page),
   });
@@ -914,7 +929,11 @@ function History({
         Date.parse(query.end + "T00:00:00+09:00") + 86400000,
       ).toISOString(),
     );
-  const { data, error } = useData<Run[]>("monitor/history?" + params, measured);
+  const { data, error } = useData<{ items: Run[]; total: number }>(
+    "monitor/history?" + params,
+    measured,
+  );
+  const pages = Math.ceil((data?.total ?? 0) / capacity);
   const inProject = d.services.filter(
     (s) => !query.project || s.project.projectId === Number(query.project),
   );
@@ -941,6 +960,15 @@ function History({
         title="관측 이력"
         sub="같은 경로의 두 실행 비교 · 한국 시간 기준"
       >
+        <button
+          className="filterToggle"
+          aria-expanded={filtersOpen}
+          aria-controls="historyFilters"
+          onClick={() => showFilters(!filtersOpen)}
+        >
+          <Icon name="filter" />
+          필터{activeFilters > 0 && <span>{activeFilters}</span>}
+        </button>
         {ids.length === 2 ? (
           <a className="button primary" href={"#difference/" + ids.join("/")}>
             두 실행 비교
@@ -949,7 +977,7 @@ function History({
           <button disabled>비교 {ids.length}/2</button>
         )}
       </PageHeader>
-      <div className="opFilters">
+      <div className="opFilters" id="historyFilters" hidden={!filtersOpen}>
         <label>
           프로젝트
           <select
@@ -1060,11 +1088,11 @@ function History({
       <div className="historyRows" ref={slot} aria-busy={!data && !error}>
         {!data ? (
           <Wait error={error} />
-        ) : !data.length ? (
+        ) : !data.items.length ? (
           <Empty>조건에 맞는 관측이 없습니다.</Empty>
         ) : (
           <div className="opList">
-            {data.slice(0, capacity).map((r) => {
+            {data.items.map((r) => {
               const { service: s, endpoint: e } = find(d, r),
                 checked = ids.includes(r.id);
               return (
@@ -1118,11 +1146,27 @@ function History({
         )}
       </div>
       <nav className="historyPages" aria-label="관측 이력 페이지">
-        <Pager
-          page={page}
-          more={!!data && data.length > capacity}
-          set={(n) => move(n * capacity)}
-        />
+        {pages > 0 && (
+          <div className="pager">
+            <button
+              aria-label="이전 페이지"
+              disabled={page === 0}
+              onClick={() => move((page - 1) * capacity)}
+            >
+              <Icon name="back" />
+            </button>
+            <span aria-live="polite">
+              {page + 1}/{pages}
+            </span>
+            <button
+              aria-label="다음 페이지"
+              disabled={page + 1 >= pages}
+              onClick={() => move((page + 1) * capacity)}
+            >
+              <Icon name="arrow" />
+            </button>
+          </div>
+        )}
       </nav>
     </>
   );

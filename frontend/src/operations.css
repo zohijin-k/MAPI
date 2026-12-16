@@ -926,6 +926,26 @@
   padding-bottom: 18px;
   gap: min(16px, var(--page-gap));
 }
+.opFilters[hidden] {
+  display: none;
+}
+.ops .filterToggle:is([aria-expanded="true"], :has(span)) {
+  color: var(--brand);
+  background: var(--active);
+  border-color: transparent;
+}
+.filterToggle span {
+  font-weight: 700;
+}
+@media (max-width: 390px) {
+  .filterToggle svg {
+    display: none;
+  }
+  .ops .historyPage .opHead .opActions > :is(button, .button) {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
 .opFilters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -976,11 +996,16 @@
   height: var(--control-height);
 }
 .ops .historyPages button {
-  padding-inline: 16px;
+  width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0;
 }
 .historyPages .pager span {
-  min-width: 64px;
+  min-width: 44px;
   text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
 }
 .runRow {
   display: flex;

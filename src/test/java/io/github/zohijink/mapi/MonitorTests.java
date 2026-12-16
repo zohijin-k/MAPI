@@ -151,6 +151,13 @@ class MonitorTests {
         assertThat(http.get(path + "&page=7", 200).size()).isEqualTo(4);
         assertThat(http.get(path + "&page=8", 200).size()).isZero();
         assertThat(http.get(path + "&ascending=true&page=7", 200).get(3)).isEqualTo(first.get(0));
+        var counted = http.get(path + "&withTotal=true&page=7", 200);
+        assertThat(counted.get("total").asLong()).isEqualTo(32);
+        assertThat(counted.get("items")).isEqualTo(http.get(path + "&page=7", 200));
+        assertThat(http.get(path + "&withTotal=true", 200).get("items").size()).isEqualTo(4);
+        var empty = http.get(path + "&withTotal=true&result=failure", 200);
+        assertThat(empty.get("total").asLong()).isZero();
+        assertThat(empty.get("items").size()).isZero();
         http.get("monitor/history?size=0", 400);
         http.get("monitor/history?size=31", 400);
         http.get("monitor/history?maxId=-1", 400);

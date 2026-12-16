@@ -1,7 +1,6 @@
 package io.github.zohijink.mapi.monitor;
 
 import java.time.Instant;
-import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -47,14 +46,16 @@ public class MonitorController {
     public long check(@PathVariable long id) { return observer.check(id,false); }
 
     @GetMapping("/history")
-    public List<Observations.Summary> list(@RequestParam(required=false) Long project,
+    public Object list(@RequestParam(required=false) Long project,
             @RequestParam(required=false) String environment, @RequestParam(required=false) String type,
             @RequestParam(required=false) Long service,
             @RequestParam(required=false) Long endpoint, @RequestParam(defaultValue="all") String result,
             @RequestParam(required=false) Instant from, @RequestParam(required=false) Instant until,
             @RequestParam(defaultValue="false") boolean ascending, @RequestParam(defaultValue="0") int page,
-            @RequestParam(defaultValue="30") int size, @RequestParam(required=false) Long maxId) {
-        return history.list(project,environment,type,service,endpoint,result,from,until,ascending,page,size,maxId);
+            @RequestParam(defaultValue="30") int size, @RequestParam(required=false) Long maxId,
+            @RequestParam(defaultValue="false") boolean withTotal) {
+        var historyPage = history.list(project,environment,type,service,endpoint,result,from,until,ascending,page,size,maxId,withTotal);
+        return withTotal ? historyPage : historyPage.items();
     }
 
     @GetMapping("/history/{id}")

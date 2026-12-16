@@ -8,6 +8,8 @@ import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -56,11 +58,14 @@ public class Observations {
         return new Comparison(a,b,diff);
     }
 
-    public List<Summary> list(Long project, String environment, String type, Long service, Long endpoint, String result, Instant from, Instant until,
-                              boolean ascending, int page, int size, Long maxId) {
+    public record Page(List<Summary> items, long total) {}
+
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public Page list(Long project, String environment, String type, Long service, Long endpoint, String result, Instant from, Instant until,
+                              boolean ascending, int page, int size, Long maxId, boolean withTotal) {
         if (page < 0 || page > 100000 || size < 1 || size > 30 || (maxId != null && maxId < 0))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        var sql = new StringBuilder("select o.* from monitor_history o where true");
+        var sql = new StringBuilder(" from monitor_history o where true");
         var params = new ArrayList<Object>();
         if (maxId != null) { sql.append(" and o.id<=?"); params.add(maxId); }
         if (project != null) { sql.append(" and project_id=?"); params.add(project); }
@@ -77,11 +82,12 @@ public class Observations {
             case "all" -> "";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         });
+        long total = withTotal ? db.queryForObject("select count(*)" + sql, Long.class, params.toArray()) : 0;
         sql.append(ascending ? " order by requested_at,o.id" : " order by requested_at desc,o.id desc");
-        // One lookahead row signals another page without a separate count query.
-        params.add(size + 1);
+        // Preserve the lookahead row for callers using the original array response.
+        params.add(withTotal ? size : size + 1);
         params.add(page * size);
-        return db.query(sql + " limit ? offset ?", Observations::summary, params.toArray());
+        return new Page(db.query("select o.*" + sql + " limit ? offset ?", Observations::summary, params.toArray()), total);
     }
 
     long store(Summary s, Shape shape) {
