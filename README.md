@@ -89,6 +89,24 @@ sh run.sh --build
 
 중지하려면 `docker compose -p mapi-v2 stop`, 다시 시작하거나 허용 목록 변경을 반영하려면 `sh run.sh`를 실행합니다. 빌드와 테스트는 `./gradlew build`로 실행할 수 있습니다.
 
+## 가상 데이터로 살펴보기
+
+실제 서비스와 운영 DB 없이 화면과 검사를 확인할 수 있습니다. 모의 서버와 임시 PostgreSQL은 테스트 실행 환경에만 있고, 데모를 종료하면 데이터도 사라집니다. Docker가 실행 중이어야 하며 화면 검사에는 Google Chrome이 필요합니다.
+
+```bash
+./gradlew demo          # http://127.0.0.1:18083, Ctrl+C로 종료
+```
+
+다른 터미널에서 예시 데이터를 넣고 화면 흐름을 검사합니다.
+
+```bash
+cd frontend
+npm run examples        # 예시 API 6개와 실행 기록 24건 추가
+npm run test:flows      # API 등록·실행·비교 흐름과 320~1440px, 라이트·다크 화면 검사
+```
+
+두 명령은 새로 시작한 데모에서 한 번씩 순서대로 실행합니다. 다시 검사하려면 데모를 종료하고 새로 시작하세요. 포트는 `MAPI_DEMO_PORT`로 바꿀 수 있습니다.
+
 ## 상세 문서
 
 - [시스템 아키텍처](docs/ARCHITECTURE.md) · [데이터베이스 설계](docs/DATABASE_DESIGN.md) · [API 명세](docs/API_SPEC.md)
