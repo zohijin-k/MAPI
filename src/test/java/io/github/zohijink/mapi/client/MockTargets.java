@@ -9,7 +9,10 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -38,7 +41,34 @@ public class MockTargets {
         return new TargetCatalog(targets, fixture.server.getAddress().getAddress());
     }
 
-    static final class Fixture implements AutoCloseable {
+    public static final class Fixture implements AutoCloseable {
+        private final AtomicReference<ResponseGate> next = new AtomicReference<>();
+
+        public ResponseGate holdNextProviderResponse() {
+            var gate = new ResponseGate();
+            if (!next.compareAndSet(null, gate)) throw new IllegalStateException("Gate already armed");
+            return gate;
+        }
+
+        public final class ResponseGate implements AutoCloseable {
+            private final CountDownLatch entered = new CountDownLatch(1);
+            private final CountDownLatch release = new CountDownLatch(1);
+
+            public boolean awaitRequest() throws InterruptedException {
+                return entered.await(5, TimeUnit.SECONDS);
+            }
+
+            private void hold() throws InterruptedException, IOException {
+                entered.countDown();
+                if (!release.await(5, TimeUnit.SECONDS)) throw new IOException("Response gate timed out");
+            }
+
+            @Override public void close() {
+                next.compareAndSet(this, null);
+                release.countDown();
+            }
+        }
+
         private final HttpServer server;
         private final java.util.concurrent.ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -53,6 +83,8 @@ public class MockTargets {
             try (exchange) {
                 String path = exchange.getRequestURI().getPath();
                 if (path.equals("/tago") || path.equals("/kma")) {
+                    var gate = next.getAndSet(null);
+                    if (gate != null) gate.hold();
                     PublicFixtures.respond(exchange, path.equals("/kma"));
                     return;
                 }
