@@ -26,6 +26,7 @@ class PhaseThreeTests {
     }
 
     @Autowired JdbcTemplate jdbc;
+    @Autowired MockTargets.Fixture fixture;
     private ApiHttp http;
 
     @BeforeEach
@@ -158,13 +159,21 @@ class PhaseThreeTests {
 
     @Test
     void onePhysicalCallAcrossConcurrentDefinitions() throws Exception {
-        long first = register("kma"), second = register("kma");
+        // TAGO's query stays identical across the hour. KMA's base_time changes.
+        long first = register("tago"), second = register("tago");
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var call = pool.submit(() -> run(first, 8, "json", 201));
-            for (int i = 0; i < 100 && MockTargets.publicHits.get() == 0; i++) Thread.sleep(10);
-            run(second, 8, "json", 409);
-            assertThat(call.get().at("/success").asBoolean()).isTrue();
-            run(second, 8, "json", 409);
+            Future<JsonNode> call;
+            try (var gate = fixture.holdNextProviderResponse()) {
+                call = pool.submit(() -> run(first, 1, "json", 201));
+                assertThat(gate.awaitRequest()).as("first call reached provider").isTrue();
+                // A different page must also be blocked by the active provider lease.
+                assertThat(run(second, 2, "json", 409).at("/message").asString())
+                        .as("competing call").contains("처리 중");
+            }
+            assertThat(call.get(10, TimeUnit.SECONDS).at("/success").asBoolean())
+                    .as("first call succeeded").isTrue();
+            assertThat(run(second, 1, "json", 409).at("/message").asString())
+                    .as("duplicate after release").contains("2초");
             assertThat(http.get("apis/" + second + "/executions", 200).size()).isZero();
             assertThat(MockTargets.publicHits.get()).isEqualTo(1);
         }
@@ -242,11 +251,14 @@ class PhaseThreeTests {
     void retryKeepsReservationWhileOtherProviderCanProgress() throws Exception {
         long first = register("kma"), second = register("kma"), independent = register("tago");
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var call = pool.submit(() -> run(first, 5, "json", 201));
-            for (int i = 0; i < 100 && MockTargets.publicHits.get() == 0; i++) Thread.sleep(5);
-            run(second, 1, "json", 409);
-            assertThat(http.execute(independent).at("/success").asBoolean()).isTrue();
-            assertThat(call.get().at("/observation/report/used").asInt()).isEqualTo(2);
+            Future<JsonNode> call;
+            try (var gate = fixture.holdNextProviderResponse()) {
+                call = pool.submit(() -> run(first, 5, "json", 201));
+                assertThat(gate.awaitRequest()).as("first KMA attempt").isTrue();
+                run(second, 1, "json", 409);
+                assertThat(http.execute(independent).at("/success").asBoolean()).isTrue();
+            }
+            assertThat(call.get(10, TimeUnit.SECONDS).at("/observation/report/used").asInt()).isEqualTo(2);
             assertThat(MockTargets.publicHits.get()).isEqualTo(3);
         }
     }

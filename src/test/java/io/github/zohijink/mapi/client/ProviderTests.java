@@ -31,6 +31,18 @@ class ProviderTests {
     }
 
     @Test
+    void onlyWeatherQueryChangesAtTheHourBoundary() {
+        var hour = Instant.parse("2026-12-16T11:00:00Z");
+        var before = hour.minusMillis(1);
+        var input = new Parameters(8, 2, "json");
+        var weather = Provider.KMA;
+        var bus = Provider.TAGO;
+        assertThat(weather.plan(weather.endpoint, input, before).parameters()).containsEntry("base_time", "1800");
+        assertThat(weather.plan(weather.endpoint, input, hour).parameters()).containsEntry("base_time", "1900");
+        assertThat(bus.plan(bus.endpoint, input, before).url()).isEqualTo(bus.plan(bus.endpoint, input, hour).url());
+    }
+
+    @Test
     void previousKoreanHourRollsBackDateAndAuthenticationIsWireOnly() {
         var kma = Provider.KMA;
         var plan = kma.plan(kma.endpoint, Parameters.EMPTY, NOW);
