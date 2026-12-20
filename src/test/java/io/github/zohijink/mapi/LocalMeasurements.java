@@ -36,6 +36,38 @@ public class LocalMeasurements {
                 label, warmup, n, times[(n - 1) / 2] / 1e6, times[(int) Math.ceil(n * .95) - 1] / 1e6, bytes / n);
     }
 
+    // Seed only the disposable Testcontainers database. No monitored host is contacted.
+    private static void measureMonitorHistory(ApiHttp http) throws Exception {
+        try (var connection = DB.createConnection(""); var stmt = connection.createStatement()) {
+            stmt.executeUpdate("""
+                    with project as (
+                        insert into monitor_project(name, repository) values ('History sample', '') returning id
+                    ), service as (
+                        insert into monitored_service(name, category, description, project, environment, origin, project_id)
+                        select 'History sample', 'test', '', '', 'Mock', 'http://history.invalid', id from project
+                        returning id
+                    ), endpoints as (
+                        insert into monitored_endpoint(service_id, path, kind)
+                        select id, '/' || n, 'WEB' from service cross join generate_series(1,10) n returning id
+                    )
+                    insert into observation(endpoint_id, requested_at, automatic, status, duration_ms,
+                                            bytes_read, complete, attempts, scope_changed)
+                    select id, now() - n * interval '15 minutes', true, 200, 80, 128, true, 1, false
+                    from endpoints cross join generate_series(1,5000) n
+                    """);
+            stmt.execute("analyze observation");
+        }
+        for (int page : new int[]{0, 2499}) {
+            String path = "monitor/history?withTotal=true&size=20&page=" + page;
+            sample("monitor_20_of_50000_page_" + page, 10, 50, () -> {
+                var result = http.get(path, 200);
+                if (result.path("total").asLong() != 50_000 || result.path("items").size() != 20)
+                    throw new AssertionError("Unexpected observation count");
+                return result;
+            });
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         var analyzer = new ProviderAnalyzer(new ResponseAnalyzer());
         for (String input : new String[]{
@@ -67,6 +99,7 @@ public class LocalMeasurements {
             if (http.get("dashboard", 200).get("calls").asInt() != 200) throw new AssertionError();
             sample("history_20_of_200", 10, 50, () -> http.get("apis/" + id + "/executions", 200));
             sample("compare_1_200", 10, 50, () -> http.get("executions/1/compare?with=200", 200));
+            measureMonitorHistory(http);
             long slow = http.register("slow");
             try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
                 var pending = executor.submit(() -> http.execute(slow));

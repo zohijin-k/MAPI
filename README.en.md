@@ -12,6 +12,12 @@ Each tab shows one representative route per project. Read each signal from top t
 
 In this simulated example, Atlas returned HTTP 503 in 94 ms, so the body check was skipped. Beacon returned HTTP 200 but failed HTML validation. Harbor passed both checks but took 620 ms, above the 500 ms web target.
 
+## Compare two records
+
+In **관측 기록**, choose **기록 비교** and select two observations of the same route. In **테스트 기록**, the checkboxes are always visible and both requests must belong to the same API.
+
+To measure history reads, run `./gradlew measureLocal` with Docker running. The task seeds 50,000 synthetic observations across ten routes in a temporary PostgreSQL database. It reports p50 and p95 for the first and last pages of 20 records, including the total count. Each page gets ten warmup requests followed by 50 sequential requests over loopback.
+
 ## Run locally
 
 Use a POSIX shell, JDK 21, Node.js 24 or 26, npm, OpenSSL and Docker Compose v2. Start Docker first. From this checkout run
