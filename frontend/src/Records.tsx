@@ -29,6 +29,8 @@ export function Icon({ name }: { name: string }) {
 
 export function RecordRow({
   id,
+  pending,
+  selectable = true,
   checked,
   locked,
   onToggle,
@@ -38,6 +40,8 @@ export function RecordRow({
   children,
 }: {
   id: number;
+  pending: boolean;
+  selectable?: boolean;
   checked: boolean;
   locked: boolean;
   onToggle: () => void;
@@ -47,16 +51,18 @@ export function RecordRow({
   children: ReactNode;
 }) {
   return (
-    <div className="runRow">
-      <label>
-        <input
-          type="checkbox"
-          aria-label={"실행 " + id + " 선택"}
-          checked={checked}
-          disabled={locked}
-          onChange={onToggle}
-        />
-      </label>
+    <div className="runRow" inert={pending}>
+      {selectable && (
+        <label>
+          <input
+            type="checkbox"
+            aria-label={"실행 " + id + " 선택"}
+            checked={checked}
+            disabled={locked}
+            onChange={onToggle}
+          />
+        </label>
+      )}
       <a
         href={href}
         aria-current={current ? "true" : undefined}

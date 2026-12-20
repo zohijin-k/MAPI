@@ -39,7 +39,8 @@ function evaluate(check: Check, goal: number) {
   let status: keyof typeof priority;
   if (s.state === "PAUSED") status = "일시중지";
   else if (!run || stale) status = "미확인";
-  else if (run.failure === "BODY_TOO_LARGE") status = "주의";
+  else if (e.awaitingAutomatic || run.failure === "BODY_TOO_LARGE")
+    status = "주의";
   else if (run.failure) status = "실패";
   else if (run.ms > goal) status = "지연";
   else status = "정상";
@@ -76,6 +77,7 @@ function metric({ e, status, stale }: Reading) {
   const run = e.latest;
   if (status === "일시중지") return status;
   if (!run || stale) return "미확인";
+  if (e.awaitingAutomatic) return "재확인 대기";
   if (run.failure === "BODY_TOO_LARGE") return "부분 수신";
   if (status === "실패") {
     if (run.failure === "TIMEOUT") return "시간 초과";
@@ -126,9 +128,11 @@ function useBoardLayout() {
 
 function ReadingDialog({
   reading,
+  loadAlert,
   close,
 }: {
   reading: Reading;
+  loadAlert: ReactNode;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -155,7 +159,8 @@ function ReadingDialog({
         {s.project.origin}
         {e.path}
       </code>
-      <b>
+      {loadAlert}
+      <b aria-live="polite">
         {status}
         {stale && " · 오래된 관측"}
       </b>
@@ -183,9 +188,11 @@ function ReadingDialog({
 }
 export function Overview({
   checks,
+  loadAlert,
   changes,
 }: {
   checks: Check[];
+  loadAlert: ReactNode;
   changes: ReactNode;
 }) {
   const groups = sections(checks);
@@ -199,7 +206,9 @@ export function Overview({
   const { slot, cols, rows, height } = useBoardLayout();
   const size = rows * cols;
   const [offset, move] = useState(0);
-  const [selected, select] = useState<Reading>();
+  const [selectedId, select] = useState<number>();
+  // A different endpoint may become the project representative on refresh.
+  const selected = checks.find(({ e }) => e.id === selectedId);
   const pages = Math.ceil(items.length / size);
   const page = Math.min(pages - 1, Math.floor(offset / size));
   const start = page * size;
@@ -266,6 +275,7 @@ export function Overview({
           </span>
         </div>
         <div
+          key={active.kind + "/" + page}
           className="trafficGrid"
           style={
             {
@@ -296,7 +306,7 @@ export function Overview({
                 title={label}
                 aria-label={label}
                 aria-haspopup="dialog"
-                onClick={() => select(reading)}
+                onClick={() => select(e.id)}
               >
                 <strong lang={/[가-힣]/.test(s.project.name) ? "ko" : "en"}>
                   {s.project.name}
@@ -359,7 +369,11 @@ export function Overview({
         </footer>
       </section>
       {selected && (
-        <ReadingDialog reading={selected} close={() => select(undefined)} />
+        <ReadingDialog
+          reading={evaluate(selected, active.goal)}
+          loadAlert={loadAlert}
+          close={() => select(undefined)}
+        />
       )}
     </div>
   );

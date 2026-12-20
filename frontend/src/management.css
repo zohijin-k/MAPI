@@ -7,7 +7,7 @@
   padding-bottom: 20px;
 }
 .managePage {
-  height: 100dvh;
+  height: var(--content-height);
 }
 .managePage .opHead {
   --control-height: 46px;
@@ -681,4 +681,14 @@
   color: var(--page);
   background: var(--error);
   border-color: var(--error);
+}
+
+.dailyEstimate {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.dailyEstimate [data-over="true"] {
+  color: var(--error);
+  font-weight: 650;
 }

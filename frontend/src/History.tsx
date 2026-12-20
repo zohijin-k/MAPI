@@ -151,14 +151,24 @@ export function History({
         Date.parse(query.end + "T00:00:00+09:00") + 86400000,
       ).toISOString(),
     );
-  const { data, error } = useData<{ items: Run[]; total: number }>(
+  const {
+    data: resultPage,
+    previous,
+    error,
+  } = useData<{ items: Run[]; total: number }>(
     "executions/search?" + params,
     !invalid,
   );
+  const data = resultPage ?? previous;
+  const pending = !!previous;
   const pages = Math.max(1, Math.ceil((data?.total || 0) / capacity));
   return (
     <>
-      <div className="apiSlot testHistory" ref={slot}>
+      <div
+        className="apiSlot testHistory"
+        ref={slot}
+        aria-busy={!invalid && !resultPage && !error}
+      >
         <div className="opList">
           <div className="apiToolbar">
             <select
@@ -248,6 +258,7 @@ export function History({
               const checked = selected.some((x) => x.id === r.id);
               return (
                 <RecordRow
+                  pending={pending}
                   key={r.id}
                   id={r.id}
                   checked={checked}

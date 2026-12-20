@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
+import { base } from "./browser.mjs";
 
 // Only the static bundle comes from MAPI. All observations below are synthetic.
-const base = "http://127.0.0.1:8083/";
 const dir = "../build/browser/v2.1";
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome" });
@@ -96,11 +96,30 @@ try {
     latest: { ...endpoint(9).latest, endpoint: 19, ms: 1000 },
   });
   const data = { services, routes: [], paused: false, changes: [] };
+  let unavailable = true;
   await p.route("**/*", (r) => {
     const { href, pathname } = new URL(r.request().url());
     if (!href.startsWith(base) || r.request().method() !== "GET")
       return r.abort();
-    if (pathname === "/api/monitor") return r.fulfill({ json: data });
+    if (pathname === "/api/monitor")
+      return unavailable
+        ? r.fulfill({ status: 503, json: {} })
+        : r.fulfill({ json: data });
+    if (pathname === "/api/monitor/history") {
+      const params = new URL(href).searchParams;
+      const size = Number(params.get("size"));
+      const start = Number(params.get("page")) * size;
+      return r.fulfill({
+        json: {
+          items: [
+            endpoint(3).latest,
+            { ...endpoint(3).latest, id: 81 },
+            endpoint(2).latest,
+          ].slice(start, start + size),
+          total: 3,
+        },
+      });
+    }
     if (pathname.startsWith("/api/")) return r.abort();
     return r.continue();
   });
@@ -124,8 +143,51 @@ try {
   const nav = p.locator(".trafficBoard .pager");
   const next = () => nav.getByRole("button", { name: "다음 페이지" }).click();
   const prev = () => nav.getByRole("button", { name: "이전 페이지" }).click();
+  await p.clock.install({ time: now });
   await p.goto(base + "#overview");
+  await p
+    .getByRole("alert")
+    .getByText(/모니터 정보를/)
+    .waitFor();
+  unavailable = false;
+  await p.getByRole("button", { name: "다시 불러오기" }).click();
   await p.locator(".traffic").first().waitFor();
+  assert.equal(await p.getByRole("alert").count(), 0);
+
+  // Keep the same dialog open across a failed refresh and a recovery.
+  const card = p.locator(".traffic").filter({ hasText: "MAPI" });
+  await card.press("Enter");
+  const dialog = p.getByRole("dialog");
+  await dialog.getByText("정상", { exact: true }).waitFor();
+  unavailable = true;
+  await p.clock.fastForward(30000);
+  await dialog
+    .getByRole("alert")
+    .getByText(/이전 정보/)
+    .waitFor();
+  unavailable = false;
+  fail(1, 1);
+  endpoint(1).latest.id = 101;
+  await p.clock.fastForward(30000);
+  await dialog.getByText("실패", { exact: true }).waitFor();
+  assert.equal(await card.getAttribute("data-state"), "실패");
+  assert.equal(await dialog.getByRole("alert").count(), 0);
+  assert.equal(
+    await dialog.getByText("관측 기록").getAttribute("href"),
+    "#observation/101",
+  );
+  endpoint(1).failureSince = null;
+  Object.assign(endpoint(1).latest, { id: 102, failure: null, status: 200 });
+  await p.clock.fastForward(30000);
+  await dialog.getByText("정상", { exact: true }).waitFor();
+  assert.equal(
+    await dialog.getByText("관측 기록").getAttribute("href"),
+    "#observation/102",
+  );
+  await p.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await p.getByRole("alert").count(), 0);
+  console.log("PASS retry, automatic refresh, open dialog and history link");
   assert.deepEqual((await titles()).slice(0, 4), [
     "Aquadex",
     "EAAI",
@@ -240,6 +302,39 @@ try {
           .map((el) => el.innerText),
       };
     });
+    const navFits = await p.locator(".rail").evaluate((bar) => {
+      const [logo, menu, theme] = [...bar.children].map((el) =>
+        el.getBoundingClientRect(),
+      );
+      const frame = document
+        .querySelector(".boardPage")
+        .getBoundingClientRect();
+      const lens = getComputedStyle(bar.querySelector("nav"), "::before");
+      const active = bar
+        .querySelector("nav a[aria-current]")
+        .getBoundingClientRect();
+      const left =
+        menu.left +
+        bar.querySelector("nav").clientLeft +
+        new DOMMatrix(lens.transform).m41;
+      return (
+        Math.abs(left - active.left) < 1 &&
+        Math.abs(parseFloat(lens.width) - active.width) < 1 &&
+        (innerWidth < 1280 ||
+          (Math.abs(logo.left - frame.left) < 1 &&
+            Math.abs(theme.right - frame.right) < 1)) &&
+        logo.right <= menu.left &&
+        menu.right <= theme.left &&
+        theme.right <= innerWidth &&
+        Math.abs((menu.left + menu.right) / 2 - innerWidth / 2) < 1 &&
+        bar.getBoundingClientRect().bottom <=
+          document.querySelector(".boardPage").getBoundingClientRect().top + 1
+      );
+    });
+    assert.ok(
+      navFits,
+      "Top navigation must stay centered without covering content at " + width,
+    );
     console.log(width, height, (await titles()).length, visible);
     assert.ok(
       visible.x <= 0 &&
@@ -258,6 +353,155 @@ try {
     assert.equal(new Set(seen).size, 18);
     await p.locator(".jumpFailure").click();
   }
+  // The stale-data warning must leave room for the mobile landscape board.
+  await p.setViewportSize({ width: 568, height: 320 });
+  unavailable = true;
+  await reload();
+  await p.getByRole("alert").waitFor();
+  await p.screenshot({ path: dir + "/landscape-alert.png" });
+  assert.ok(
+    await p
+      .locator(".traffic")
+      .first()
+      .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+  );
+  unavailable = false;
+  await reload();
+  await p.getByRole("alert").waitFor({ state: "hidden" });
+  // Removing a project clears stale filters without losing historical records.
+  await p.setViewportSize({ width: 1440, height: 900 });
+  services[2].project.name = "TRIPICK";
+  await p.goto(base + "#observations/3/3");
+  await p.reload();
+  const project = p.locator(".projectChoice select");
+  const path = p.locator(".endpointFilter");
+  await p.locator(".runIdentity b").first().waitFor();
+  assert.equal(await project.inputValue(), "3");
+  assert.equal(await path.inputValue(), "3");
+  services[2].state = "DELETED";
+  const reset = p.waitForRequest((req) => {
+    const url = new URL(req.url());
+    return (
+      url.pathname === "/api/monitor/history" &&
+      !url.searchParams.has("project") &&
+      !url.searchParams.has("endpoint")
+    );
+  });
+  await p.clock.fastForward(30000);
+  await reset;
+  await p
+    .locator(".runIdentity")
+    .getByText("TRIPICK (삭제됨)")
+    .first()
+    .waitFor();
+  for (const select of [project, path]) {
+    assert.equal(await select.inputValue(), "");
+    assert.equal(await select.locator('option[value="3"]').count(), 0);
+    assert.equal(await select.locator('option[value="10"]').count(), 1);
+    assert.doesNotMatch(await select.textContent(), /삭제됨|TRIPICK/);
+  }
+  assert.equal(await p.locator('a[href="#observation/3"]').count(), 1);
+  console.log("PASS deleted project hidden in filters, record link retained");
+  for (const [width, height] of [
+    [1280, 720],
+    [390, 844],
+    [320, 568],
+    [568, 320],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(120);
+    const boxes = p.locator(".runRow input");
+    assert.equal(await boxes.count(), 0);
+    const capacity = await p.locator(".runRow").count();
+    await p.getByRole("button", { name: "기록 비교" }).press("Enter");
+    await p.waitForTimeout(220);
+    assert.equal(await boxes.count(), capacity);
+    await boxes.first().press("Space");
+    await p.getByText(/1\/2 · 같은 경로/).waitFor();
+    if ((await boxes.count()) === 3)
+      assert.equal(await boxes.last().isDisabled(), true);
+    if ((await boxes.count()) === 1)
+      await p
+        .locator(".historyPages")
+        .getByRole("button", { name: "다음 페이지" })
+        .click();
+    await p.locator('.runRow input[aria-label="실행 81 선택"]').check();
+    assert.equal(
+      await p.getByRole("link", { name: "두 실행 비교" }).getAttribute("href"),
+      "#difference/3/81",
+    );
+    await p.waitForTimeout(160);
+    await p.screenshot({ path: dir + "/compare-" + width + ".png" });
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      0,
+    );
+    const pagerBefore = await p.locator(".historyPages").textContent();
+    await p.keyboard.press("Escape");
+    assert.equal(await p.locator(".historyPages").textContent(), pagerBefore);
+    await p.getByRole("button", { name: "기록 비교" }).waitFor();
+    assert.equal(await boxes.count(), 0);
+    await p.goto(base + "#observations");
+    await p.reload();
+    await p.locator(".runIdentity").first().waitFor();
+  }
+  console.log("PASS explicit comparison, same endpoint, cancel and keyboard");
+  const group = services[8];
+  group.automatic = true;
+  data.originLimit = 160;
+  for (const e of group.endpoints) {
+    e.minutes = e.kind === "WEB" ? 30 : 15;
+    e.verified = true;
+    data.routes.push({
+      ...group.project,
+      path: e.path,
+      kind: e.kind,
+      automatic: true,
+      dailyLimit: e.kind === "WEB" ? 52 : 100,
+      timeoutMs: 3000,
+    });
+  }
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.goto(base + "#service/9");
+  await p.reload();
+  const web = p.locator(".opEndpoint").first();
+  await web.getByText(/경로 48\/52회 · 주소 합계 144\/160회/).waitFor();
+  assert.equal(await p.getByText(/한도 초과/).count(), 0);
+  await web.getByLabel("자동 주기").selectOption("5");
+  await web
+    .getByText(/경로 288\/52회 · 주소 합계 384\/160회 · 한도 초과/)
+    .waitFor();
+  await p.screenshot({ path: dir + "/budget.png" });
+  await web.getByRole("button", { name: "취소" }).click();
+  assert.equal(await web.getByLabel("자동 주기").inputValue(), "30");
+  await web.getByRole("button", { name: "수정" }).click();
+  await web.locator('input[name="minutes"]').fill("28");
+  await web.getByText(/경로 52\/52회 · 주소 합계 148\/160회/).waitFor();
+  data.originLimit = 145;
+  await p.clock.fastForward(30000);
+  await web.getByText(/148\/145회 · 한도 초과/).waitFor();
+  console.log("PASS editable schedule and origin/path limits");
+  group.endpoints[0].awaitingAutomatic = true;
+  Object.assign(group.endpoints[0].latest, {
+    automatic: false,
+    failure: null,
+    status: 200,
+    ms: 140,
+  });
+  await p.clock.fastForward(30000);
+  await web.getByText("수동 정상 · 자동 재확인 대기").waitFor();
+  await p.goto(base + "#overview");
+  const pending = p.locator(".traffic").filter({ hasText: "Signals" });
+  await pending.getByText("재확인 대기").waitFor();
+  assert.equal(await pending.getAttribute("data-state"), "주의");
+  group.endpoints[0].awaitingAutomatic = false;
+  group.endpoints[0].latest.automatic = true;
+  await p.clock.fastForward(30000);
+  await p
+    .locator('.traffic[data-state="정상"]')
+    .filter({ hasText: "Signals" })
+    .waitFor();
+  console.log("PASS manual success stays yellow until automatic recovery");
   assert.deepEqual(errors, []);
   console.log(
     "PASS priority, stable incidents, recovery, cross-tab alert, duplicate project, pagination",

@@ -17,7 +17,7 @@ await check(
     await go("history", ".runRow");
     const select = (field, value) =>
       page.getByLabel(field, { exact: true }).selectOption(value);
-    const rows = page.locator(".runRow a");
+    const rows = page.locator(".runRow:not([inert]) a");
     const count = async (n) =>
       page.getByText("전체 " + n + "건", { exact: true }).waitFor();
     await count(all.total);
@@ -33,7 +33,29 @@ await check(
     await count(0);
     await select("기간", "0");
     await count(executions.length);
-    await select("정렬", "slow");
+    // While sorting, the current table must stay visible but not actionable.
+    const beforeSort = await rows.allTextContents();
+    assert.ok(beforeSort.length);
+    const gate = Promise.withResolvers();
+    await page.route(
+      "**/api/executions/search?*",
+      async (route) => {
+        await gate.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    try {
+      await select("정렬", "slow");
+      const held = page.locator(
+        '.testHistory[aria-busy="true"] .runRow[inert] a',
+      );
+      await held.first().waitFor();
+      assert.deepEqual(await held.allTextContents(), beforeSort);
+      assert.equal(await page.locator(".testHistory .pagePending").count(), 0);
+    } finally {
+      gate.resolve();
+    }
     await rows.first().waitFor();
     const ms = await page.locator(".testMs").allTextContents();
     assert.deepEqual(

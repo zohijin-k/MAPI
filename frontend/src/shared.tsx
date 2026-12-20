@@ -59,7 +59,7 @@ export function Wait({ error }: { error?: string }) {
   return error ? (
     <div role="alert">{error}</div>
   ) : (
-    <div className="empty" role="status">
+    <div className="empty pagePending" role="status">
       불러오는 중…
     </div>
   );

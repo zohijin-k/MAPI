@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { switchView } from "./transition";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import "./explorer.css";
@@ -26,8 +27,12 @@ function App() {
   const [route, change] = useState(read);
   useEffect(() => {
     function navigate() {
-      change(read());
-      scrollTo(0, 0);
+      const next = read();
+      switchView(() => {
+        if (next !== read()) return;
+        change(next);
+        scrollTo(0, 0);
+      });
     }
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);

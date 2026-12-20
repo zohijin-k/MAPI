@@ -1,12 +1,23 @@
 import { chromium } from "playwright";
+import { base as demo } from "./browser.mjs";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 const dir = "../build/browser/v2.1";
 await mkdir(dir, { recursive: true });
-const live = "http://127.0.0.1:8083/",
-  demo =
-    "http://127.0.0.1:" + Number(process.env.MAPI_DEMO_PORT || 18086) + "/";
+const liveOnly = process.argv.includes("--live");
+const record = process.argv.includes("--record");
+const live = "http://127.0.0.1:8083/";
+if (
+  process.argv
+    .slice(2)
+    .some((x) => !["--mock", "--live", "--record"].includes(x)) ||
+  (liveOnly && process.argv.length !== 3) ||
+  (!liveOnly && demo === live)
+)
+  throw new Error(
+    "Use an isolated demo port. --live is a separate, read-only capture.",
+  );
 let n = 0;
 const mock = createServer((req, res) => {
   assert.equal(req.method, "GET");
@@ -30,7 +41,7 @@ const setup = async (page, base) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", (r) =>
     r.request().url().startsWith(base) &&
-    (base === demo || r.request().method() === "GET")
+    (!liveOnly || r.request().method() === "GET")
       ? r.continue()
       : r.abort(),
   );
@@ -95,6 +106,7 @@ async function checkHistoryPage(page) {
   assert.ok(
     await pager.getByRole("button", { name: "이전 페이지" }).isDisabled(),
   );
+  await page.getByRole("button", { name: "기록 비교" }).click();
   const checkbox = page.locator(".runRow input").first();
   await checkbox.check();
   await pager.getByRole("button", { name: "다음" }).click();
@@ -107,6 +119,7 @@ async function checkHistoryPage(page) {
   assert.deepEqual(await ids(), first);
   assert.ok(await checkbox.isChecked());
   await checkbox.uncheck();
+  await page.getByRole("button", { name: "비교 취소" }).click();
   await filters.click();
   const panel = page.locator(".opFilters");
   await panel.waitFor();
@@ -422,14 +435,15 @@ async function liveScreens() {
           window.scrollTo(0, 0);
           return (
             links.length === 3 &&
-            links[1].offsetTop - links[0].offsetTop ===
-              links[2].offsetTop - links[1].offsetTop &&
+            links.every((link) => link.offsetTop === links[0].offsetTop) &&
+            links[0].offsetLeft < links[1].offsetLeft &&
+            links[1].offsetLeft < links[2].offsetLeft &&
             before &&
             after &&
             rail.getBoundingClientRect().left === 0
           );
         });
-        assert.ok(pinned, width + " " + hash + " left navigation");
+        assert.ok(pinned, width + " " + hash + " top navigation");
         if (hash === "services") {
           assert.ok(
             await cards.evaluateAll(
@@ -618,11 +632,11 @@ async function localFlow() {
   const ctx = await browser.newContext({
     locale: "ko-KR",
     viewport,
-    recordVideo: { dir, size: viewport },
+    ...(record && { recordVideo: { dir, size: viewport } }),
   });
   const page = await ctx.newPage();
   await setup(page, demo);
-  const wait = (ms) => page.waitForTimeout(ms);
+  const wait = (ms) => page.waitForTimeout(record ? ms : Math.min(120, ms));
   const click = async (role, name) => {
     await page.getByRole(role, { name, exact: true }).click();
     await wait(650);
@@ -657,6 +671,8 @@ async function localFlow() {
     .getByText("지금 관측", { exact: true })
     .click();
   await page.getByRole("switch").waitFor();
+  // The server rejects duplicate observations for two seconds.
+  const nextAllowed = Date.now() + 2100;
   await wait(900);
   await link("모니터");
   await page.locator(".traffic[data-state=미확인]").first().waitFor();
@@ -664,6 +680,7 @@ async function localFlow() {
   await wait(900);
   await page.locator(".traffic").first().click();
   await link("프로젝트 상세");
+  await page.waitForTimeout(Math.max(0, nextAllowed - Date.now()));
   await page
     .locator(".opEndpoint")
     .first()
@@ -673,21 +690,21 @@ async function localFlow() {
     .getByText(/구조 변화/)
     .first()
     .waitFor();
-  await wait(800);
+  await page.waitForTimeout(800);
   await page
     .locator(".opEndpoint")
     .last()
     .getByText("지금 관측", { exact: true })
     .click();
   await page.locator(".opError").waitFor();
-  await wait(1200);
+  await page.waitForTimeout(1200);
   await shot(page, "partial-error");
   await button("수정");
   await page.locator(".opEndpoint").first().getByText("응답 분석").click();
   await page.locator(".treegrid").waitFor();
   await wait(1100);
   await page.getByText("version", { exact: true }).click();
-  await wait(1200);
+  await page.waitForTimeout(1200);
   await link("이전 성공 응답과 비교");
   await page.getByText("타입 변경").waitFor();
   await shot(page, "comparison");
@@ -709,6 +726,12 @@ async function localFlow() {
   await page.getByText("결과 1건").waitFor();
   await success.click();
   await page.getByText("결과 2건").waitFor();
+  assert.equal(await page.locator(".runRow input").count(), 0);
+  await button("기록 비교");
+  await page.locator(".runRow input").first().check();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".runRow input").count(), 0);
+  await button("기록 비교");
   await page.locator(".runRow input").first().check();
   await page.locator(".runRow input").last().check();
   await wait(900);
@@ -720,6 +743,8 @@ async function localFlow() {
   await wait(900);
   await page.locator(".traffic").first().click();
   await link("프로젝트 상세");
+  await page.getByLabel("자동 주기").selectOption("5");
+  await page.getByText(/경로 288.*한도 초과/).waitFor();
   await page.getByLabel("자동 주기").selectOption("60");
   const toggle = page.getByRole("switch", { name: "자동 관측" });
   await toggle.click();
@@ -777,6 +802,8 @@ async function localFlow() {
     .first()
     .getByText(/삭제됨/)
     .waitFor();
+  assert.equal(await page.locator(".projectChoice option").count(), 1);
+  assert.equal(await page.locator(".endpointFilter option").count(), 1);
   await page.locator(".runRow a").first().click();
   await page.locator(".recordPanel").waitFor();
   await page.keyboard.press("Escape");
@@ -792,14 +819,14 @@ async function localFlow() {
   await link("테스트");
   await wait(1800);
   await ctx.close();
-  await page.video().saveAs(dir + "/MAPI-v2.1.webm");
+  if (record) await page.video().saveAs(dir + "/MAPI-v2.1.webm");
   console.log(
     "Mock registration, partial success, 503, comparison, pause and API tests PASS",
   );
 }
 try {
-  if (!process.argv.includes("--mock")) await liveScreens();
-  if (!process.argv.includes("--live")) await localFlow();
+  if (liveOnly) await liveScreens();
+  else await localFlow();
   assert.deepEqual(errors, []);
 } finally {
   mock.close();

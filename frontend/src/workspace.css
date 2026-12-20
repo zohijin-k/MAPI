@@ -3,7 +3,7 @@
   --inset: clamp(18px, 2vw, 28px);
   --control-height: 40px;
   container-type: inline-size;
-  height: 100dvh;
+  height: var(--content-height);
   padding-bottom: 18px;
 }
 .apiPage .opHead:has(.statusTabs) .opActions {
@@ -864,7 +864,7 @@ fieldset.queryFields {
   padding-bottom: 6px;
 }
 .apiPage .responseArea .opTree .treegrid {
-  height: clamp(182px, calc(100dvh - 696px), 400px);
+  height: clamp(182px, calc(var(--content-height) - 696px), 400px);
 }
 @container (max-width:580px) {
   .apiPage .responseArea .opTree .treegrid {

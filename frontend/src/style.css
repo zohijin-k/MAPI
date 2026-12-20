@@ -455,3 +455,70 @@ dl {
 dd {
   overflow-wrap: anywhere;
 }
+
+/* Cross-fade the rendered pages, leaving navigation movement to the rail. */
+.rail {
+  view-transition-name: mapi-header;
+}
+::view-transition-group(*) {
+  animation-duration: 160ms;
+  animation-timing-function: ease-out;
+}
+::view-transition-old(mapi-header) {
+  display: none;
+}
+::view-transition-new(mapi-header) {
+  animation: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+.runRow[inert] {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ops :is(.runRow, .apiRow, .projectRow) {
+    transition:
+      opacity 120ms,
+      background-color 150ms;
+    @starting-style {
+      opacity: 0.92;
+    }
+  }
+  .ops .runRow[inert] {
+    transition-delay: 100ms, 0s;
+  }
+  .ops :is(button, .button) {
+    transition:
+      color 150ms,
+      background-color 150ms,
+      border-color 150ms,
+      box-shadow 150ms,
+      opacity 120ms;
+  }
+  .ops
+    :is(
+      dialog[open],
+      .recordBody > *,
+      .responseTabs + *,
+      .trafficGrid,
+      .projectPage section
+    ) {
+    animation: settle 160ms ease-out;
+  }
+  @keyframes settle {
+    from {
+      opacity: 0.86;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+  .shell :is(button, .button, .statusTabs a) {
+    transition: none;
+  }
+}

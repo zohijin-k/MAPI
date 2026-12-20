@@ -1,5 +1,5 @@
 .ops .boardPage {
-  height: 100dvh;
+  height: var(--content-height);
   padding-bottom: 24px;
 }
 .boardControl {
@@ -537,8 +537,9 @@
     padding-block: 0;
   }
   .ops .trafficBoard button.traffic {
-    --diameter: 21px;
-    gap: 5px;
+    /* Reserve room for the label and timing when the stale-data alert is visible. */
+    --diameter: clamp(10px, calc((var(--cell) - 50px) / 3.7), 21px);
+    gap: 4px;
   }
   .traffic strong,
   .traffic .reading {

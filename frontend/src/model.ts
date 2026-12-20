@@ -179,7 +179,12 @@ export function useData<T>(path: string, enabled = true) {
       active = false;
     };
   }, [path, enabled]);
-  return state.path === path ? state : { path };
+  const current = state.path === path;
+  return {
+    data: current ? state.data : undefined,
+    error: current ? state.error : undefined,
+    previous: enabled && !current ? state.data : undefined,
+  };
 }
 export function time(utc: string) {
   return new Date(utc)

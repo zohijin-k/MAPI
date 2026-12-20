@@ -88,7 +88,7 @@ select:disabled {
     border-radius: 13px;
     box-shadow: var(--menu-shadow);
     max-height: min(316px, 45dvh);
-    max-width: calc(100vw - var(--rail-width) - 16px);
+    max-width: calc(100vw - 16px);
     min-width: max(anchor-size(width), 142px);
     overscroll-behavior: contain;
     scrollbar-width: thin;

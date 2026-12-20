@@ -1,5 +1,12 @@
+import { switchView } from "./transition";
 import { Dialog, Icon, RecordRow, RecordDrawer, RecordPager } from "./Records";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   type TreeNode,
   type Diff,
@@ -59,6 +66,7 @@ export type Endpoint = {
   lastFailure: string | null;
   failedAt: string | null;
   failureSince: string | null;
+  awaitingAutomatic?: boolean;
   id: number;
   path: string;
   kind: string;
@@ -76,6 +84,7 @@ export type Entry = {
   endpoints: Endpoint[];
 };
 type Data = {
+  originLimit?: number;
   paused: boolean;
   routes: Route[];
   services: Entry[];
@@ -95,6 +104,11 @@ const kinds: Record<string, string> = {
 };
 const errors: Record<string, string> = {
   ...explain,
+  NETWORK_ERROR:
+    "연결 실패 · 배포 상태와 허용한 호스트의 고정 IPv4를 확인하세요.",
+  HTTP_ERROR:
+    "HTTP 오류 · 응답 코드와 배포 경로를 확인한 뒤 수동으로 다시 관측하세요.",
+  TIMEOUT: "시간 초과 · 서비스 응답 시간과 경로별 제한 시간을 확인하세요.",
   UNHEALTHY: "status가 UP, OK, HEALTHY 중 하나가 아닙니다.",
   INVALID_HTML: "비어 있거나 HTML 형식이 아닙니다.",
 };
@@ -110,19 +124,16 @@ const short: Record<string, string> = {
 const links = [
   {
     route: "overview",
-    icon: "Overview",
     label: "모니터",
     compact: "모니터",
   },
   {
     route: "services",
-    icon: "Services",
     label: "프로젝트 관리",
     compact: "관리",
   },
   {
     route: "test",
-    icon: "Test",
     label: "API 테스트",
     compact: "API",
   },
@@ -141,16 +152,42 @@ export function Rail({ page }: { page: string }) {
   const [dark, set] = useState(
     document.documentElement.dataset.theme === "dark",
   );
+  const menu = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = menu.current;
+    const active = nav?.querySelector("a[aria-current]");
+    if (!nav || !active) return;
+
+    const align = (animate: boolean) => {
+      const item = active.getBoundingClientRect();
+      const x = item.left - nav.getBoundingClientRect().left - nav.clientLeft;
+      const style = nav.style;
+      if (
+        style.getPropertyValue("--lens-x") === x + "px" &&
+        style.getPropertyValue("--lens-width") === item.width + "px"
+      )
+        return;
+      style.setProperty("--slide-time", animate ? "300ms" : "0ms");
+      style.setProperty("--lens-x", x + "px");
+      style.setProperty("--lens-width", item.width + "px");
+    };
+
+    align(nav.style.getPropertyValue("--lens-x") !== "");
+    const observer = new ResizeObserver(() => align(false));
+    observer.observe(nav);
+    observer.observe(active);
+    return () => observer.disconnect();
+  }, [section]);
   return (
-    <aside className="rail">
+    <header className="rail">
       <a className="opsLogo" href="#overview">
         <picture>
           <source media="(max-width: 1100px)" srcSet={mark} />
           <img src={wordmark} alt="MAPI" />
         </picture>
       </a>
-      <nav aria-label="주 메뉴">
-        {links.map(({ route, icon, label, compact }) => (
+      <nav ref={menu} aria-label="주 메뉴">
+        {links.map(({ route, label, compact }) => (
           <a
             key={route}
             aria-label={label}
@@ -158,8 +195,7 @@ export function Rail({ page }: { page: string }) {
             href={"#" + route}
             aria-current={section === route ? "page" : undefined}
           >
-            <Icon name={icon} />
-            <span>{label}</span>
+            <span className="fullLabel">{label}</span>
             <span className="compactLabel">{compact}</span>
           </a>
         ))}
@@ -169,14 +205,15 @@ export function Rail({ page }: { page: string }) {
         onClick={() => {
           const t = dark ? "light" : "dark";
           localStorage.setItem("mapiTheme", t);
-          document.documentElement.dataset.theme = t;
-          set(!dark);
+          switchView(() => {
+            document.documentElement.dataset.theme = t;
+            set(!dark);
+          });
         }}
       >
         <Icon name={dark ? "light" : "dark"} />
-        <span>{dark ? "라이트 모드" : "다크 모드"}</span>
       </button>
-    </aside>
+    </header>
   );
 }
 function StatusTabs({ history = false }: { history?: boolean }) {
@@ -215,7 +252,7 @@ function state(s: Entry, e?: Endpoint) {
   if (s.state !== "ACTIVE") return s.state === "ARCHIVED" ? "보관" : "일시중지";
   if (!e) return "미확인";
   if (e.latest?.failure) return result(e.latest);
-  return stale(e, s) ? "주의" : result(e.latest);
+  return e.awaitingAutomatic || stale(e, s) ? "주의" : result(e.latest);
 }
 function Dot({ text }: { text: string }) {
   return (
@@ -328,11 +365,13 @@ function Schedule({
 function Index({
   d,
   all,
+  loadAlert,
   reload,
   act,
 }: {
   d: Data;
   all: boolean;
+  loadAlert: ReactNode;
   reload: () => void;
   act: Action;
 }) {
@@ -392,6 +431,7 @@ function Index({
           </a>
         )}
       </PageHeader>
+      {loadAlert}
       {enabled.length > 0 && <Schedule entries={enabled} paused={d.paused} />}
       {!list.length ? (
         <Empty>
@@ -407,11 +447,16 @@ function Index({
       ) : !all ? (
         checks.length ? (
           <Overview
+            loadAlert={loadAlert}
             checks={checks.map(({ s, e }) => ({
               s,
               e,
               stale: stale(e, s),
-              summary: e.latest ? outcome(e.latest) : "관측 기록 없음",
+              summary: e.awaitingAutomatic
+                ? "수동 정상 · 자동 재확인 대기"
+                : e.latest
+                  ? outcome(e.latest)
+                  : "관측 기록 없음",
             }))}
             changes={
               d.changes.length > 0 && (
@@ -927,7 +972,7 @@ function Service({ d, s, act }: ServiceProps) {
             )}
             {items.map(({ s, e }) => (
               <Target
-                key={e.id}
+                key={e.id + ":" + e.minutes}
                 d={d}
                 s={s}
                 e={e}
@@ -1079,6 +1124,44 @@ function checkTime(at: string) {
     : stamp.slice(0, 11);
 }
 
+function dailyEstimate(
+  d: Data,
+  service: Entry,
+  endpoint: Endpoint,
+  minutes: number,
+) {
+  const calls = (n: number) => (n > 0 ? Math.ceil(1440 / n) : 0);
+  const path = calls(minutes);
+  const limit = policyFor(d, service, endpoint)?.dailyLimit;
+  let total = path;
+  for (const s of d.services) {
+    if (
+      s.project.origin !== service.project.origin ||
+      s.state !== "ACTIVE" ||
+      (!s.automatic && s.id !== service.id)
+    )
+      continue;
+    for (const e of s.endpoints) {
+      if (e.id !== endpoint.id && e.verified && policyFor(d, s, e)?.automatic)
+        total += calls(e.minutes);
+    }
+  }
+  const over =
+    (limit !== undefined && path > limit) ||
+    (d.originLimit !== undefined && total > d.originLimit);
+  const label =
+    "하루 예상 · 경로 " +
+    path +
+    "/" +
+    (limit ?? "–") +
+    "회 · 주소 합계 " +
+    total +
+    "/" +
+    (d.originLimit ?? "–") +
+    "회";
+  return { over, label };
+}
+
 function Target({
   d,
   s,
@@ -1104,7 +1187,15 @@ function Target({
         Math.ceil(1440 / (policy?.dailyLimit || 1440)),
       ),
   );
-  const minutes = e.minutes || draft;
+  const minutes = draft;
+  const [customMinutes, setCustomMinutes] = useState(String(minutes));
+  const estimate = dailyEstimate(
+    d,
+    s,
+    e,
+    open ? (editEnabled ? Number(customMinutes) : 0) : minutes,
+  );
+  const changed = enabled && draft !== e.minutes;
   const save = async (n: number, enable: boolean) => {
     if (await act("endpoints/" + e.id, { minutes: n, enable }, "PUT")) {
       setDraft(n || minutes);
@@ -1115,7 +1206,7 @@ function Target({
   const info = !active
     ? "기본 설정에서 주소 상태를 확인하세요."
     : !policy
-      ? "허용 해제됨"
+      ? "허용 해제됨 · monitor.local의 환경과 경로를 확인하세요."
       : !policy.automatic
         ? "수동 전용"
         : !e.verified
@@ -1135,8 +1226,12 @@ function Target({
         {e.path}
       </code>
       {r?.failure && (
-        <p className="opError">{errors[r.failure] || r.failure}</p>
+        <p className="opError">
+          {r.failure === "HTTP_ERROR" && r.status ? r.status + " · " : ""}
+          {errors[r.failure] || r.failure}
+        </p>
       )}
+      {e.awaitingAutomatic && <p>수동 정상 · 자동 재확인 대기</p>}
       {blocked && <p>호출 대기 · {time(s.blocked!)}까지</p>}
       {policy && e.used >= policy.dailyLimit && (
         <p>오늘 호출 예산을 모두 사용했습니다.</p>
@@ -1166,8 +1261,7 @@ function Target({
               value={minutes}
               onChange={(ev) => {
                 const n = Number(ev.target.value);
-                if (enabled) void save(n, true);
-                else setDraft(n);
+                setDraft(n);
               }}
             >
               {[...new Set([5, 15, 30, 60, 120, 360, 720, 1440, minutes])]
@@ -1178,6 +1272,14 @@ function Target({
                   </option>
                 ))}
             </select>
+            {changed && !open && (
+              <>
+                <button className="primary" onClick={() => save(draft, true)}>
+                  주기 저장
+                </button>
+                <button onClick={() => setDraft(e.minutes)}>취소</button>
+              </>
+            )}
           </>
         )}
         {info && <span>{info}</span>}
@@ -1213,6 +1315,7 @@ function Target({
             aria-expanded={open}
             onClick={() => {
               setEditEnabled(enabled);
+              setCustomMinutes(String(minutes));
               setOpen(!open);
             }}
           >
@@ -1220,6 +1323,20 @@ function Target({
           </button>
         </div>
       </div>
+      {editable && !held && (
+        <div className="dailyEstimate" aria-live="polite">
+          <span data-over={estimate.over}>
+            {estimate.label}
+            {estimate.over && " · 한도 초과"}
+          </span>
+          {(open || changed || estimate.over || !enabled) && (
+            <div>
+              수동 호출과 재시도도 차감됩니다. 매일 0시(한국 시간)에
+              초기화됩니다.
+            </div>
+          )}
+        </div>
+      )}
       {open && (
         <div className="targetMore">
           {editable && !held && (
@@ -1252,7 +1369,8 @@ function Target({
                   min={5}
                   max={1440}
                   required
-                  defaultValue={minutes}
+                  value={customMinutes}
+                  onChange={(ev) => setCustomMinutes(ev.target.value)}
                 />{" "}
                 분
               </label>
@@ -1316,6 +1434,21 @@ function Origin({ d, s, act }: { d: Data; s: Entry; act: Action }) {
           <span>자동 관측 · {s.automatic ? "켬" : "끔"}</span>
         )}
       </div>
+      {active &&
+        !s.automatic &&
+        s.endpoints
+          .filter((e) => e.minutes > 0)
+          .map((e) => {
+            const estimate = dailyEstimate(d, s, e, e.minutes);
+            return (
+              <p key={e.id} className="dailyEstimate">
+                <span data-over={estimate.over}>
+                  {e.path} · {estimate.label}
+                  {estimate.over && " · 한도 초과"}
+                </span>
+              </p>
+            );
+          })}
       {!s.endpoints.length && (
         <p>
           {routes.length
@@ -1361,6 +1494,8 @@ function History({
   service: string;
   endpoint: string;
 }) {
+  // Keep deleted services in d for historical rows and comparison links only.
+  const filterServices = d.services.filter((s) => s.state !== "DELETED");
   // Freeze the highest recorded ID across pages, even while the scheduler runs.
   const latestId = () =>
     targets(d.services).reduce(
@@ -1385,13 +1520,42 @@ function History({
   const [slot, capacity, measured] = useCapacity(30);
   const [offset, move] = useState(0);
   const [picked, pick] = useState<Run[]>([]);
+  const [comparing, compare] = useState(false);
+  const compareButton = useRef<HTMLButtonElement>(null);
+  function cancelComparison() {
+    compare(false);
+    pick([]);
+    compareButton.current?.focus();
+  }
   const [record, openRecord] = useState<Run>();
+  useEffect(() => {
+    if (!comparing || record) return;
+    function cancel(ev: KeyboardEvent) {
+      if (ev.key === "Escape" && !document.querySelector(":popover-open"))
+        cancelComparison();
+    }
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [comparing, record]);
   const page = Math.floor(offset / capacity);
   function change(patch: Partial<typeof query>) {
     set({ ...query, maxId: latestId(), asOf: Date.now(), ...patch });
     openRecord(undefined);
     pick([]);
     move(0);
+  }
+  // A selected service can disappear during a background refresh.
+  if (
+    (query.project &&
+      !filterServices.some(
+        (s) => s.project.projectId === Number(query.project),
+      )) ||
+    (query.endpoint &&
+      !filterServices.some((s) =>
+        s.endpoints.some((e) => e.id === Number(query.endpoint)),
+      ))
+  ) {
+    change({ project: "", endpoint: "", environment: "", type: "" });
   }
   const params = new URLSearchParams({
     result: query.result,
@@ -1418,12 +1582,18 @@ function History({
         Date.parse(query.end + "T00:00:00+09:00") + 86400000,
       ).toISOString(),
     );
-  const { data, error } = useData<{ items: Run[]; total: number }>(
+  const {
+    data: resultPage,
+    previous,
+    error,
+  } = useData<{ items: Run[]; total: number }>(
     "monitor/history?" + params,
     measured,
   );
+  const data = resultPage ?? previous;
+  const pending = !!previous;
   const pages = Math.ceil((data?.total ?? 0) / capacity);
-  const inProject = d.services.filter(
+  const inProject = filterServices.filter(
     (s) => !query.project || s.project.projectId === Number(query.project),
   );
   const available = targets(inProject);
@@ -1471,15 +1641,19 @@ function History({
   return (
     <>
       <PageHeader title="모니터" navigation={<StatusTabs history />}>
-        {ids.length === 2 ? (
-          <a className="button primary" href={"#difference/" + ids.join("/")}>
-            두 실행 비교
-          </a>
-        ) : (
-          <button disabled title="같은 경로의 두 실행을 선택하세요">
-            비교 {ids.length}/2
-          </button>
-        )}
+        <button
+          ref={compareButton}
+          aria-pressed={comparing}
+          onClick={() => {
+            if (comparing) cancelComparison();
+            else {
+              openRecord(undefined);
+              compare(true);
+            }
+          }}
+        >
+          {comparing ? "비교 취소" : "기록 비교"}
+        </button>
       </PageHeader>
       <div className="historyTools">
         <label className="projectChoice">
@@ -1497,7 +1671,7 @@ function History({
             }
           >
             <option value="">전체</option>
-            {projects(d.services).map(([s]) => (
+            {projects(filterServices).map(([s]) => (
               <option key={s.id} value={s.project.projectId}>
                 {s.project.name}
               </option>
@@ -1686,38 +1860,59 @@ function History({
           </button>
         </div>
       )}
-      <div className="historyRows" ref={slot} aria-busy={!data && !error}>
+      <div className="historyRows" ref={slot} aria-busy={!resultPage && !error}>
         <div className="opList">
-          <div className="historyListHead">
-            <div
-              className="recordKinds"
-              role="group"
-              aria-label="관측 기록 유형"
-            >
-              {[{ kind: "", title: "전체" }, ...types].map(
-                ({ kind, title }) => (
-                  <button
-                    key={kind}
-                    aria-pressed={query.type === kind}
-                    onClick={() => change({ type: kind, endpoint: "" })}
-                  >
-                    {title}
-                  </button>
-                ),
+          {comparing ? (
+            <div className="historyListHead compareHint" role="status">
+              <span>
+                {ids.length}/2 ·{" "}
+                {ids.length === 0
+                  ? "같은 경로의 기록 두 건을 선택하세요"
+                  : ids.length === 1
+                    ? "같은 경로만 선택할 수 있습니다"
+                    : "선택 완료"}
+              </span>
+              {ids.length === 2 && (
+                <a
+                  className="button primary"
+                  href={"#difference/" + ids.join("/")}
+                >
+                  두 실행 비교
+                </a>
               )}
             </div>
-            <span aria-live="polite">
-              결과 {data ? data.total.toLocaleString("ko-KR") : "—"}건
-            </span>
-            <select
-              aria-label="정렬"
-              value={query.ascending}
-              onChange={(e) => change({ ascending: e.target.value })}
-            >
-              <option value="false">최신순</option>
-              <option value="true">과거순</option>
-            </select>
-          </div>
+          ) : (
+            <div className="historyListHead">
+              <div
+                className="recordKinds"
+                role="group"
+                aria-label="관측 기록 유형"
+              >
+                {[{ kind: "", title: "전체" }, ...types].map(
+                  ({ kind, title }) => (
+                    <button
+                      key={kind}
+                      aria-pressed={query.type === kind}
+                      onClick={() => change({ type: kind, endpoint: "" })}
+                    >
+                      {title}
+                    </button>
+                  ),
+                )}
+              </div>
+              <span aria-live="polite">
+                결과 {data ? data.total.toLocaleString("ko-KR") : "—"}건
+              </span>
+              <select
+                aria-label="정렬"
+                value={query.ascending}
+                onChange={(e) => change({ ascending: e.target.value })}
+              >
+                <option value="false">최신순</option>
+                <option value="true">과거순</option>
+              </select>
+            </div>
+          )}
           {!data ? (
             <Wait error={error} />
           ) : !data.items.length ? (
@@ -1728,8 +1923,10 @@ function History({
                 checked = ids.includes(r.id);
               return (
                 <RecordRow
+                  pending={pending}
                   key={r.id}
                   id={r.id}
+                  selectable={comparing}
                   checked={checked}
                   locked={
                     !checked &&
@@ -1851,7 +2048,10 @@ function RecordPanel({
         {tab === "개요" ? (
           <>
             {r.failure && (
-              <p className="opError">{errors[r.failure] || r.failure}</p>
+              <p className="opError">
+                {r.failure === "HTTP_ERROR" && r.status ? r.status + " · " : ""}
+                {errors[r.failure] || r.failure}
+              </p>
             )}
             <dl>
               <dt>관측 결과</dt>
@@ -2078,14 +2278,26 @@ export function Operations({ route }: { route: string }) {
   const [page, id = "", other = ""] = route.split("/");
   const [busy, lock] = useState(false),
     [error, fail] = useState(""),
-    [d, update] = useState<Data>();
+    [d, update] = useState<Data>(),
+    [loadFailed, setLoadFailed] = useState(false);
+  const latestLoad = useRef(0);
   async function load() {
+    // The timer, a manual refresh and an update can overlap.
+    const current = ++latestLoad.current;
     const history = ["observations", "observation", "difference"].includes(
       page,
     );
-    const data = await request<Data>(
-      history ? "monitor?includeDeleted=true" : "monitor",
-    );
+    let data: Data;
+    try {
+      data = await request<Data>(
+        history ? "monitor?includeDeleted=true" : "monitor",
+      );
+    } catch {
+      if (current === latestLoad.current) setLoadFailed(true);
+      return;
+    }
+    if (current !== latestLoad.current) return;
+    setLoadFailed(false);
     if (history) {
       data.services = data.services
         .filter(
@@ -2103,10 +2315,9 @@ export function Operations({ route }: { route: string }) {
     update(data);
   }
   useEffect(() => {
-    load().catch((e) => fail(e.message));
+    load();
     const interval = setInterval(() => {
-      if (!document.hidden && page !== "register")
-        load().catch((e) => fail(e.message));
+      if (!document.hidden && page !== "register") load();
     }, 30000);
     return () => clearInterval(interval);
   }, [page]);
@@ -2127,6 +2338,26 @@ export function Operations({ route }: { route: string }) {
     }
   };
   const service = d?.services.find((s) => s.id === Number(id));
+  const isIndex = page === "overview" || page === "services";
+  const loadAlert = loadFailed && (
+    <div className="opSplit" role="alert">
+      <span>
+        {d
+          ? "새로고침 실패 · 이전 정보를 표시합니다."
+          : "모니터 정보를 불러오지 못했습니다."}
+      </span>
+      {(!d || page !== "overview") && (
+        <button
+          onClick={() => {
+            if (!d) setLoadFailed(false);
+            load();
+          }}
+        >
+          다시 불러오기
+        </button>
+      )}
+    </div>
+  );
   return (
     <div className="ops">
       <main
@@ -2144,14 +2375,16 @@ export function Operations({ route }: { route: string }) {
         aria-busy={busy}
       >
         {error && <div role="alert">{error}</div>}
+        {(!d || !isIndex) && loadAlert}
         {!d ? (
-          !error && <Wait />
-        ) : page === "overview" || page === "services" ? (
+          !loadFailed && <Wait />
+        ) : isIndex ? (
           <Index
             d={d}
             act={act}
             all={page === "services"}
-            reload={() => load().catch((e) => fail(e.message))}
+            loadAlert={loadAlert}
+            reload={load}
           />
         ) : page === "register" ? (
           id && !service ? (
