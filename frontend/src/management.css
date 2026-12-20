@@ -178,7 +178,7 @@
 }
 .projectFoot .pager {
   margin: 0;
-  gap: 7px;
+  gap: 10px;
 }
 .projectFoot button {
   --control-height: 32px;

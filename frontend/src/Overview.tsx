@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { Entry, Endpoint } from "./Operations";
 import { time } from "./model";
+import { Icon, RecordPager } from "./Records";
 import "./overview.css";
 
 export const categories = [
@@ -184,7 +185,9 @@ function ReadingDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
-    ref.current?.showModal();
+    const el = ref.current!;
+    el.showModal();
+    el.focus({ preventScroll: true });
   }, []);
   const { s, e, summary, status, stale } = reading;
   const kind = reading.category;
@@ -197,7 +200,9 @@ function ReadingDialog({
       aria-label={s.project.name}
     >
       <form method="dialog">
-        <button aria-label="닫기">×</button>
+        <button className="closeButton" aria-label="닫기">
+          <Icon name="close" />
+        </button>
       </form>
       <h2>{s.project.name}</h2>
       <p>
@@ -401,24 +406,12 @@ export function Overview({
             {start + 1}–{start + visible.length} / {items.length}개
           </span>
           {pages > 1 && (
-            <nav className="pager" aria-label="프로젝트 페이지">
-              <button
-                aria-label="이전 페이지"
-                disabled={!page}
-                onClick={() => move((page - 1) * size)}
-              >
-                ‹
-              </button>
-              <b aria-live="polite">
-                {page + 1}/{pages}
-              </b>
-              <button
-                aria-label="다음 페이지"
-                disabled={page + 1 === pages}
-                onClick={() => move((page + 1) * size)}
-              >
-                ›
-              </button>
+            <nav aria-label="프로젝트 페이지">
+              <RecordPager
+                page={page}
+                pages={pages}
+                go={(n) => move(n * size)}
+              />
             </nav>
           )}
           <div className="boardExtras">

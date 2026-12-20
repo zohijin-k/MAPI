@@ -2,6 +2,10 @@
   height: var(--content-height);
   padding-bottom: 24px;
 }
+.ops .boardPage .opHead .opActions > button.refreshButton {
+  padding: 0;
+  aspect-ratio: 1;
+}
 .boardControl {
   display: inline-flex;
   gap: 7px;
@@ -80,13 +84,6 @@
 }
 #schedule header small {
   margin: 0 auto 0 8px;
-}
-#schedule header button {
-  --control-height: 32px;
-  width: 32px;
-  padding: 0;
-  border: none;
-  color: var(--muted);
 }
 .scheduleList {
   overflow: auto;
@@ -372,13 +369,8 @@
   grid-template-columns: 1fr auto 1fr;
   border-top: 1px solid var(--line);
 }
-.trafficBoard footer .pager {
+.trafficBoard footer nav {
   grid-column: 2;
-  gap: 14px;
-}
-.trafficBoard .pager b {
-  font-size: 14px;
-  color: var(--ink);
 }
 .ops .trafficBoard footer button {
   --control-height: 34px;
@@ -388,8 +380,6 @@
 .ops .trafficBoard .pager button {
   padding: 0;
   width: 34px;
-  font-size: 21px;
-  line-height: 1;
 }
 .boardExtras {
   grid-column: 3;
@@ -424,11 +414,8 @@
 .overviewDetail form {
   float: right;
 }
-.ops .overviewDetail form button {
-  padding: 0;
-  width: 32px;
-  --control-height: 32px;
-  font-size: 21px;
+.overviewDetail form .closeButton {
+  margin: -6px -6px 0 0;
 }
 .overviewDetail code {
   display: block;
@@ -504,7 +491,7 @@
     font-size: 12px;
   }
   .trafficBoard footer .pager {
-    gap: 7px;
+    gap: 10px;
   }
   .ops .trafficBoard footer button {
     font-size: 12px;
@@ -512,8 +499,7 @@
     --control-height: 29px;
   }
   .ops .trafficBoard .pager button {
-    width: 29px;
-    font-size: 19px;
+    width: 30px;
   }
   .boardExtras {
     gap: 4px;

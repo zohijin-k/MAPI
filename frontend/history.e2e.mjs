@@ -77,7 +77,7 @@ await check(
     await page.locator(".runRow input:checked").waitFor();
     await count(all.total);
     await button("다음 페이지");
-    await page.locator(".pager span").filter({ hasText: /^2\// }).waitFor();
+    await page.locator(".pager span").filter({ hasText: /^2 \// }).waitFor();
     await rows.first().waitFor();
     await button("이전 페이지");
     await page.locator(".runRow input:checked").waitFor();

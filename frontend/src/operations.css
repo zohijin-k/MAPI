@@ -572,9 +572,44 @@
 .ops .opLine label select {
   min-width: 108px;
 }
+.ops .closeButton:focus-visible {
+  border-radius: 50%;
+}
 .ops .runRow input[type="checkbox"] {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+}
+@media (forced-colors: none) {
+  .runRow input[type="checkbox"] {
+    appearance: none;
+    display: grid;
+    place-content: center;
+    background: var(--page);
+    border: 1px solid var(--muted);
+    border-radius: 5px;
+  }
+  .runRow label:hover input:enabled:not(:checked) {
+    border-color: var(--ink);
+    background: var(--active);
+  }
+  .runRow input[type="checkbox"]:checked {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  .runRow input[type="checkbox"]:checked::before {
+    content: "";
+    width: 4px;
+    height: 8px;
+    border: solid var(--page);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .runRow input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+    border-color: var(--line-strong);
+    background: var(--subtle);
+  }
 }
 .ops .changeLink {
   display: grid;
@@ -1065,13 +1100,6 @@
   min-height: var(--control-height);
   padding: 0;
 }
-.historyPages .pager span {
-  min-width: 44px;
-  text-align: center;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-}
 .runRow {
   display: flex;
   align-items: center;
@@ -1384,11 +1412,7 @@
   color: var(--muted);
   font-size: 14px;
 }
-.ops .recordPanel header button {
-  --control-height: 36px;
-  width: 36px;
-  padding: 0;
-  border: 0;
+.recordPanel header .closeButton {
   margin-right: -8px;
 }
 .recordPanel h2 {

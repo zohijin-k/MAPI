@@ -177,6 +177,18 @@ try {
   await card.press("Enter");
   const dialog = p.getByRole("dialog");
   await dialog.getByText("정상", { exact: true }).waitFor();
+  const close = dialog.getByRole("button", { name: "닫기" });
+  assert.equal(
+    await close.evaluate((el) => getComputedStyle(el).borderTopWidth),
+    "0px",
+  );
+  await close.hover();
+  assert.equal(
+    await close.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  await p.keyboard.press("Tab");
+  assert.ok(await close.evaluate((el) => el.matches(":focus-visible")));
   unavailable = true;
   await p.clock.fastForward(30000);
   await dialog
@@ -302,7 +314,7 @@ try {
     full[0][1],
   );
   await reload();
-  assert.equal(await nav.locator("b").innerText(), "2/2");
+  assert.equal(await nav.locator("span").innerText(), "2 / 2");
   await p.locator(".jumpFailure").click();
   assert.equal((await titles())[0], "Postbox");
   endpoint(18).failureSince = null;
@@ -466,7 +478,7 @@ try {
     await p.waitForTimeout(220);
     assert.equal(await boxes.count(), capacity);
     await boxes.first().press("Space");
-    await p.getByText(/1\/2 · 같은 경로/).waitFor();
+    await p.getByText(/1 \/ 2 · 같은 경로/).waitFor();
     if ((await boxes.count()) === 3)
       assert.equal(await boxes.last().isDisabled(), true);
     if ((await boxes.count()) === 1)

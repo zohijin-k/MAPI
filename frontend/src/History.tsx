@@ -211,7 +211,7 @@ export function History({
                   "compare/" + selected.map((r) => r.id).join("/"))
               }
             >
-              비교 {selected.length}/2
+              비교 {selected.length} / 2
             </button>
           </div>
           {custom && (

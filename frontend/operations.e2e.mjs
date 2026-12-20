@@ -100,7 +100,7 @@ async function checkHistoryPage(page) {
   assert.ok(fits, "History controls, rows and pager must fit the viewport");
   const pager = page.locator(".historyPages");
   const label = await pager.locator("span").textContent();
-  assert.match(label, /^1\/\d+$/);
+  assert.match(label, /^1 \/ \d+$/);
   const pages = Number(label.split("/")[1]);
   assert.ok(pages > 1);
   assert.ok(
@@ -110,11 +110,11 @@ async function checkHistoryPage(page) {
   const checkbox = page.locator(".runRow input").first();
   await checkbox.check();
   await pager.getByRole("button", { name: "다음" }).click();
-  await pager.getByText("2/" + pages, { exact: true }).waitFor();
+  await pager.getByText("2 / " + pages, { exact: true }).waitFor();
   await rows.first().waitFor();
   assert.ok((await ids()).every((id) => !first.includes(id)));
   await pager.getByRole("button", { name: "이전" }).click();
-  await pager.getByText("1/" + pages, { exact: true }).waitFor();
+  await pager.getByText("1 / " + pages, { exact: true }).waitFor();
   await rows.first().waitFor();
   assert.deepEqual(await ids(), first);
   assert.ok(await checkbox.isChecked());
@@ -717,7 +717,7 @@ async function localFlow() {
   await success.click();
   await page.getByText("결과 2건").waitFor();
   assert.equal(await success.getAttribute("aria-pressed"), "true");
-  await page.locator(".historyPages").getByText("1/1").waitFor();
+  await page.locator(".historyPages").getByText("1 / 1").waitFor();
   assert.equal(await page.locator(".historyPages button:disabled").count(), 2);
   await page
     .locator(".resultChoices")

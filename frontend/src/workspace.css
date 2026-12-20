@@ -260,11 +260,6 @@ fieldset.queryFields {
 .apiDialog header {
   margin-bottom: 18px;
 }
-.apiDialog header button {
-  border: none;
-  padding: 6px;
-  --control-height: 34px;
-}
 .apiDialog form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -718,10 +713,6 @@ fieldset.queryFields {
   .testHistory .runRow label {
     width: 33px;
   }
-  .testHistory .runRow input[type="checkbox"] {
-    width: 15px;
-    height: 15px;
-  }
   .testHistory .runRow a {
     gap: 2px 5px;
   }
@@ -760,8 +751,11 @@ fieldset.queryFields {
     font-size: 12px;
   }
   .apiSlot .projectFoot .pager {
-    gap: 2px;
-    font-size: 12px;
+    gap: 5px;
+  }
+  .apiSlot .projectFoot .pager > span {
+    font-size: 13px;
+    word-spacing: 0.08em;
   }
   .apiSlot .projectFoot .pager button {
     padding: 0 1px;

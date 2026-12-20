@@ -75,7 +75,7 @@ await check(
     await boxes.first().check();
     assert.ok(await boxes.nth(2).isDisabled());
     await boxes.nth(1).check();
-    await button("비교 2/2");
+    await button("비교 2 / 2");
     for (const label of ["타입 변경", "미관찰", "추가"])
       await page.getByText(label, { exact: true }).first().waitFor();
     await shot("comparison");

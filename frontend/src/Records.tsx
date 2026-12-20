@@ -97,7 +97,7 @@ export function RecordPager({
         <Icon name="back" />
       </button>
       <span aria-live="polite">
-        {page + 1}/{pages}
+        {page + 1} / {pages}
       </span>
       <button
         aria-label="다음 페이지"
@@ -134,6 +134,7 @@ export function RecordDrawer({
       if (el.open) el.close();
       if (wide.matches) el.show();
       else el.showModal();
+      el.focus({ preventScroll: true });
     }
     function escape(ev: KeyboardEvent) {
       if (
@@ -162,7 +163,11 @@ export function RecordDrawer({
       <header>
         <div className="opSplit">
           <span>{label}</span>
-          <button aria-label={label + " 닫기"} onClick={dismiss}>
+          <button
+            className="closeButton"
+            aria-label={label + " 닫기"}
+            onClick={dismiss}
+          >
             <Icon name="close" />
           </button>
         </div>
@@ -200,6 +205,7 @@ export function Dialog({
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
+    el.focus({ preventScroll: true });
     return () => el.close();
   }, []);
   return (
@@ -214,7 +220,12 @@ export function Dialog({
     >
       <header>
         <h2>{title}</h2>
-        <button disabled={busy} onClick={close} aria-label="닫기">
+        <button
+          className="closeButton"
+          disabled={busy}
+          onClick={close}
+          aria-label="닫기"
+        >
           <Icon name="close" />
         </button>
       </header>

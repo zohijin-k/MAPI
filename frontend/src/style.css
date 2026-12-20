@@ -173,6 +173,35 @@ button:hover:enabled,
   background-color: var(--hover);
   border-color: var(--line-strong);
 }
+/* Opening a dialog focuses the dialog itself. Keep the ring on keyboard controls. */
+dialog:focus {
+  outline: none;
+}
+button.closeButton {
+  --control-height: 36px;
+  width: var(--control-height);
+  min-height: var(--control-height);
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+button.closeButton:hover:enabled {
+  color: var(--ink);
+  background: transparent;
+}
+:is(.pager button, .refreshButton):active:enabled {
+  background-color: var(--active);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.pager button, .closeButton, .refreshButton) svg {
+    transition: scale 130ms ease;
+  }
+  :is(.pager button, .closeButton, .refreshButton):active:enabled svg {
+    scale: 0.9;
+  }
+}
 button:disabled {
   cursor: default;
   opacity: 0.4;
@@ -349,10 +378,19 @@ section > header,
   color: var(--error);
 }
 .pager {
-  gap: 12px;
+  gap: 14px;
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+}
+.pager > span[aria-live] {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  letter-spacing: 0.025em;
+  word-spacing: 0.14em;
 }
 .pager button {
   padding: 4px 10px;

@@ -314,6 +314,7 @@ function Schedule({
         <h2>자동 관측 경로 {entries.length}개</h2>
         <small>한국 시간</small>
         <button
+          className="closeButton"
           popoverTarget="schedule"
           popoverTargetAction="hide"
           aria-label="닫기"
@@ -420,7 +421,11 @@ function Index({
           </div>
         )}
         {!all && (
-          <button aria-label="목록 새로고침" onClick={reload}>
+          <button
+            className="refreshButton"
+            aria-label="목록 새로고침"
+            onClick={reload}
+          >
             <Icon name="refresh" />
           </button>
         )}
@@ -659,25 +664,7 @@ function ProjectList({
               / {filtered.length}개
             </span>
             {pages > 1 && (
-              <div className="pager">
-                <button
-                  aria-label="이전 페이지"
-                  disabled={!current}
-                  onClick={() => setPage(current - 1)}
-                >
-                  <Icon name="back" />
-                </button>
-                <span>
-                  {current + 1}/{pages}
-                </span>
-                <button
-                  aria-label="다음 페이지"
-                  disabled={current === pages - 1}
-                  onClick={() => setPage(current + 1)}
-                >
-                  <Icon name="arrow" />
-                </button>
-              </div>
+              <RecordPager page={current} pages={pages} go={setPage} />
             )}
           </div>
         </div>
@@ -1865,7 +1852,7 @@ function History({
           {comparing ? (
             <div className="historyListHead compareHint" role="status">
               <span>
-                {ids.length}/2 ·{" "}
+                {ids.length} / 2 ·{" "}
                 {ids.length === 0
                   ? "같은 경로의 기록 두 건을 선택하세요"
                   : ids.length === 1
