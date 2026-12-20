@@ -370,31 +370,39 @@ try {
       const frame = document
         .querySelector(".boardPage")
         .getBoundingClientRect();
-      const lens = getComputedStyle(bar.querySelector("nav"), "::before");
-      const active = bar
-        .querySelector("nav a[aria-current]")
+      const underline = getComputedStyle(bar.querySelector("nav"), "::before");
+      const active = [...bar.querySelectorAll("nav a[aria-current] span")]
+        .find((el) => el.getClientRects().length)
         .getBoundingClientRect();
       const left =
         menu.left +
         bar.querySelector("nav").clientLeft +
-        new DOMMatrix(lens.transform).m41;
+        new DOMMatrix(underline.transform).m41;
       return (
+        parseFloat(underline.height) === 2 &&
         Math.abs(left - active.left) < 1 &&
-        Math.abs(parseFloat(lens.width) - active.width) < 1 &&
+        Math.abs(parseFloat(underline.width) - active.width) < 1 &&
         (innerWidth < 1280 ||
           (Math.abs(logo.left - frame.left) < 1 &&
             Math.abs(theme.right - frame.right) < 1)) &&
         logo.right <= menu.left &&
         menu.right <= theme.left &&
         theme.right <= innerWidth &&
-        Math.abs((menu.left + menu.right) / 2 - innerWidth / 2) < 1 &&
+        (innerWidth <= 740
+          ? Math.abs((menu.left + menu.right) / 2 - innerWidth / 2) < 1
+          : Math.abs(
+              theme.left -
+                menu.right -
+                parseFloat(getComputedStyle(bar).columnGap),
+            ) < 1) &&
         bar.getBoundingClientRect().bottom <=
           document.querySelector(".boardPage").getBoundingClientRect().top + 1
       );
     });
     assert.ok(
       navFits,
-      "Top navigation must stay centered without covering content at " + width,
+      "Navigation and underline must align without covering content at " +
+        width,
     );
     console.log(width, height, (await titles()).length, visible);
     assert.ok(

@@ -159,30 +159,34 @@ export function Rail({ page }: { page: string }) {
     if (!nav || !active) return;
 
     const align = (animate: boolean) => {
-      const item = active.getBoundingClientRect();
+      const label = [...active.querySelectorAll("span")].find(
+        (span) => span.getClientRects().length,
+      );
+      if (!label) return;
+      const item = label.getBoundingClientRect();
       const x = item.left - nav.getBoundingClientRect().left - nav.clientLeft;
       const style = nav.style;
       if (
-        style.getPropertyValue("--lens-x") === x + "px" &&
-        style.getPropertyValue("--lens-width") === item.width + "px"
+        style.getPropertyValue("--underline-x") === x + "px" &&
+        style.getPropertyValue("--underline-width") === item.width + "px"
       )
         return;
       style.setProperty("--slide-time", animate ? "300ms" : "0ms");
-      style.setProperty("--lens-x", x + "px");
-      style.setProperty("--lens-width", item.width + "px");
+      style.setProperty("--underline-x", x + "px");
+      style.setProperty("--underline-width", item.width + "px");
     };
 
-    align(nav.style.getPropertyValue("--lens-x") !== "");
+    align(nav.style.getPropertyValue("--underline-x") !== "");
     const observer = new ResizeObserver(() => align(false));
     observer.observe(nav);
-    observer.observe(active);
+    nav.querySelectorAll("span").forEach((span) => observer.observe(span));
     return () => observer.disconnect();
   }, [section]);
   return (
     <header className="rail">
       <a className="opsLogo" href="#overview">
         <picture>
-          <source media="(max-width: 1100px)" srcSet={mark} />
+          <source media="(max-width: 740px)" srcSet={mark} />
           <img src={wordmark} alt="MAPI" />
         </picture>
       </a>
@@ -192,6 +196,7 @@ export function Rail({ page }: { page: string }) {
             key={route}
             aria-label={label}
             title={label}
+            data-compact={compact}
             href={"#" + route}
             aria-current={section === route ? "page" : undefined}
           >
