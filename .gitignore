@@ -67,3 +67,9 @@ frontend/dist/
 !/docs/screenshots/monitor-live.png
 !/docs/screenshots/night-test.webp
 !/docs/screenshots/settings.webp
+
+# Local recovery files and database exports
+*.save
+*.dump
+*.backup
+*.pgpass

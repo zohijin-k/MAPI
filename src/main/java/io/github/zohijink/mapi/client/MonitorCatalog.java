@@ -20,9 +20,27 @@ public class MonitorCatalog {
     public MonitorCatalog(TargetCatalog playground, @Value("${mapi.monitor.routes:}") String config,
                           @Value("${mapi.timeout-ms:3000}") int timeout) {
         var resolver = new InMemoryDnsResolver();
+        routes.addAll(validate(playground, config.isBlank() ? List.of() : Arrays.asList(config.split(";")), timeout, resolver));
+        for (Route r : routes) clients.computeIfAbsent(r.timeoutMs,
+                ms -> new ExternalApiClient(playground, ms, resolver));
+    }
+
+    static final class InvalidRoute extends IllegalArgumentException {
+        final int entry;
+        InvalidRoute(int entry) {
+            super("Check MAPI monitor route policy at entry " + entry);
+            this.entry = entry;
+        }
+    }
+
+    // Also used by the offline file checker. Never echo values in diagnostics.
+    static List<Route> validate(TargetCatalog playground, List<String> lines, int timeout, InMemoryDnsResolver resolver) {
+        var routes = new ArrayList<Route>();
         var pins = new HashMap<String, InetAddress>();
+        int number = 0;
         try {
-            if (!config.isBlank()) for (String line : config.split(";")) {
+            for (String line : lines) {
+                number++;
                 String[] f = line.strip().split(",", -1);
                 if ((f.length != 5 && f.length != 7) || !f[0].matches("Local|Mock|Production|Preview")
                         || !f[1].matches("HEALTH|WEB|JSON|API_JSON") || !f[2].matches("manual|auto")
@@ -58,11 +76,10 @@ public class MonitorCatalog {
                 boolean auto = f[2].equals("auto") && (f[0].equals("Production") || f[0].equals("Local"));
                 routes.add(new Route(f[0],origin,path,f[1],auto,deadline,limit));
             }
-        } catch (Exception ignored) {
-            throw invalid();
+        } catch (IllegalArgumentException | UnknownHostException ignored) {
+            throw new InvalidRoute(number);
         }
-        for (Route r : routes) clients.computeIfAbsent(r.timeoutMs,
-                ms -> new ExternalApiClient(playground, ms, resolver));
+        return routes;
     }
 
     private static IllegalArgumentException invalid() {

@@ -1,9 +1,0 @@
-package io.github.zohijink.mapi.controller;
-
-public class HealthController {
-
-public String health() {
-return "UP";
-}
-
-}

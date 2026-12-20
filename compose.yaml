@@ -10,6 +10,7 @@ services:
       - "127.0.0.1:${MAPI_DB_PORT:-55435}:5432"
     volumes:
       - mapi-data:/var/lib/postgresql/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mapi -d mapi"]
       interval: 3s
@@ -32,6 +33,7 @@ services:
       MAPI_MONITOR_ROUTES: ${MAPI_MONITOR_ROUTES:-Local,HEALTH,auto,http://127.0.0.1:8080/api/health,127.0.0.1,3000,100;Local,WEB,auto,http://127.0.0.1:8080/,127.0.0.1,3000,52}
     ports:
       - "127.0.0.1:${MAPI_PORT:-8083}:8080"
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
       interval: 5s

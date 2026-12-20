@@ -281,6 +281,32 @@ class MonitorTests {
     }
 
     @Test
+    void restoreFixturePreservesProjectHistoryAndComparison() throws Exception {
+        // DB is the disposable PostgreSQL Testcontainer, never a configured server.
+        long first = run(endpoint).at("/run/id").asLong();
+        due();
+        long second = run(endpoint).at("/run/id").asLong();
+        assertThat(second).isGreaterThan(first);
+        long count = db.queryForObject("select count(*) from observation", Long.class);
+        String restored = "restore_" + java.util.UUID.randomUUID().toString().replace("-", "");
+        String dump = "/tmp/" + restored + ".dump";
+        assertThat(DB.execInContainer("pg_dump", "-U", DB.getUsername(), "-Fc", "-f", dump,
+                DB.getDatabaseName()).getExitCode()).isZero();
+        assertThat(DB.execInContainer("createdb", "-U", DB.getUsername(), restored).getExitCode()).isZero();
+        assertThat(DB.execInContainer("pg_restore", "--no-owner", "--exit-on-error", "-U", DB.getUsername(),
+                "-d", restored, dump).getExitCode()).isZero();
+        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                "jdbc:postgresql://" + DB.getHost() + ":" + DB.getMappedPort(5432) + "/" + restored,
+                DB.getUsername(), DB.getPassword());
+        var copy = new JdbcTemplate(source);
+        assertThat(copy.queryForObject("select count(*) from observation",Long.class)).isEqualTo(count);
+        var comparison = new Observations(copy).compare(first, second);
+        assertThat(comparison.before().run().id()).isEqualTo(first);
+        assertThat(comparison.after().run().id()).isEqualTo(second);
+        assertThat(comparison.before().run().projectId()).isEqualTo(registry.dashboard().services().getFirst().project().projectId());
+    }
+
+    @Test
     void dashboardTracksTheStartOfTheCurrentFailureStreak() throws Exception {
         String path = "/services/0/endpoints/0";
         String insert = """
@@ -295,7 +321,14 @@ class MonitorTests {
         var repeat = http.get("monitor", 200).at(path);
         assertThat(repeat.get("failureSince")).isEqualTo(first.get("failureSince"));
         assertThat(repeat.get("failedAt")).isNotEqualTo(first.get("failedAt"));
+        db.update("update monitored_service set automatic=true where id=?",service);
+        db.update("update monitored_endpoint set minutes=15, verified=true where id=?",endpoint);
+        db.update(insert.replace("true, ?", "false, ?"), endpoint, 5, null);
+        var snapshot = http.get("monitor", 200);
+        assertThat(snapshot.get("originLimit").asInt()).isEqualTo(3);
+        assertThat(snapshot.at(path + "/awaitingAutomatic").asBoolean()).isTrue();
         db.update(insert, endpoint, 4, null);
+        assertThat(http.get("monitor", 200).at(path + "/awaitingAutomatic").asBoolean()).isFalse();
         assertThat(http.get("monitor", 200).at(path + "/failureSince").isNull()).isTrue();
         db.update(insert, endpoint, 2, "NETWORK_ERROR");
         var next = http.get("monitor", 200).at(path);

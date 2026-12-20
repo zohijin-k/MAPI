@@ -23,6 +23,8 @@ public class CallBudget {
         this.limit = limit;
     }
 
+    public int originLimit() { return originLimit; }
+
     public record Ticket(String provider, UUID owner, int used, int limit, LocalDate date) {}
 
     // Only this short transaction holds a row lock. Never wait for HTTP while holding it.

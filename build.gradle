@@ -77,3 +77,13 @@ tasks.register('measureLocal', JavaExec) {
     mainClass = 'io.github.zohijink.mapi.LocalMeasurements'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 }
+
+// Parse allowlist files with the same rules as the server, without opening a connection.
+tasks.register('checkRoutes', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('compileTestJava')
+    classpath = sourceSets.test.output.classesDirs + sourceSets.main.output.classesDirs + configurations.testRuntimeClasspath
+    mainClass = 'io.github.zohijink.mapi.client.CheckRoutes'
+    args providers.gradleProperty('routesFile').getOrElse('monitor.example')
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
