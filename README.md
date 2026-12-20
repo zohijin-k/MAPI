@@ -2,6 +2,8 @@
 
 **여러 프로젝트의 웹 접근 상태와 API 응답을 따로 확인하는 로컬 모니터링 도구**
 
+[English](README.en.md) · [첫 설치](QUICKSTART.md) · [맥 메뉴](macos/README.md) · [운영과 복구](OPERATIONS.md) · [기여 방법](CONTRIBUTING.md) · [자료 출처](THIRD_PARTY.md)
+
 [로컬에서 실행하기](#로컬-실행) · [관측 방식 살펴보기](#관측-방식과-호출-정책)
 
 웹페이지가 열려도 데이터를 불러오는 API가 느리거나 응답 형식이 달라지면 화면이 비어 보일 수 있습니다. MAPI(Map Your API)는 웹과 API의 응답 시간을 따로 기록하고 API 필드의 변화를 추적하기 위해 만든 개인 프로젝트입니다. AI 코딩 도구를 활용했습니다.
@@ -12,9 +14,9 @@
 
 **모니터 → 현재 상태**에서 프로젝트별 웹 접근 상태와 응답 시간을 한눈에 확인할 수 있습니다. 새로 장애가 발생한 프로젝트가 맨 앞에 표시됩니다.
 
-[![MAPI, StepNav, Simbly, Aquadex, EAAI, NAVI의 웹 접근 상태가 모두 초록색으로 표시된 운영 화면](docs/screenshots/monitor-live.png)](docs/screenshots/monitor-live.png)
+[![예시 프로젝트 6개의 웹 접근 상태. HTTP 503 오류, 지연, 정상 순으로 표시됩니다.](docs/screenshots/monitor-live.png)](docs/screenshots/monitor-live.png)
 
-2026년 12월 16일에 캡처한 실제 운영 화면입니다. 당시 6개 프로젝트의 웹 응답 시간은 25~78ms로 모두 목표 시간인 500ms 이내였습니다.
+화면은 로컬 테스트와 모의 데이터로 구성했습니다. Atlas는 HTTP 503으로 실패했고, Harbor는 응답 시간이 620ms로 목표인 500ms를 넘겼습니다. 각 신호등을 누르면 해당 경로의 관측 기록을 확인할 수 있습니다.
 
 ### 프로젝트 관리와 API 테스트
 
@@ -23,7 +25,7 @@
 <details>
 <summary>다크 모드에서 API 테스트 화면 보기</summary>
 
-![등록한 상태 API를 불러와 GET 요청을 준비하는 화면](docs/screenshots/night-test.webp)
+![예시 기상 API를 불러와 GET 요청을 준비하는 화면](docs/screenshots/night-test.webp)
 
 </details>
 
@@ -37,7 +39,7 @@
 
 - **모니터**에서 웹 접근, 상태 API, 공개 데이터를 신호등으로 구분하고 새로 장애가 발생한 프로젝트부터 표시
 - **프로젝트 관리**에서 환경별 주소와 경로를 등록하고 대상별 관측 주기 설정, 전체 일시중지 및 재개
-- **관측 기록**에서 프로젝트·환경·경로·기간별로 조회하고 같은 경로의 두 실행을 선택해 응답 시간과 필드 변화 비교
+- **관측 기록**에서 프로젝트·환경·경로·기간별로 조회하고 **기록 비교**를 누르고 같은 경로의 두 실행을 선택해 응답 시간과 필드 변화 비교
 - **API 테스트**에서 저장한 GET 요청을 불러와 HTTP 상태, 업무 응답 코드, 헤더, JSON·XML 구조와 데이터 타입 확인
 
 ## 시스템 아키텍처
@@ -87,7 +89,7 @@ sh run.sh --build
 
 브라우저에서 [http://127.0.0.1:8083](http://127.0.0.1:8083/)을 엽니다. 컨테이너 안에서는 MAPI가 `127.0.0.1:8080`으로 자기 상태를 확인합니다. 처음 생성되는 `.env`와 PostgreSQL 볼륨은 그대로 유지하세요.
 
-중지하려면 `docker compose -p mapi-v2 stop`, 다시 시작하거나 허용 목록 변경을 반영하려면 `sh run.sh`를 실행합니다. 빌드와 테스트는 `./gradlew build`로 실행할 수 있습니다.
+직접 중지하려면 `docker compose -p mapi-v2 stop`, 재개하려면 `docker compose -p mapi-v2 start`를 실행합니다. 허용 목록 변경은 원래 설치 폴더에서 `sh run.sh`로 반영합니다. [자동 재시작과 복구](OPERATIONS.md#자동-재시작과-복구)도 확인하세요. 빌드와 테스트는 `./gradlew build`로 실행할 수 있습니다.
 
 ## 가상 데이터로 살펴보기
 
@@ -111,3 +113,7 @@ npm run test:flows      # API 등록·실행·비교 흐름과 320~1440px, 라�
 
 - [시스템 아키텍처](docs/ARCHITECTURE.md) · [데이터베이스 설계](docs/DATABASE_DESIGN.md) · [API 명세](docs/API_SPEC.md)
 - [관측 정책](docs/MONITORING_POLICY.md) · [보안 정책](docs/SECURITY_POLICY.md)
+
+## 라이선스
+
+MAPI가 자체 작성한 소스 코드에는 [MIT 라이선스](LICENSE)를 적용합니다. MAPI 로고, 아이콘, 스크린샷은 저장소에 포함하지만 MIT 적용 대상에서 제외합니다. 외부 구성 요소에는 각각의 라이선스가 적용됩니다. [파일별 범위](THIRD_PARTY.md)와 [버전별 변경 사항](RELEASE.md)을 확인하세요.
