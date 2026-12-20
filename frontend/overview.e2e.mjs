@@ -156,6 +156,24 @@ try {
 
   // Keep the same dialog open across a failed refresh and a recovery.
   const card = p.locator(".traffic").filter({ hasText: "MAPI" });
+  const lamps = (card) =>
+    card
+      .locator(".housing span")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => [node.dataset.tone, node.textContent]),
+      );
+  const noReading = ["off", "—"];
+  const ok = ["ok", "200"];
+  const valid = ["ok", "정상"];
+  assert.deepEqual(await lamps(card), [ok, ["ok", "500"], valid]);
+  assert.deepEqual(
+    await lamps(p.locator(".traffic").filter({ hasText: "Aquadex" })),
+    [ok, ["warn", "501"], valid],
+  );
+  assert.deepEqual(
+    await lamps(p.locator(".traffic").filter({ hasText: "Cloudlet" })),
+    Array(3).fill(noReading),
+  );
   await card.press("Enter");
   const dialog = p.getByRole("dialog");
   await dialog.getByText("정상", { exact: true }).waitFor();
@@ -171,6 +189,11 @@ try {
   await p.clock.fastForward(30000);
   await dialog.getByText("실패", { exact: true }).waitFor();
   assert.equal(await card.getAttribute("data-state"), "실패");
+  assert.deepEqual(await lamps(card), [
+    ["bad", "503"],
+    ["ok", "500"],
+    noReading,
+  ]);
   assert.equal(await dialog.getByRole("alert").count(), 0);
   assert.equal(
     await dialog.getByText("관측 기록").getAttribute("href"),
@@ -242,6 +265,32 @@ try {
   services[8].project.name = "Signals";
   await reload();
   assert.equal(await p.locator(".traffic[data-state=정상]").count(), 1);
+  const health = p.locator(".traffic");
+  const run = services[8].endpoints[1].latest;
+  const savedRun = { ...run };
+  assert.deepEqual(await lamps(health), [ok, ["ok", "1000"], valid]);
+  for (const [failure, status, ms, expected] of [
+    ["UNHEALTHY", 200, 1001, [ok, ["warn", "1001"], ["bad", "오류"]]],
+    ["INVALID_JSON", 200, 50, [ok, ["ok", "50"], ["bad", "오류"]]],
+    ["BODY_TOO_LARGE", 200, 38, [ok, ["ok", "38"], ["warn", "부분"]]],
+    ["TIMEOUT", null, 3000, [noReading, ["bad", "초과"], noReading]],
+    ["NETWORK_ERROR", null, 12, [["bad", "오류"], noReading, noReading]],
+    ["NETWORK_ERROR", 200, 15, [ok, noReading, ["bad", "중단"]]],
+  ]) {
+    Object.assign(run, {
+      failure,
+      status,
+      ms,
+      complete: !["TIMEOUT", "NETWORK_ERROR", "BODY_TOO_LARGE"].includes(
+        failure,
+      ),
+    });
+    await reload();
+    assert.deepEqual(await lamps(health), expected, failure);
+  }
+  Object.assign(run, savedRun);
+  await reload();
+  console.log("PASS separate HTTP, elapsed time and body verdicts");
   assert.ok(
     await tab("웹 접근").evaluate((b) => b.classList.contains("hasFailure")),
   );

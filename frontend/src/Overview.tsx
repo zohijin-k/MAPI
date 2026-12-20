@@ -25,27 +25,24 @@ const priority = {
   정상: 3,
   일시중지: 4,
 } as const;
-const lamps = {
-  실패: 1,
-  지연: 2,
-  주의: 2,
-  미확인: 0,
-  정상: 3,
-  일시중지: 0,
-} as const;
-function evaluate(check: Check, goal: number) {
+function evaluate(check: Check, category: (typeof categories)[number]) {
+  const { goal } = category;
   const { s, e, stale } = check,
     run = e.latest;
   let status: keyof typeof priority;
   if (s.state === "PAUSED") status = "일시중지";
   else if (!run || stale) status = "미확인";
-  else if (e.awaitingAutomatic || run.failure === "BODY_TOO_LARGE")
+  else if (
+    e.awaitingAutomatic ||
+    run.failure === "BODY_TOO_LARGE" ||
+    (!run.failure && run.complete === false)
+  )
     status = "주의";
   else if (run.failure) status = "실패";
   else if (run.ms > goal) status = "지연";
   else status = "정상";
   const since = status === "실패" ? Date.parse(e.failureSince ?? run!.at) : 0;
-  return { ...check, status, since } as const;
+  return { ...check, status, since, category } as const;
 }
 type Reading = ReturnType<typeof evaluate>;
 function compare(a: Reading, b: Reading) {
@@ -61,7 +58,7 @@ function sections(checks: Check[]) {
     .map((category) => {
       const sorted = checks
         .filter(({ e }) => e.kind === category.kind)
-        .map((check) => evaluate(check, category.goal))
+        .map((check) => evaluate(check, category))
         .sort(compare);
       // Retain the highest priority path per project within this category.
       const projects = new Map<number, Reading>();
@@ -73,24 +70,74 @@ function sections(checks: Check[]) {
     })
     .filter((group) => group.items.length);
 }
-function metric({ e, status, stale }: Reading) {
-  const run = e.latest;
-  if (status === "일시중지") return status;
-  if (!run || stale) return "미확인";
-  if (e.awaitingAutomatic) return "재확인 대기";
-  if (run.failure === "BODY_TOO_LARGE") return "부분 수신";
-  if (status === "실패") {
-    if (run.failure === "TIMEOUT") return "시간 초과";
-    return run.status && run.status >= 400 ? "HTTP " + run.status : "실패";
+type Lamp = {
+  tone: "ok" | "warn" | "bad" | "off";
+  value: string;
+};
+const off: Lamp = { tone: "off", value: "—" };
+
+// Keep the HTTP response, elapsed time and body verdict independent.
+// A fast error response is measurable, but its body was not validated.
+function signals({ e, status, category: { goal } }: Reading) {
+  const r = e.latest;
+  if (!r || status === "일시중지" || status === "미확인")
+    return { http: off, latency: off, body: off, label: status };
+
+  const code = r.status;
+  const success = code !== null && code >= 200 && code < 300;
+  const timeout = r.failure === "TIMEOUT";
+  const network = r.failure === "NETWORK_ERROR";
+  const http: Lamp =
+    code !== null
+      ? { tone: success ? "ok" : "bad", value: String(code) }
+      : network
+        ? { tone: "bad", value: "오류" }
+        : off;
+  const latency: Lamp = timeout
+    ? { tone: "bad", value: "초과" }
+    : network || code === null
+      ? off
+      : { tone: r.ms > goal ? "warn" : "ok", value: String(r.ms) };
+  let body: Lamp = off;
+  let label: string = status;
+  if (timeout) label = "시간 초과";
+  else if (network) {
+    if (success) body = { tone: "bad", value: "중단" };
+    label = "연결 오류";
+  } else if (!success) label = "HTTP 오류";
+  else if (
+    r.failure === "BODY_TOO_LARGE" ||
+    (!r.failure && r.complete === false)
+  ) {
+    body = { tone: "warn", value: "부분" };
+    label = "부분 수신";
+  } else if (r.failure) {
+    body = { tone: "bad", value: "오류" };
+    label = r.failure === "UNHEALTHY" ? "상태 이상" : "본문 오류";
+  } else {
+    body = { tone: "ok", value: "정상" };
+    if (e.awaitingAutomatic) label = "재확인 대기";
+    else if (status === "지연") label = "응답 지연";
   }
-  return run.ms >= 1000 ? (
-    <>
-      {(run.ms / 1000).toFixed(1)} <small>s</small>
-    </>
-  ) : (
-    <>
-      {run.ms} <small>ms</small>
-    </>
+  return { http, latency, body, label };
+}
+function duration(lamp: Lamp) {
+  return /^\d+$/.test(lamp.value) ? lamp.value + " ms" : lamp.value;
+}
+function LampValue({ lamp }: { lamp: Lamp }) {
+  return (
+    <span
+      data-tone={lamp.tone}
+      className={
+        lamp.value.length >= 5
+          ? "longest"
+          : lamp.value.length === 4
+            ? "long"
+            : undefined
+      }
+    >
+      {lamp.value}
+    </span>
   );
 }
 
@@ -140,6 +187,8 @@ function ReadingDialog({
     ref.current?.showModal();
   }, []);
   const { s, e, summary, status, stale } = reading;
+  const kind = reading.category;
+  const { http, latency, body } = signals(reading);
   return (
     <dialog
       ref={ref}
@@ -152,8 +201,7 @@ function ReadingDialog({
       </form>
       <h2>{s.project.name}</h2>
       <p>
-        {s.project.environment} ·{" "}
-        {categories.find((c) => c.kind === e.kind)?.title}
+        {s.project.environment} · {kind.title}
       </p>
       <code>
         {s.project.origin}
@@ -165,6 +213,28 @@ function ReadingDialog({
         {stale && " · 오래된 관측"}
       </b>
       <p>{summary}</p>
+      <dl className="checkFacts">
+        <div>
+          <dt>HTTP 상태</dt>
+          <dd>{http.value}</dd>
+        </div>
+        <div>
+          <dt>응답 시간</dt>
+          <dd>
+            {duration(latency)} · 목표 {kind.goal} ms
+          </dd>
+        </div>
+        <div>
+          <dt>응답 본문</dt>
+          <dd>
+            {body.tone === "ok"
+              ? "검사 통과"
+              : body.tone === "off"
+                ? "검사 결과 없음"
+                : body.value}
+          </dd>
+        </div>
+      </dl>
       {e.latest && (
         <p>
           {time(e.latest.at)} · {e.latest.automatic ? "자동" : "수동"}
@@ -213,6 +283,7 @@ export function Overview({
   const page = Math.min(pages - 1, Math.floor(offset / size));
   const start = page * size;
   const visible = items.slice(start, start + size);
+  const selectedCategory = categories.find((c) => c.kind === selected?.e.kind);
   // Desktop tabs share a grid, even when only one project has this kind of check.
   const desktop = cols >= 5;
   const largestTab = desktop
@@ -271,7 +342,8 @@ export function Overview({
             })}
           </div>
           <span className="responseGoal">
-            목표 {active.goal === 1000 ? "1 s" : "500 ms"}
+            위부터 HTTP 상태 · 응답 시간(ms) · 본문{" "}
+            <span>목표 {active.goal} ms</span>
           </span>
         </div>
         <div
@@ -286,14 +358,17 @@ export function Overview({
           }
         >
           {visible.map((reading) => {
-            const { s, e, status, summary } = reading;
-            const level = lamps[status];
+            const { s, e, status } = reading;
+            const { http, latency, body, label: reason } = signals(reading);
             const label = [
               s.project.name,
               s.project.environment,
               e.path,
               status,
-              summary,
+              "HTTP " + http.value,
+              "응답 시간 " + duration(latency),
+              "본문 " + body.value,
+              reason !== status && reason,
               e.latest && time(e.latest.at),
             ]
               .filter(Boolean)
@@ -312,11 +387,11 @@ export function Overview({
                   {s.project.name}
                 </strong>
                 <span className="housing" aria-hidden="true">
-                  {[3, 2, 1].map((n) => (
-                    <span key={n} className={n <= level ? "on" : undefined} />
-                  ))}
+                  <LampValue lamp={http} />
+                  <LampValue lamp={latency} />
+                  <LampValue lamp={body} />
                 </span>
-                <span className="reading">{metric(reading)}</span>
+                <span className="reading">{reason}</span>
               </button>
             );
           })}
@@ -368,9 +443,9 @@ export function Overview({
           </div>
         </footer>
       </section>
-      {selected && (
+      {selected && selectedCategory && (
         <ReadingDialog
-          reading={evaluate(selected, active.goal)}
+          reading={evaluate(selected, selectedCategory)}
           loadAlert={loadAlert}
           close={() => select(undefined)}
         />

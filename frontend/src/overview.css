@@ -240,6 +240,28 @@
 .responseGoal {
   white-space: nowrap;
 }
+.responseGoal span {
+  margin-inline-start: 18px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.checkFacts {
+  grid-template-columns: 1fr;
+  gap: 7px;
+  margin: 14px 0;
+  font-size: 14px;
+}
+.checkFacts div {
+  display: grid;
+  grid-template-columns: 6em 1fr;
+}
+.checkFacts dt {
+  color: var(--muted);
+}
+.checkFacts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
 .trafficGrid {
   display: grid;
   grid-template-columns: repeat(
@@ -288,35 +310,51 @@
   width: var(--diameter);
   height: var(--diameter);
   border-radius: 50%;
-  background: #45464b;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--diameter) * 0.34);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #12161a;
+  white-space: nowrap;
+}
+.housing .longest {
+  font-size: calc(var(--diameter) * 0.215);
+}
+.housing .long {
+  font-size: calc(var(--diameter) * 0.27);
 }
 [data-theme="dark"] .housing {
   background: #0c0d11;
   border-color: #34363e;
 }
-[data-theme="dark"] .housing span:not(.on) {
-  background: #363842;
+.housing [data-tone="off"] {
+  background: #45464b;
+  color: #dedee2;
 }
-.traffic[data-state="정상"] .on {
+.housing [data-tone="ok"] {
   background: #59d989;
 }
-[data-theme="dark"] .traffic[data-state="정상"] .on {
-  background: #52cf96;
-}
-.traffic:is([data-state="지연"], [data-state="주의"]) .on {
+.housing [data-tone="warn"] {
   background: #ffcb41;
 }
-.traffic[data-state="실패"] .on {
+.housing [data-tone="bad"] {
   background: #ff6575;
+}
+.traffic[data-state="주의"] .reading {
+  color: #885609;
+  font-weight: 650;
+}
+[data-theme="dark"] .traffic[data-state="주의"] .reading {
+  color: #ffd467;
 }
 .traffic .reading {
   font-size: clamp(16px, 1.3vw, 19px);
   font-weight: 550;
   line-height: 1.15;
   color: var(--muted);
-}
-.reading small {
-  font-size: 0.8em;
 }
 .ops .traffic[data-state="실패"] {
   color: var(--error);
@@ -431,6 +469,14 @@
     font-size: 18px;
   }
 }
+@container (max-width:860px) {
+  .responseGoal {
+    font-size: 12px;
+  }
+  .responseGoal span {
+    display: none;
+  }
+}
 @container (max-width:650px) {
   .trafficNav,
   .trafficBoard footer {
@@ -447,8 +493,7 @@
   .traffic strong {
     font-size: 16px;
   }
-  .traffic .reading,
-  .responseGoal {
+  .traffic .reading {
     font-size: 14px;
   }
   .ops .trafficBoard button.traffic {
@@ -480,14 +525,44 @@
     display: none;
   }
 }
-@container (max-width:480px) {
+@container (max-width:650px) {
+  .trafficNav {
+    flex-direction: column;
+    gap: 0;
+  }
   .trafficTabs {
     width: 100%;
     justify-content: space-between;
-    gap: 10px;
+  }
+  .ops .trafficBoard .trafficTabs button {
+    height: calc(var(--strip) - 20px);
   }
   .responseGoal {
-    display: none;
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    line-height: 19px;
+    font-size: 11px;
+  }
+  .responseGoal span {
+    display: inline;
+    margin: 0;
+  }
+  @media (max-height: 495px) {
+    .trafficNav {
+      flex-direction: row;
+    }
+    .ops .trafficBoard .trafficTabs button {
+      height: var(--strip);
+    }
+    .responseGoal {
+      display: none;
+    }
+  }
+}
+@container (max-width:480px) {
+  .trafficTabs {
+    gap: 10px;
   }
   .ops .trafficBoard .trafficTabs button {
     font-size: 12px;
