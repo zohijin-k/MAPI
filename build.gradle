@@ -87,3 +87,17 @@ tasks.register('checkRoutes', JavaExec) {
     args providers.gradleProperty('routesFile').getOrElse('monitor.example')
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 }
+
+// Keep timing reports opt-in. The same concurrency checks run at a smaller scale in CI.
+tasks.register('monitorLoad', Test) {
+    group = 'verification'
+    description = 'Exercise concurrent checks and history reads against an isolated monitor'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    useJUnitPlatform()
+    filter { includeTestsMatching '*MonitorTests.concurrentMonitorTraffic' }
+    systemProperty 'monitor.load', 'true'
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+}

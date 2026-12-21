@@ -495,6 +495,57 @@ class MonitorTests {
     }
 
     @Test
+    void concurrentMonitorTraffic() throws Exception {
+        boolean load = Boolean.getBoolean("monitor.load");
+        int clients = load ? 32 : 8;
+        try (var client = HttpClient.newHttpClient()) {
+            var base = "http://127.0.0.1:" + http.port() + "/api/monitor/";
+            var check = HttpRequest.newBuilder(URI.create(base + "endpoints/" + endpoint + "/check"))
+                    .timeout(java.time.Duration.ofSeconds(10)).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+            // Three bursts fill the shared budget. Age only the duplicate cooldown between bursts.
+            for (int burst = 1; burst <= 3; burst++) {
+                due();
+                var results = MonitorTraffic.run(client, check, clients, 1);
+                // Once the last ticket is reserved, other requests may see quota exhaustion
+                // (429) before checking the active lease. Slot conflicts still return 409.
+                if (burst < 3) assertThat(results).doesNotContainKey(429);
+                assertThat(results.get(200)).isEqualTo(1L);
+                assertThat(results.getOrDefault(409, 0L) + results.getOrDefault(429, 0L)).isEqualTo(clients - 1L);
+                assertThat(hits).hasValue(burst);
+                assertThat(db.queryForObject("select spent from monitored_endpoint where id=?", Integer.class, endpoint))
+                        .isEqualTo(burst);
+                assertThat(db.queryForObject("select used from provider_budget where provider=?", Integer.class,
+                        "ops:" + origin)).isEqualTo(burst);
+            }
+            due();
+            http.request("monitor/endpoints/" + endpoint + "/check", "{}", 429);
+            assertThat(hits).hasValue(3);
+            assertThat(http.get("monitor/history", 200).size()).isEqualTo(3);
+
+            if (load) {
+                db.update("""
+                        insert into observation(endpoint_id, requested_at, automatic, status, duration_ms,
+                                                bytes_read, complete, attempts, scope_changed)
+                        select ?, now() - n * interval '15 minutes', true, 200, 80, 128, true, 1, false
+                        from generate_series(1,49997) n
+                        """, endpoint);
+                db.execute("analyze observation");
+                String path = "history?size=20&withTotal=true";
+                var page = http.get("monitor/" + path, 200);
+                assertThat(page.path("total").asLong()).isEqualTo(50_000);
+                assertThat(page.path("items").size()).isEqualTo(20);
+                var read = HttpRequest.newBuilder(URI.create(base + path))
+                        .timeout(java.time.Duration.ofSeconds(15)).GET().build();
+                for (int readers : new int[]{1, 8, 32}) {
+                    var results = MonitorTraffic.run(client, read, readers, 320 / readers);
+                    assertThat(results).containsOnly(entry(200, 320L));
+                }
+            }
+        }
+    }
+
+    @Test
     void runningManualCheckBlocksSchedulerAndDuplicates() throws Exception {
         run(endpoint);enable();
         gate=new CountDownLatch(1);
