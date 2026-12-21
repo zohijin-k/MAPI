@@ -5,18 +5,15 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { Entry, Endpoint } from "./Operations";
-import { time } from "./model";
-import { Icon, RecordPager } from "./Records";
+import type { Data, Entry, Endpoint } from "./types";
+import { time } from "../model";
+import { Icon, RecordPager } from "../Records";
 import "./overview.css";
 
-export const categories = [
-  { kind: "WEB", title: "웹 접근", goal: 500 },
-  { kind: "HEALTH", title: "상태 API", goal: 1000 },
-  { kind: "JSON", title: "공개 데이터", goal: 500 },
-  { kind: "API_JSON", title: "JSON API", goal: 1000 },
-];
+import { categories } from "./guidance";
+import { NextStep } from "./NextStep";
 
+type Board = { d: Data; reload: () => void };
 type Check = { s: Entry; e: Endpoint; stale: boolean; summary: string };
 const priority = {
   실패: 0,
@@ -177,8 +174,10 @@ function useBoardLayout() {
 function ReadingDialog({
   reading,
   loadAlert,
+  d,
+  reload,
   close,
-}: {
+}: Board & {
   reading: Reading;
   loadAlert: ReactNode;
   close: () => void;
@@ -217,7 +216,12 @@ function ReadingDialog({
         {status}
         {stale && " · 오래된 관측"}
       </b>
-      <p>{summary}</p>
+      {loadAlert ? (
+        <button onClick={reload}>다시 불러오기</button>
+      ) : (
+        <NextStep key={e.id} d={d} s={s} e={e} reload={reload} />
+      )}
+      {(stale || status === "실패" || loadAlert) && <p>{summary}</p>}
       <dl className="checkFacts">
         <div>
           <dt>HTTP 상태</dt>
@@ -249,7 +253,7 @@ function ReadingDialog({
         <p>실패 시작 {time(e.failureSince)}</p>
       )}
       <div className="opActions">
-        <a className="button primary" href={"#service/" + s.id}>
+        <a className="button" href={"#service/" + s.id}>
           프로젝트 상세
         </a>
         {e.latest && (
@@ -264,8 +268,10 @@ function ReadingDialog({
 export function Overview({
   checks,
   loadAlert,
+  d,
+  reload,
   changes,
-}: {
+}: Board & {
   checks: Check[];
   loadAlert: ReactNode;
   changes: ReactNode;
@@ -273,8 +279,13 @@ export function Overview({
   const groups = sections(checks);
   const [choice, choose] = useState(
     () =>
-      groups.slice().sort((a, b) => b.items[0].since - a.items[0].since)[0]
-        .kind,
+      groups
+        .slice()
+        .sort(
+          (a, b) =>
+            priority[a.items[0].status] - priority[b.items[0].status] ||
+            b.items[0].since - a.items[0].since,
+        )[0].kind,
   );
   const active = groups.find((g) => g.kind === choice) ?? groups[0];
   const { items } = active;
@@ -323,6 +334,7 @@ export function Overview({
           <div role="group" aria-label="관측 대상" className="trafficTabs">
             {groups.map((g) => {
               const alert = g !== active && g.items[0].status === "실패";
+              const warn = g !== active && priority[g.items[0].status] === 1;
               return (
                 <button
                   key={g.kind}
@@ -332,9 +344,11 @@ export function Overview({
                     " " +
                     g.items.length +
                     "개" +
-                    (alert ? " · 실패 있음" : "")
+                    (alert ? " · 실패 있음" : warn ? " · 주의 있음" : "")
                   }
-                  className={alert ? "hasFailure" : undefined}
+                  className={
+                    alert ? "hasFailure" : warn ? "hasWarning" : undefined
+                  }
                   onClick={() => {
                     choose(g.kind);
                     move(0);
@@ -438,6 +452,8 @@ export function Overview({
       </section>
       {selected && selectedCategory && (
         <ReadingDialog
+          d={d}
+          reload={reload}
           reading={evaluate(selected, selectedCategory)}
           loadAlert={loadAlert}
           close={() => select(undefined)}

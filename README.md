@@ -82,6 +82,17 @@ flowchart LR
 
 **기술 스택** · Java 21 · Spring Boot · React · TypeScript · Vite · PostgreSQL · Flyway · Docker Compose
 
+## 모니터 코드 위치
+
+| 확인할 내용 | 시작 파일 |
+| --- | --- |
+| 프로젝트 등록과 자동 관측 예약 | [Operations.tsx](frontend/src/Operations.tsx) |
+| 신호등 표시와 상태별 우선순위 | [Overview.tsx](frontend/src/monitor/Overview.tsx) |
+| 지연·실패 판단과 조치 안내 | [guidance.ts](frontend/src/monitor/guidance.ts) · [NextStep.tsx](frontend/src/monitor/NextStep.tsx) |
+| 과거 알림, 관측 기록, 두 실행 비교 | [History.tsx](frontend/src/monitor/History.tsx) |
+
+[monitor/types.ts](frontend/src/monitor/types.ts)는 관측 시점의 기록과 현재 설정을 구분합니다. [가상 시나리오](frontend/guidance.e2e.mjs)는 화면 열기만으로 외부 점검이 실행되지 않는지도 확인합니다.
+
 ## 관측 방식과 호출 정책
 
 | 프로젝트 기본 설정 | API 요청 등록 |
