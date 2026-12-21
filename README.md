@@ -113,6 +113,16 @@ sh run.sh --build
 
 직접 중지하려면 `docker compose -p mapi-v2 stop`, 재개하려면 `docker compose -p mapi-v2 start`를 실행합니다. 허용 목록 변경은 원래 설치 폴더에서 `sh run.sh`로 반영합니다. [자동 재시작과 복구](OPERATIONS.md#자동-재시작과-복구)도 확인하세요. 빌드와 테스트는 `./gradlew build`로 실행할 수 있습니다.
 
+### 동시 실행과 조회 부하 확인
+
+Docker를 실행한 뒤 `./gradlew monitorLoad`로 확인합니다. 사용 중인 MAPI와 분리된 임시 PostgreSQL과 로컬 모의 서버를 사용합니다.
+
+- 같은 경로를 32개 요청으로 동시에 점검하는 실험을 세 번 반복합니다. 매회 외부 호출, 경로별 차감, 주소별 차감이 각각 1건인지 검사합니다.
+- 관측 이력 5만 건에서 첫 20건과 전체 건수를 조회합니다. 동시 사용자 1명, 8명, 32명 조건마다 320건씩 요청합니다.
+- 출력에서 `MONITOR_LOAD GET`을 찾으면 초당 처리량과 p50·p95·p99 지연 시간을 비교할 수 있습니다. 시간은 실행 환경에 따라 달라집니다.
+
+[실험 조건과 결과 해석](CONTRIBUTING.md#monitor-concurrency-and-load)
+
 ## 가상 데이터로 살펴보기
 
 실제 서비스와 운영 DB 없이 화면과 검사를 확인할 수 있습니다. 모의 서버와 임시 PostgreSQL은 테스트 실행 환경에만 있고, 데모를 종료하면 데이터도 사라집니다. Docker가 실행 중이어야 하며 화면 검사에는 Google Chrome이 필요합니다.

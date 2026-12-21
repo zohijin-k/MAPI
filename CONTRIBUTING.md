@@ -22,3 +22,21 @@ Use Docker and the tools listed in the quick start. Do not use your daily instan
 Keep changes focused. Include a failing example, the fix and the relevant test results. For UI changes attach only synthetic screenshots with light and dark themes. Reviewers should check existing URLs, automatic request limits, keyboard access and the absence of sensitive data. Do not submit local configurations, DB dumps or compiled apps.
 
 For security or privacy issues follow [SECURITY.md](SECURITY.md).
+
+## Monitor concurrency and load
+
+Run `./gradlew monitorLoad` with Docker running. Look for `MONITOR_LOAD` in the output.
+The task always reruns. It uses the test fixture’s loopback HTTP server, a random local port
+and disposable PostgreSQL 17. It does not use a running MAPI installation or its route files.
+
+* Three bursts of 32 concurrent POSTs target one endpoint. Each burst must produce exactly one
+  successful check, one upstream hit and one charge to each budget. The remaining requests
+  must return 409 or, after the last ticket is claimed, 429. The fixture advances the duplicate
+  cooldown between bursts. A final request must return 429 without contacting the upstream.
+* History reads use 50,000 synthetic observations. Each group of 1, 8 or 32 clients requests
+  the first page of 20 records with a total count, 320 requests per group. All must return 200.
+  Each client waits for the full response before sending its next request.
+
+Compare GET p50/p95/p99 and requests per second on the same machine. POST timing includes
+rejected requests and does not measure upstream capacity. The regular build runs the budget
+checks with eight clients and no timing threshold.
