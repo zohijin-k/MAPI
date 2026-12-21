@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { mkdir } from "node:fs/promises";
+import { base } from "./browser.mjs";
+
+const dir = "../build/browser/guidance";
+await mkdir(dir, { recursive: true });
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage({
+    locale: "ko-KR",
+    reducedMotion: "reduce",
+    viewport: { width: 1200, height: 840 },
+  });
+  page.setDefaultTimeout(4000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const stamp = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const run = (id, ms = 218) => ({
+    id,
+    endpoint: 1,
+    at: stamp(11 - id),
+    automatic: true,
+    status: 200,
+    ms,
+    failure: null,
+    complete: true,
+    attempts: 1,
+    bytes: 42,
+  });
+  const route = {
+    environment: "Local",
+    origin: "http://localhost:8080",
+    kind: "WEB",
+    path: "/",
+    dailyLimit: 50,
+    automatic: true,
+  };
+  const e = {
+    id: 1,
+    kind: route.kind,
+    path: route.path,
+    verified: true,
+    used: 3,
+    minutes: 15,
+    due: stamp(-14),
+    latest: run(10, 588),
+  };
+  const service = {
+    id: 1,
+    state: "ACTIVE",
+    automatic: true,
+    project: {
+      projectId: 1,
+      name: "Sample",
+      environment: route.environment,
+      origin: route.origin,
+    },
+    endpoints: [e],
+  };
+  const data = {
+    services: [service],
+    routes: [route],
+    paused: false,
+    changes: [],
+  };
+  let rows = [run(9), run(8), run(7), run(6)],
+    posts = 0,
+    reject = false,
+    historyDown = false;
+  const failure = { ...run(1), status: 503, failure: "HTTP_ERROR" };
+  await page.route("**/*", async (r) => {
+    const url = new URL(r.request().url());
+    const path = url.pathname;
+    if (!url.href.startsWith(base)) return r.abort();
+    if (r.request().method() === "POST") {
+      posts++;
+      assert.equal(path, "/api/monitor/endpoints/1/check");
+      if (reject)
+        return r.fulfill({
+          status: 409,
+          json: { code: "REQUEST_REJECTED", message: "이미 확인 중입니다." },
+        });
+      e.latest = { ...run(11), automatic: false };
+      return r.fulfill({ json: 11 });
+    }
+    if (path === "/api/monitor") return r.fulfill({ json: data });
+    if (path === "/api/monitor/history/1")
+      return r.fulfill({ json: { run: failure, shape: null } });
+    if (path === "/api/monitor/history/10")
+      return r.fulfill({ json: { run: e.latest, shape: null } });
+    if (path === "/api/monitor/history") {
+      if (historyDown) return r.fulfill({ status: 503, json: {} });
+      return r.fulfill({
+        json: [
+          e.latest,
+          { ...run(7, 740), endpoint: 2 },
+          run(12, 741),
+          ...rows,
+        ],
+      });
+    }
+    if (path === "/" || /^\/assets\/[\w.-]+$/.test(path))
+      return r.fulfill({
+        path: "dist" + (path === "/" ? "/index.html" : path),
+      });
+    return r.abort();
+  });
+  const guide = page.locator(".guide");
+  const button = guide.getByRole("button", { name: "지금 한 번 확인" });
+  const modal = page.getByRole("dialog");
+  async function show(message, canCheck = false) {
+    await page.goto(base + "#overview");
+    await page.reload();
+    await page.locator("button.traffic").first().click();
+    await guide.getByText(message).first().waitFor();
+    assert.equal(await button.count(), Number(canCheck), String(message));
+    assert.ok(await modal.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+  }
+  await show(/목표보다 88 ms/);
+  await guide.getByText(/최근 5회/).waitFor();
+  assert.match(await guide.innerText(), /다음 자동 관측을 기다려/);
+  await modal.screenshot({ path: dir + "/wait.png" });
+  rows = [run(9, 640), run(8, 730), run(7), run(6)];
+  await show(/5회 중 3회/, true);
+  await modal.screenshot({ path: dir + "/slow.png" });
+  await page.goto(base + "#observation/1");
+  await guide.getByText(/최신 상태 지연/).waitFor();
+  await guide.getByRole("link", { name: /최신 결과/ }).click();
+  await guide.getByText(/5회 중 3회/).waitFor();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.evaluate(() => localStorage.setItem("mapiTheme", "dark"));
+  route.kind = e.kind = "HEALTH";
+  e.latest = { ...run(10), failure: "UNHEALTHY" };
+  data.services.push({
+    ...service,
+    id: 2,
+    project: { ...service.project, projectId: 2, name: "Other" },
+    endpoints: [{ ...e, id: 2, latest: { ...e.latest, endpoint: 2 } }],
+  });
+  await show(/로컬 상태 경로 2개/);
+  await modal.screenshot({ path: dir + "/health.png" });
+  data.services.pop();
+  await show(/마지막 갱신 시각/, true);
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await page.evaluate(() => localStorage.removeItem("mapiTheme"));
+  e.latest = { ...run(10), status: 429, failure: "HTTP_ERROR" };
+  service.blocked = stamp(-17);
+  await show(/호출을 기다려야/);
+  service.blocked = null;
+  service.automatic = false;
+  await show(/등록된 대기 시간이/, true);
+  service.automatic = true;
+  for (const [code, message] of [
+    [403, /접근할 수/],
+    [404, /경로를 찾지/],
+    [503, /서버가 오류/],
+    [301, /다른 주소/],
+  ]) {
+    e.latest = { ...failure, id: 10, status: code };
+    await show(message, true);
+  }
+  e.latest = run(10, 1900);
+  data.paused = true;
+  await show(/자동 관측 일시중지/, true);
+  data.paused = false;
+  for (const [reason, message] of [
+    ["INVALID_JSON", /JSON으로/],
+    ["TIMEOUT", /제한 시간/],
+    ["NETWORK_ERROR", /연결하지/],
+  ]) {
+    e.latest = { ...run(10), failure: reason, status: null };
+    await show(message, true);
+  }
+  e.latest = { ...run(10), failure: "BODY_TOO_LARGE", complete: false };
+  await show(/응답의 일부/);
+  e.latest = { ...run(10), at: stamp(31) };
+  await show(/오래됐습니다/, true);
+  e.latest = run(10);
+  e.awaitingAutomatic = true;
+  await show(/수동 점검은 통과/);
+  e.awaitingAutomatic = false;
+  await page.goto(base + "#observation/1");
+  await guide.getByText(/이후 정상/).waitFor();
+  await guide.getByRole("link", { name: /최신 결과/ }).click();
+  await guide.getByText(/조치가 필요 없습니다/).waitFor();
+  e.latest = { ...run(10), status: 503, failure: "HTTP_ERROR" };
+  e.used = 50;
+  await show(/한도를 모두/);
+  e.used = 4;
+  service.automatic = false;
+  e.latest = run(10, 3117);
+  historyDown = true;
+  await show(/자동 관측이 진행되지/, true);
+  await guide.getByText(/이력을 불러오지/).waitFor();
+  assert.equal(posts, 0);
+  reject = true;
+  await button.click();
+  await guide.getByText(/이미 확인 중/).waitFor();
+  assert.equal(await button.count(), 0);
+  historyDown = false;
+  reject = false;
+  await show(/자동 관측이 진행되지/, true);
+  await button.dblclick();
+  await guide.getByText(/점검 결과를 저장/).waitFor();
+  await guide.getByText(/조치가 필요 없습니다/).waitFor();
+  assert.equal(posts, 2);
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS actionable guidance, scoped trends, correlated checks, stale data, limits, recovery and explicit one-shot checks",
+  );
+} finally {
+  await browser.close();
+}

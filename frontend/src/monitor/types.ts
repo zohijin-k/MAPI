@@ -1,0 +1,73 @@
+import type { TreeNode } from "../model";
+
+// Dashboard and stored runs share endpoint IDs. A run keeps its original schedule
+// even after the operator changes the endpoint's current interval.
+type Route = {
+  timeoutMs: number;
+  dailyLimit: number;
+  environment: string;
+  origin: string;
+  path: string;
+  kind: string;
+  automatic: boolean;
+};
+type Project = {
+  projectId: number;
+  name: string;
+  category: string;
+  description: string;
+  project: string;
+  environment: string;
+  origin: string;
+};
+export type Run = {
+  nextDue: string | null;
+  id: number;
+  endpoint: number;
+  at: string;
+  automatic: boolean;
+  status: number | null;
+  failure: string | null;
+  ms: number;
+  bytes: number;
+  complete: boolean;
+  attempts: number;
+  firstStatus: number | null;
+  previous: number | null;
+  changed: boolean | null;
+  scopeChanged: boolean;
+};
+export type Detail = {
+  run: Run;
+  shape: { nodes: TreeNode[]; truncated: boolean } | null;
+};
+export type Endpoint = {
+  observationType: string;
+  used: number;
+  lastFailure: string | null;
+  failedAt: string | null;
+  failureSince: string | null;
+  awaitingAutomatic?: boolean;
+  id: number;
+  path: string;
+  kind: string;
+  verified: boolean;
+  minutes: number;
+  due: string | null;
+  latest: Run | null;
+};
+export type Entry = {
+  id: number;
+  project: Project;
+  state: string;
+  automatic: boolean;
+  blocked: string | null;
+  endpoints: Endpoint[];
+};
+export type Data = {
+  originLimit?: number;
+  paused: boolean;
+  routes: Route[];
+  services: Entry[];
+  changes: Run[];
+};

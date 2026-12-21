@@ -227,12 +227,15 @@
   background: transparent;
   color: var(--brand);
 }
-.trafficTabs .hasFailure:after {
+.trafficTabs :is(.hasFailure, .hasWarning):after {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #f35268;
+}
+.trafficTabs .hasWarning:after {
+  background: var(--amber);
 }
 .responseGoal {
   white-space: nowrap;
@@ -573,7 +576,7 @@
   .ops .trafficBoard .trafficTabs button {
     gap: 2px;
   }
-  .trafficTabs .hasFailure:after {
+  .trafficTabs :is(.hasFailure, .hasWarning):after {
     width: 5px;
     height: 5px;
   }
@@ -625,5 +628,89 @@
   }
   .trafficBoard footer:has(.pager) .boardExtras:not(:has(button)) {
     display: none;
+  }
+}
+
+.overviewDetail {
+  width: min(526px, 100vw - 28px);
+}
+.guide {
+  --tone: var(--muted);
+  --tint: var(--card);
+  background: var(--tint);
+  margin: 12px 0;
+  padding: 15px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.guide [data-result="실패"],
+.guide[data-result="실패"] {
+  --tone: var(--error);
+  --tint: var(--error-bg);
+}
+.guide [data-result="정상"],
+.guide[data-result="정상"] {
+  --tone: var(--ok);
+  --tint: var(--ok-bg);
+}
+.guide [data-result="지연"],
+.guide [data-result="부분"],
+.guide:is(
+  [data-result="지연"],
+  [data-result="부분"],
+  [data-result="재확인 대기"]
+) {
+  --tone: var(--amber);
+  --tint: var(--amber-bg);
+}
+.guide strong {
+  color: var(--tone);
+  font-size: 16px;
+}
+.guide p {
+  margin: 4px 0 8px;
+  color: var(--ink);
+}
+.guide small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.trail,
+.quickCheck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+  font-size: 12px;
+}
+.trail span {
+  font-weight: 600;
+  padding: 2px 5px;
+  background: var(--page);
+  border-radius: 5px;
+  color: var(--tone);
+}
+.quickCheck {
+  margin-bottom: 0;
+  gap: 10px;
+  --control-height: 36px;
+}
+.quickCheck button {
+  font-size: 14px;
+}
+.quickCheck small {
+  flex: 1 1 110px;
+}
+@media (max-width: 520px) {
+  .overviewDetail {
+    padding: 16px;
+  }
+  .guide {
+    padding: 12px;
   }
 }
