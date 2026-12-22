@@ -4,7 +4,7 @@
 
 |요청|결과|
 |---|---|
-|GET /api/monitor|200. 전체 자동 중지 여부 paused, 허용 routes, 환경별 services 및 endpoints와 latest, 최근 changes 5건. includeDeleted=true는 기록 조회에 필요한 삭제된 주소와 경로도 포함한다|
+|GET /api/monitor|200. 전체 자동 중지 여부 paused, 허용 routes, 로컬 갱신을 허용한 원본 주소 목록 sourceProbes, 환경별 services 및 endpoints와 latest, 최근 changes 5건. includeDeleted=true는 기록 조회에 필요한 삭제된 주소와 경로도 포함한다|
 |PUT /api/monitor/automation|204. JSON의 paused에 true를 보내면 전체 자동 관측만 일시중지한다. false로 재개한다. 누락은 400|
 |POST /api/monitor/services|201. Project를 등록하고 숫자 ID 반환|
 |PUT /api/monitor/projects/{id}|204. 프로젝트 ID로 공통 name과 project를 수정한다. 링크는 GitHub 저장소 주소 또는 빈 문자열이다. 기존 주소와 이력을 유지한다|
@@ -13,6 +13,7 @@
 |PUT /api/monitor/services/{id}|204. state는 ACTIVE, PAUSED, ARCHIVED. automatic은 boolean|
 |PUT /api/monitor/endpoints/{id}|204. minutes는 0 또는 5~1440 정수. enable은 기본 false로 주소의 자동 설정을 유지한다. 양수와 enable=true를 보내면 필요 시 주소도 활성화한다|
 |POST /api/monitor/endpoints/{id}/check|200. 본문은 필요 없다. 관측을 시도하고 저장한 숫자 ID를 반환한다. 대상 HTTP 상태와 구별한다|
+|POST /api/monitor/endpoints/{id}/recheck-source|JSON `{"observation":123}`으로 최신 실패 ID를 보낸다. [StepNav 연동](SECURITY_POLICY.md#stepnav-로컬-갱신)을 켠 경로만 허용한다. 성공 시 새 관측 ID observation, 원본 갱신 여부 refreshed, 기관 결과 분류 reason, 원본 조회 시각 checkedAt, 후속 GET의 failure를 반환한다. 미승인 403, 상태 변경·일시중지·갱신 미확인 409, 호출 제한 429|
 |GET /api/monitor/history|200. 요약 배열. 기본 30건. 다음 페이지가 있으면 판정용 1건을 추가로 반환. withTotal=true이면 {items, total} 반환|
 |GET /api/monitor/history/{id}|200. run과 shape 반환. 미분석 시 shape는 null|
 |GET /api/monitor/history/{id}/compare?with={other}|200. before, after, diff. 서로 다른 경로 또는 같은 실행은 400|
@@ -155,3 +156,38 @@ Content-Type은 관찰 정보로 남긴다. 실제 분석은 본문 파싱 결�
 ### 메뉴와 관측 설정에서 사용하는 필드
 
 `GET /api/monitor` 응답에 주소별 일일 한도 `originLimit`이 포함된다. 경로의 `awaitingAutomatic`은 자동 실패 이력이 남은 상태에서 최신 수동 관측이 성공했고 자동 주기가 켜져 있을 때 참이다. `automaticFailureSince`는 최근 자동 실패가 시작된 시각이며 수동 성공과 부분 수신이 이 구간을 종료하지 않는다. 기존 `failureSince`는 수동을 포함한 연속 실패의 시작 시각이다.
+
+## 로컬 기관 점검기 연결
+
+기본 설치에는 외부 기관을 조회하는 점검기가 없다. 모니터와 신호등 안내는 독립적으로 동작한다. 아래는 로컬 점검기를 별도로 연결할 개발자와 코딩 에이전트를 위한 규격이다. 기존 점검기가 GET만 지원한다면 먼저 모의 응답으로 POST를 구현하고 검증한다. 실제 기관 요청에는 사용자의 설정과 API 사용 권한이 필요하다.
+
+### 연결 전 확인
+
+1. [MonitorCatalog](../src/main/java/io/github/zohijink/mapi/client/MonitorCatalog.java)의 허용 조건과 [접근 정책](SECURITY_POLICY.md#stepnav-로컬-갱신)을 확인한다. 점검기는 앱과 네트워크를 공유하고 루프백에만 바인딩한다. 포트를 호스트에 공개하지 않는다.
+2. 기관별 포트는 정부24 18701, 복지로 중앙 18702, 복지로 지역 18703, 온통청년 18704로 고정한다. 예를 들어 정부24를 연결할 때는 기존 허용 목록을 유지하면서 아래 행을 `monitor.local`에 추가한다. 새 파일이라면 먼저 [기본 두 경로](../monitor.example)를 복사한다.
+
+   ```text
+   Local,HEALTH,auto,http://127.0.0.1:18701/api/health,127.0.0.1,3000,100
+   ```
+
+3. 두 요청을 모두 구현한 뒤 앱 컨테이너에 `MAPI_STEPNAV_RECHECK=true`, 점검기에 `STEPNAV_LOCAL_RECHECK=1`을 전달한다. 키는 점검기만 읽는 로컬 파일에 보관한다. 기본 Compose에는 이 설정이 없다. 키와 로컬 설정을 커밋하지 않는다.
+4. 프로젝트에 해당 경로를 등록하고 최초 정상 관측으로 검증한다. [화면](../frontend/src/monitor/SourceRecovery.tsx)은 서버가 알려 준 대상 중 현재 관측이 `UNHEALTHY`인 경로만 재점검 후보로 삼는다.
+
+### 점검기가 처리할 요청
+
+- `GET /api/health`는 저장된 결과만 반환한다. HTTP 200과 JSON `{"status":"ok"}` 또는 `{"status":"down"}`으로 응답한다. 오래된 결과는 정상으로 간주하지 않는다.
+- [MAPI 내부 요청](../src/main/java/io/github/zohijink/mapi/client/ExternalApiClient.java)은 본문 없는 `POST /internal/recheck`와 `X-Local-Recheck: 1`을 사용한다. 점검기는 현재 포트의 루프백 Host만 허용하고, Origin이나 본문이 있거나 기능이 꺼져 있으면 거절한다. 요청에서 외부 주소, 기관명, 키를 받지 않는다.
+- 예약 조회와 수동 갱신은 기관별 잠금과 한 시간 간격을 공유한다. 잠금 안에서 마지막 조회 시각을 확인한다. 절전 복귀 시에도 실제 경과 시간을 다시 계산한다. 갱신 기한이 남았다면 저장된 결과와 원래 시각을 반환한다.
+- HTTP 200 응답 예시는 아래와 같다. `refreshed`는 이번에 원본을 조회했는지, `checkedAt`은 원본을 조회한 시각이다. `reason`은 [SourceResult](../src/main/java/io/github/zohijink/mapi/monitor/SourceResult.java)의 허용값을 사용한다. 응답에 기관 원문, 키, 상세 예외를 포함하지 않는다.
+
+```json
+{"refreshed":false,"reason":"LIMIT","checkedAt":"2026-12-22T03:00:00Z"}
+```
+
+[Observer](../src/main/java/io/github/zohijink/mapi/monitor/Observer.java)는 최신 실패 ID를 잠금 안에서 확인하고, 위 응답을 받은 뒤 별도 GET으로 상태를 판정한다. 수동 결과를 저장해도 자동 예약 시각은 유지한다.
+
+### 외부 요청 없이 검증
+
+- `./gradlew test --tests '*MonitorTests.recheck*'`로 비활성 경로 거부, 오래된 실패 ID 거부, 독립된 GET과 예약 보존을 확인한다.
+- `python3 scripts/check-monitor.py`로 [모의 화면](../frontend/guidance.e2e.mjs)을 확인한다. 창을 열 때 POST는 0건이어야 한다. 세 곳을 선택했을 때 정상 응답, 호출 제한, 최신 기록 변경이 각각 구분되어야 한다.
+- 별도 점검기에서는 가짜 시계와 모의 기관 응답으로 동시 요청 두 건, 절전 복귀, 호출 제한을 시험한다. 같은 기관에는 한 시간 안에 중복 요청이 나가지 않아야 한다.

@@ -154,6 +154,23 @@ try {
   await p.locator(".traffic").first().waitFor();
   assert.equal(await p.getByRole("alert").count(), 0);
 
+  const legend = p.getByRole("button", { name: "신호등 안내" });
+  const guide = p.getByRole("dialog", { name: "신호등 읽는 법" });
+  await legend.press("Enter");
+  await guide.getByText(/웹 접근 목표는 500 ms/).waitFor();
+  assert.deepEqual(await guide.locator(".lightKey span").allTextContents(), [
+    "정상",
+    "주의",
+    "실패",
+    "미확인",
+  ]);
+  await guide.getByText(/최근 5회 중/).waitFor();
+  await p.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
+  assert.ok(
+    await legend.evaluate((button) => document.activeElement === button),
+  );
+
   // Keep the same dialog open across a failed refresh and a recovery.
   const card = p.locator(".traffic").filter({ hasText: "MAPI" });
   const lamps = (card) =>
@@ -253,6 +270,9 @@ try {
   const full = await cardSizes();
   for (const size of full) assert.deepEqual(size, full[0]);
   await tab("상태 API").click();
+  await legend.click();
+  await guide.getByText(/상태 API 목표는 1000 ms/).waitFor();
+  await guide.getByRole("button", { name: "닫기" }).click();
   assert.deepEqual(await titles(), ["Signals"]);
   assert.deepEqual(await cardSizes(), [full[0]]);
   const margins = await p.locator(".traffic").evaluate((card) => {
@@ -325,8 +345,9 @@ try {
   assert.equal((await titles()).at(-2), "Postbox");
   await prev();
   await p.locator(".traffic").first().click();
-  await p.locator("dialog").waitFor();
-  assert.match(await p.locator("dialog").innerText(), /실패 시작/);
+  const details = p.getByRole("dialog", { name: "Signals" });
+  await details.waitFor();
+  assert.match(await details.innerText(), /실패 시작/);
   await p.keyboard.press("Escape");
   services.push({
     ...services[1],
@@ -411,6 +432,20 @@ try {
         visible.bottom >= 0 &&
         !visible.clip.length,
     );
+    await legend.click();
+    assert.ok(await guide.evaluate((d) => d.scrollWidth <= d.clientWidth + 1));
+    const positions = await guide
+      .locator("dt")
+      .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().top));
+    assert.ok(positions[0] < positions[1] && positions[1] < positions[2]);
+    assert.ok(
+      await legend.evaluate(
+        (b) =>
+          b.scrollWidth <= b.clientWidth + 1 &&
+          b.getBoundingClientRect().right <= innerWidth,
+      ),
+    );
+    await guide.getByRole("button", { name: "닫기" }).click();
     const seen = [];
     while (true) {
       seen.push(...(await titles()));

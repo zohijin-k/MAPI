@@ -106,6 +106,10 @@ public class Observer {
     }
 
     private Plan reserve(long id, boolean auto, MonitorCatalog.Route test) {
+        return reserve(id, auto, test, null);
+    }
+
+    private Plan reserve(long id, boolean auto, MonitorCatalog.Route test, Long expectedFailure) {
         var r = db.queryForList("""
                 select s.*,e.observation_type,e.path,e.kind,e.verified,e.minutes,e.due<=clock_timestamp() as ready
                 from monitored_service s join monitored_endpoint e on e.service_id=s.id
@@ -118,14 +122,52 @@ public class Observer {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"현재 관측을 실행할 수 없습니다.");
         if (test!=null && (!test.equals(route) || !route.automatic() || route.kind().equals("WEB")
                 || !(boolean)r.get("verified"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (expectedFailure != null) {
+            if (!catalog.canRecheck(route) || !(boolean)r.get("verified"))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            requireRunning();
+            // Re-read the latest observation under the endpoint lock, before charging.
+            var latest = db.queryForList("""
+                    select id, failure from observation where endpoint_id=? order by id desc limit 1
+                    """, id);
+            if (latest.isEmpty() || !expectedFailure.equals(latest.getFirst().get("id"))
+                    || !"UNHEALTHY".equals(latest.getFirst().get("failure")))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "최신 상태가 바뀌었습니다. 다시 확인하세요.");
+        }
         if (auto) requireRunning();
         var ticket = charge(id,route,null);
         // A restart skips missed ticks. Advance the due date only with a committed reservation.
-        if (test==null) db.update("""
+        if (test==null && expectedFailure==null) db.update("""
                 update monitored_endpoint set due=clock_timestamp()+minutes*interval '1 minute'
                 where id=? and minutes>0 and ?
                 """,id,r.get("automatic"));
         return new Plan(route,ticket,(long)r.get("project_id"),(String)r.get("observation_type"));
+    }
+
+    public record Recheck(long observation, boolean refreshed, String reason, Instant checkedAt, String failure) {}
+
+    public Recheck recheckSource(long id, long expectedFailure) {
+        if (!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.CONFLICT,"다른 점검이 진행 중입니다.");
+        try {
+            var plan = tx.execute(status -> reserve(id, false, null, expectedFailure));
+            // Only the companion controls the external hourly budget. Never pass
+            // provider responses to the browser or interpret a wake-up as recovery.
+            SourceResult receipt;
+            try {
+                receipt = SourceResult.read(catalog.recheck(plan.route));
+            } catch (RuntimeException rejected) {
+                tx.executeWithoutResult(status -> budget.finish(plan.ticket, 0,
+                        plan.ticket.used() >= plan.ticket.limit()));
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "점검기 갱신을 확인하지 못했습니다. 관측 기록을 확인하세요.");
+            }
+            // Observe the regular GET independently. Preserve the automatic due time.
+            long saved = execute(id, false, plan);
+            return new Recheck(saved, receipt.refreshed(), receipt.reason(), receipt.checkedAt(),
+                    history.get(saved).run().failure());
+        } finally {
+            slots.release();
+        }
     }
 
     public long check(long id, boolean auto) {

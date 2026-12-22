@@ -55,6 +55,13 @@ public class MonitorController {
     @PostMapping("/endpoints/{id}/check")
     public long check(@PathVariable long id) { return observer.check(id,false); }
 
+    public record RecheckRequest(long observation) {}
+
+    @PostMapping(value="/endpoints/{id}/recheck-source", consumes="application/json")
+    public Observer.Recheck recheckSource(@PathVariable long id, @RequestBody RecheckRequest request) {
+        return observer.recheckSource(id, request.observation());
+    }
+
     @GetMapping("/history")
     public Object list(@RequestParam(required=false) Long project,
             @RequestParam(required=false) String environment, @RequestParam(required=false) String type,

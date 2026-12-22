@@ -14,6 +14,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class MonitorCatalog {
     public record Route(String environment, String origin, String path, String kind, boolean automatic,
                         int timeoutMs, int dailyLimit) {}
+    @Value("${mapi.stepnav.recheck:false}")
+    private boolean localRecheck;
+
     private final List<Route> routes = new ArrayList<>();
     private final Map<Integer,ExternalApiClient> clients = new HashMap<>();
 
@@ -21,6 +24,9 @@ public class MonitorCatalog {
                           @Value("${mapi.timeout-ms:3000}") int timeout) {
         var resolver = new InMemoryDnsResolver();
         routes.addAll(validate(playground, config.isBlank() ? List.of() : Arrays.asList(config.split(";")), timeout, resolver));
+        // A local refresh may wait for a provider GET; it has its own deadline.
+        if (routes.stream().anyMatch(MonitorCatalog::sourceProbe))
+            clients.put(20000, new ExternalApiClient(playground, 20000, resolver));
         for (Route r : routes) clients.computeIfAbsent(r.timeoutMs,
                 ms -> new ExternalApiClient(playground, ms, resolver));
     }
@@ -84,6 +90,20 @@ public class MonitorCatalog {
 
     private static IllegalArgumentException invalid() {
         return new IllegalArgumentException("Check MAPI monitor route policy");
+    }
+
+    static boolean sourceProbe(Route r) {
+        return r.environment.equals("Local") && r.kind.equals("HEALTH") && r.automatic
+                && r.origin.matches("http://127[.]0[.]0[.]1:1870[1-4]") && r.path.equals("/api/health");
+    }
+
+    public boolean canRecheck(Route route) {
+        return localRecheck && routes.contains(route) && sourceProbe(route);
+    }
+
+    public ExternalApiClient.Result recheck(Route route) {
+        if (!canRecheck(route)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return clients.get(20000).recheckLocal(URI.create(route.origin).getPort());
     }
 
     public List<Route> routes() { return List.copyOf(routes); }

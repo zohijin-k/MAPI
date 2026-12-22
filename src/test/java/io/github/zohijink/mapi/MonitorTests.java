@@ -131,6 +131,55 @@ class MonitorTests {
     }
 
     @Test
+    void recheckRequiresOptInAndLatestFailureWithoutChargingRefusedActions() throws Exception {
+        response="{\"status\":\"down\"}";
+        long old = observer.check(endpoint, false);
+        http.request("monitor/endpoints/"+endpoint+"/recheck-source","{\"observation\":"+old+"}",403);
+        assertThat(hits.get()).isEqualTo(1);
+        assertThat(registry.dashboard().sourceProbes()).isEmpty();
+    }
+
+    @Test
+    void recheckPreservesScheduleAndRequiresIndependentHealthRead() throws Exception {
+        run(endpoint);
+        enable();
+        response="{\"status\":\"down\"}";
+        long failed=observer.check(endpoint,true);
+        db.update("update provider_budget set used=1 where provider like 'ops:%'");
+        var before=registry.dashboard().services().getFirst().endpoints().getFirst();
+        var catalog=org.mockito.Mockito.spy(app.getBean(MonitorCatalog.class));
+        var route=catalog.require("Local",origin,"/health","HEALTH");
+        org.mockito.Mockito.doReturn(true).when(catalog).canRecheck(route);
+        var receipt = new io.github.zohijink.mapi.client.ExternalApiClient.Result(
+                null,null,12,200,java.util.Map.of(),
+                """
+                {"refreshed":true,"reason":"OK","checkedAt":"2026-12-01T11:00:00+00:00"}
+                """.getBytes(StandardCharsets.UTF_8),null);
+        org.mockito.Mockito.doReturn(receipt).when(catalog).recheck(route);
+        var companion=new Observer(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),
+                app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
+                app.getBean(ResponseAnalyzer.class),app.getBean(Observations.class));
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+        conflict(() -> companion.recheckSource(endpoint,failed-1));
+        registry.pause(true);
+        try { conflict(() -> companion.recheckSource(endpoint,failed)); }
+        finally { registry.pause(false); }
+        response="{\"status\":\"ok\"}";
+        var result=companion.recheckSource(endpoint,failed);
+        assertThat(result.refreshed()).isTrue();
+        assertThat(result.failure()).isNull();
+        assertThat(hits.get()).isEqualTo(3);
+        var after=registry.dashboard().services().getFirst().endpoints().getFirst();
+        assertThat(after.latest().automatic()).isFalse();
+        assertThat(after.awaitingAutomatic()).isTrue();
+        assertThat(after.latest().id()).isEqualTo(result.observation());
+        assertThat(after.used()).isEqualTo(before.used()+1);
+        assertThat(after.due()).isEqualTo(before.due());
+        conflict(() -> companion.recheckSource(endpoint,failed));
+        org.mockito.Mockito.verify(catalog).recheck(route);
+    }
+
+    @Test
     void deletingProjectStopsAllOriginsButKeepsHistory() throws Exception {
         var history=run(endpoint);
         long id=history.at("/run/projectId").asLong();
