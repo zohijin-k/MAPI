@@ -68,12 +68,41 @@ try {
     posts = 0,
     reject = false,
     historyDown = false;
+  const refreshCalls = [];
   const failure = { ...run(1), status: 503, failure: "HTTP_ERROR" };
   await page.route("**/*", async (r) => {
     const url = new URL(r.request().url());
     const path = url.pathname;
     if (!url.href.startsWith(base)) return r.abort();
     if (r.request().method() === "POST") {
+      if (path.endsWith("/recheck-source")) {
+        const endpoint = Number(path.split("/").at(-2));
+        const target = data.services.find((x) => x.id === endpoint)
+          .endpoints[0];
+        assert.equal(r.request().postDataJSON().observation, target.latest.id);
+        refreshCalls.push(endpoint);
+        if (endpoint === 3)
+          return r.fulfill({
+            status: 409,
+            json: {
+              code: "REQUEST_REJECTED",
+              message: "최신 상태가 바뀌었습니다.",
+            },
+          });
+        const id = target.latest.id + 100;
+        const failure = endpoint === 2 ? "UNHEALTHY" : null;
+        target.latest = { ...target.latest, id, failure, automatic: false };
+        target.awaitingAutomatic = !failure;
+        return r.fulfill({
+          json: {
+            observation: id,
+            refreshed: endpoint === 1,
+            reason: failure ? "LIMIT" : "OK",
+            checkedAt: stamp(0),
+            failure,
+          },
+        });
+      }
       posts++;
       assert.equal(path, "/api/monitor/endpoints/1/check");
       if (reject)
@@ -205,6 +234,63 @@ try {
   await guide.getByText(/점검 결과를 저장/).waitFor();
   await guide.getByText(/조치가 필요 없습니다/).waitFor();
   assert.equal(posts, 2);
+  assert.deepEqual(errors, []);
+  historyDown = false;
+  service.automatic = true;
+  route.path = e.path = "/api/health";
+  const sources = [1, 2, 3, 4].map((id) => {
+    const origin = "http://127.0.0.1:" + (18700 + id);
+    return {
+      ...service,
+      id,
+      project: {
+        ...service.project,
+        origin,
+        name: ["정부24", "복지로 중앙", "복지로 지역", "온통청년"][id - 1],
+        projectId: id,
+      },
+      endpoints: [
+        {
+          ...e,
+          id,
+          used: id === 4 ? 50 : 4,
+          latest: {
+            ...run(10, 5),
+            endpoint: id,
+            id: id * 10,
+            failure: "UNHEALTHY",
+          },
+        },
+      ],
+    };
+  });
+  data.services = sources;
+  data.routes = sources.map((s) => ({ ...route, origin: s.project.origin }));
+  data.sourceProbes = sources.map((s) => s.project.origin);
+  await page.setViewportSize({ width: 360, height: 740 });
+  data.paused = true;
+  await show(/자동 관측을 재개/);
+  assert.equal(await guide.getByRole("button").count(), 0);
+  data.paused = false;
+  await show(/실패 3곳 갱신/);
+  await modal.screenshot({ path: dir + "/recovery.png" });
+  assert.equal(refreshCalls.length, 0);
+  await guide.getByRole("button", { name: /실패 3곳/ }).click();
+  await guide.getByText("정상 응답 1 / 3개").waitFor();
+  await guide.getByText(/기관 호출 제한 중/).waitFor();
+  await guide.getByText(/최신 상태가 바뀌었습니다/).waitFor();
+  assert.deepEqual(refreshCalls, [1, 2, 3]);
+  assert.ok(await modal.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+  await modal.screenshot({ path: dir + "/results.png" });
+  await page.goto(base + "#overview");
+  await page.reload();
+  await page
+    .locator("button.traffic")
+    .filter({ hasText: "복지로 중앙" })
+    .click();
+  await guide.getByRole("button", { name: "이곳만 확인" }).click();
+  await guide.getByText("정상 응답 0 / 1개").waitFor();
+  assert.deepEqual(refreshCalls, [1, 2, 3, 2]);
   assert.deepEqual(errors, []);
   console.log(
     "PASS actionable guidance, scoped trends, correlated checks, stale data, limits, recovery and explicit one-shot checks",

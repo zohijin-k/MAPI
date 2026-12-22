@@ -28,7 +28,7 @@ public class Registry {
     public record Endpoint(long id, String path, String kind, boolean verified, int minutes,
                            Instant due, Observations.Summary latest, String observationType,
                            int used, String lastFailure, Instant failedAt, Instant failureSince, boolean awaitingAutomatic, Instant automaticFailureSince) {}
-    public record Dashboard(boolean paused, int originLimit, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes) {}
+    public record Dashboard(boolean paused, int originLimit, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes, List<String> sourceProbes) {}
     private final JdbcTemplate db;
     private final MonitorCatalog catalog;
     private final TargetCatalog secrets;
@@ -260,6 +260,7 @@ public class Registry {
                 where s.state<>'DELETED' and (h.changed or h.scope_changed) order by h.id desc limit 5
                 """,
                 Observations::summary);
-        return new Dashboard(db.queryForObject("select paused from monitor_control",Boolean.class),budget.originLimit(),catalog.routes(),services,changes);
+        return new Dashboard(db.queryForObject("select paused from monitor_control",Boolean.class),budget.originLimit(),catalog.routes(),services,changes,
+                catalog.routes().stream().filter(catalog::canRecheck).map(MonitorCatalog.Route::origin).toList());
     }
 }

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Data, Entry, Endpoint, Run } from "./types";
 import { advice, checkPolicy, categories, stale, verdict } from "./guidance";
+import { isSource, SourceRecovery } from "./SourceRecovery";
 import { request, time, useData } from "../model";
 
 type Props = {
@@ -14,12 +15,17 @@ type Props = {
 export function NextStep({ d, s, e, record, reload }: Props) {
   const r = e.latest;
   const goal = categories.find((c) => c.kind === e.kind)?.goal;
+  const companion = isSource(d, s, e);
   const old = !!record && record.id !== r?.id;
+  const panel = companion ? (
+    <SourceRecovery key="source" d={d} e={e} old={old} reload={reload} />
+  ) : null;
   const history = useData<Run[]>(
     "monitor/history?endpoint=" + e.id + "&maxId=" + r?.id + "&size=5",
     !!r && !old,
   );
   const [outcome, set] = useState("");
+  const [savedId, save] = useState<number>();
   const lock = useRef(false);
   if (!goal) return null;
   const active = s.state === "ACTIVE" && !stale(e, s);
@@ -53,6 +59,7 @@ export function NextStep({ d, s, e, record, reload }: Props) {
         <a className="link" href={"#observation/" + r.id}>
           최신 결과와 조치 보기
         </a>
+        {panel}
       </aside>
     );
   }
@@ -70,7 +77,15 @@ export function NextStep({ d, s, e, record, reload }: Props) {
       if (recent.length === 5) break;
     }
   }
-  const step = advice(d, s, e, recent, goal);
+  const step =
+    companion && r?.failure === "UNHEALTHY" && s.state === "ACTIVE"
+      ? {
+          title: "기관의 최신 상태를 확인해야 합니다",
+          action:
+            "점검기에는 연결됐지만 저장된 결과가 오래됐거나 기관 조회에 실패했습니다.",
+          wait: true,
+        }
+      : advice(d, s, e, recent, goal);
   const { route, reason, schedule } = checkPolicy(d, s, e);
   const limited = !!reason || !!step.wait || e.awaitingAutomatic;
   async function check() {
@@ -85,6 +100,7 @@ export function NextStep({ d, s, e, record, reload }: Props) {
       );
       if (record && location.hash === "#observation/" + record.id)
         location.hash = "#observation/" + saved;
+      save(saved);
       set("점검 결과를 저장했습니다.");
     } catch (err) {
       set(
@@ -140,6 +156,7 @@ export function NextStep({ d, s, e, record, reload }: Props) {
           " · 오늘 경로 잔여 " + Math.max(0, route.dailyLimit - e.used) + "회"}
       </small>
       {reason && <p>{reason}</p>}
+      {panel}
       {!limited && !outcome && (
         <div className="quickCheck">
           <button className="primary" onClick={check}>
@@ -153,7 +170,31 @@ export function NextStep({ d, s, e, record, reload }: Props) {
           </small>
         </div>
       )}
-      {outcome && <p role="status">{outcome}</p>}
+      {outcome && (
+        <p role="status">
+          {outcome}
+          {savedId && r?.id === savedId && (
+            <>
+              {" "}
+              {r.failure
+                ? "같은 경로에서 다시 실패했습니다."
+                : e.awaitingAutomatic
+                  ? "정상 응답을 받았습니다. 자동 복구 확인을 기다립니다."
+                  : verdict(r, goal) === "지연"
+                    ? "응답이 여전히 느립니다."
+                    : "정상 응답을 받았습니다."}
+            </>
+          )}
+          {savedId && (
+            <>
+              {" "}
+              <a className="link" href={"#observation/" + savedId}>
+                결과 보기
+              </a>
+            </>
+          )}
+        </p>
+      )}
     </aside>
   );
 }

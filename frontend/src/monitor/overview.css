@@ -714,3 +714,29 @@
     padding: 12px;
   }
 }
+
+.sourceRecovery {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--muted) 24%, transparent);
+}
+.sourceRecovery strong[data-result] {
+  color: var(--tone);
+}
+.sourceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  margin: 8px 0;
+}
+.sourceRow small,
+.sourceRow span {
+  grid-column: 1 / -1;
+}
+.sourceRow a,
+.sourceRow span {
+  font-size: 13px;
+}
+.sourceRecovery > button {
+  margin-top: 8px;
+}

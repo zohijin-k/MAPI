@@ -66,6 +66,7 @@ export type Entry = {
 };
 export type Data = {
   originLimit?: number;
+  sourceProbes?: string[];
   paused: boolean;
   routes: Route[];
   services: Entry[];

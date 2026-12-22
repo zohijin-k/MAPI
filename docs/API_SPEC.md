@@ -4,7 +4,7 @@
 
 |요청|결과|
 |---|---|
-|GET /api/monitor|200. 전체 자동 중지 여부 paused, 허용 routes, 환경별 services 및 endpoints와 latest, 최근 changes 5건. includeDeleted=true는 기록 조회에 필요한 삭제된 주소와 경로도 포함한다|
+|GET /api/monitor|200. 전체 자동 중지 여부 paused, 허용 routes, 로컬 갱신을 허용한 원본 주소 목록 sourceProbes, 환경별 services 및 endpoints와 latest, 최근 changes 5건. includeDeleted=true는 기록 조회에 필요한 삭제된 주소와 경로도 포함한다|
 |PUT /api/monitor/automation|204. JSON의 paused에 true를 보내면 전체 자동 관측만 일시중지한다. false로 재개한다. 누락은 400|
 |POST /api/monitor/services|201. Project를 등록하고 숫자 ID 반환|
 |PUT /api/monitor/projects/{id}|204. 프로젝트 ID로 공통 name과 project를 수정한다. 링크는 GitHub 저장소 주소 또는 빈 문자열이다. 기존 주소와 이력을 유지한다|
@@ -13,6 +13,7 @@
 |PUT /api/monitor/services/{id}|204. state는 ACTIVE, PAUSED, ARCHIVED. automatic은 boolean|
 |PUT /api/monitor/endpoints/{id}|204. minutes는 0 또는 5~1440 정수. enable은 기본 false로 주소의 자동 설정을 유지한다. 양수와 enable=true를 보내면 필요 시 주소도 활성화한다|
 |POST /api/monitor/endpoints/{id}/check|200. 본문은 필요 없다. 관측을 시도하고 저장한 숫자 ID를 반환한다. 대상 HTTP 상태와 구별한다|
+|POST /api/monitor/endpoints/{id}/recheck-source|JSON `{"observation":123}`으로 최신 실패 ID를 보낸다. [StepNav 연동](SECURITY_POLICY.md#stepnav-로컬-갱신)을 켠 경로만 허용한다. 성공 시 새 관측 ID observation, 원본 갱신 여부 refreshed, 기관 결과 분류 reason, 원본 조회 시각 checkedAt, 후속 GET의 failure를 반환한다. 미승인 403, 상태 변경·일시중지·갱신 미확인 409, 호출 제한 429|
 |GET /api/monitor/history|200. 요약 배열. 기본 30건. 다음 페이지가 있으면 판정용 1건을 추가로 반환. withTotal=true이면 {items, total} 반환|
 |GET /api/monitor/history/{id}|200. run과 shape 반환. 미분석 시 shape는 null|
 |GET /api/monitor/history/{id}/compare?with={other}|200. before, after, diff. 서로 다른 경로 또는 같은 실행은 400|

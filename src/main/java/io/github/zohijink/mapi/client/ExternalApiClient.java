@@ -13,6 +13,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
@@ -81,7 +83,19 @@ public class ExternalApiClient {
     }
 
     Result send(URI target, String accept) {
-        HttpGet request = new HttpGet(target);
+        return sendRequest(new HttpGet(target), accept);
+    }
+
+    // No URL, headers or body come from the browser. This method is package-private
+    // and only called for the four explicitly enabled loopback companions.
+    Result recheckLocal(int port) {
+        if (port < 18701 || port > 18704) throw new IllegalArgumentException();
+        var request = new HttpPost("http://127.0.0.1:" + port + "/internal/recheck");
+        request.setHeader("X-Local-Recheck", "1");
+        return sendRequest(request, "application/json");
+    }
+
+    private Result sendRequest(HttpUriRequestBase request, String accept) {
         request.setHeader("Accept", accept);
         var body = new ByteArrayOutputStream();
         Instant start = now();
