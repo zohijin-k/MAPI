@@ -11,6 +11,7 @@ import { Icon, RecordPager } from "../Records";
 import "./overview.css";
 
 import { categories } from "./guidance";
+import { SignalGuide } from "./SignalGuide";
 import { NextStep } from "./NextStep";
 
 type Board = { d: Data; reload: () => void };
@@ -144,12 +145,13 @@ function useBoardLayout() {
   const [layout, set] = useState({ cols: 6, rows: 1, height: 320 });
   useLayoutEffect(() => {
     const el = slot.current!;
+    const header = el.querySelector<HTMLElement>(".trafficNav")!;
     function measure() {
       const width = el.clientWidth;
       const strip = parseFloat(
         getComputedStyle(el).getPropertyValue("--strip"),
       );
-      const height = el.clientHeight - 2 * strip - 3;
+      const height = el.clientHeight - header.offsetHeight - strip - 3;
       const cols =
         width >= 954
           ? 6
@@ -165,6 +167,7 @@ function useBoardLayout() {
     }
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    observer.observe(header);
     measure();
     return () => observer.disconnect();
   }, []);
@@ -360,10 +363,7 @@ export function Overview({
               );
             })}
           </div>
-          <span className="responseGoal">
-            위부터 HTTP 상태 · 응답 시간(ms) · 본문{" "}
-            <span>목표 {active.goal} ms</span>
-          </span>
+          <SignalGuide category={active} />
         </div>
         <div
           key={active.kind + "/" + page}

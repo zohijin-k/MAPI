@@ -37,7 +37,7 @@ Install Chrome and Python 3. From the repository root run `python3 scripts/check
 
 ## Optional macOS app
 
-The server runs scheduled checks while the browser is closed. A red dot with **!1** means one route failed. Choose a route or a notification to open its observation record.
+The server runs scheduled checks while the browser is closed. A red dot with **1** means one route failed. The monitor’s **신호등 안내** button explains the three lights, the current response time target and what to do about a warning. Choose a route or a notification to open its observation record.
 
 | Menu bar and recent results | Status icons and example notifications |
 | :---: | :---: |

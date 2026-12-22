@@ -292,7 +292,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
             let normal = readings.filter { $0.state == .healthy }.count
             let other = readings.count - normal - count
             signal = count > 0 ? .failed : other > 0 ? .attention : .healthy
-            suffix = count > 0 ? " !\(count)" : ""
+            suffix = count > 0 ? " \(count)" : ""
             add("자동 관측 \(readings.count)개  ·  실패 \(count)  ·  확인 필요 \(other)")
             menu.addItem(.separator())
             let columns = ReadingColumns(readings)
@@ -340,6 +340,8 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
             login.state = action == .unregister ? .on : .off
         }
         add("MAPI 메뉴 종료", #selector(quit), icon: "power")
+        // Keep the failure count compact. Notification warnings remain in the menu.
+        if signal == .failed { return ("MAPI" + suffix, menu, signal) }
         let muted = permission == .denied || permission == .notDetermined
         return ("MAPI" + suffix + (muted ? " 알림 꺼짐" : failed ? " 알림 오류" : ""), menu, signal)
     }

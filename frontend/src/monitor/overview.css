@@ -237,14 +237,6 @@
 .trafficTabs .hasWarning:after {
   background: var(--amber);
 }
-.responseGoal {
-  white-space: nowrap;
-}
-.responseGoal span {
-  margin-inline-start: 18px;
-  color: var(--ink);
-  font-weight: 600;
-}
 .checkFacts {
   grid-template-columns: 1fr;
   gap: 7px;
@@ -330,17 +322,21 @@
   background: #0c0d11;
   border-color: #34363e;
 }
-.housing [data-tone="off"] {
+.housing [data-tone="off"],
+.lightKey [data-tone="off"]::before {
   background: #45464b;
   color: #dedee2;
 }
-.housing [data-tone="ok"] {
+.housing [data-tone="ok"],
+.lightKey [data-tone="ok"]::before {
   background: #59d989;
 }
-.housing [data-tone="warn"] {
+.housing [data-tone="warn"],
+.lightKey [data-tone="warn"]::before {
   background: #ffcb41;
 }
-.housing [data-tone="bad"] {
+.housing [data-tone="bad"],
+.lightKey [data-tone="bad"]::before {
   background: #ff6575;
 }
 .traffic[data-state="주의"] .reading {
@@ -459,14 +455,6 @@
     font-size: 18px;
   }
 }
-@container (max-width:860px) {
-  .responseGoal {
-    font-size: 12px;
-  }
-  .responseGoal span {
-    display: none;
-  }
-}
 @container (max-width:650px) {
   .trafficNav,
   .trafficBoard footer {
@@ -526,26 +514,16 @@
   .ops .trafficBoard .trafficTabs button {
     height: calc(var(--strip) - 20px);
   }
-  .responseGoal {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-    line-height: 19px;
-    font-size: 11px;
-  }
-  .responseGoal span {
-    display: inline;
-    margin: 0;
+  .trafficNav {
+    height: calc(var(--strip) + 26px);
   }
   @media (max-height: 495px) {
     .trafficNav {
       flex-direction: row;
+      height: var(--strip);
     }
     .ops .trafficBoard .trafficTabs button {
       height: var(--strip);
-    }
-    .responseGoal {
-      display: none;
     }
   }
 }
@@ -739,4 +717,229 @@
 }
 .sourceRecovery > button {
   margin-top: 8px;
+}
+
+.ops .trafficNav .signalKey {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 15px;
+  row-gap: 3px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
+  flex: none;
+  --control-height: 0px;
+}
+.signalKey:focus-visible {
+  outline-offset: -2px;
+}
+#signal-order,
+#signal-colors {
+  grid-column: 1;
+}
+#signal-colors,
+.lightKey,
+.lightKey span,
+.keyHelp {
+  display: flex;
+  align-items: center;
+}
+#signal-colors {
+  gap: 14px;
+  justify-content: space-between;
+}
+#signal-colors b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.lightKey {
+  gap: 12px;
+}
+.lightKey span {
+  gap: 5px;
+}
+.lightKey span::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #18191f20;
+}
+[data-theme="dark"] .lightKey [data-tone="off"]::before {
+  background: #8b8e98;
+}
+.keyHelp {
+  grid-column: 2;
+  grid-row: 1/3;
+  gap: 6px;
+  color: var(--brand);
+  border-left: 1px solid var(--line);
+  padding: 4px 0 4px 14px;
+}
+.keyHelp span {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.4px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+.signalKey:hover .keyHelp {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.trafficNav .signalGuide {
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overscroll-behavior: contain;
+}
+.signalGuide .lightKey {
+  font-size: 13px;
+  color: var(--muted);
+}
+.signalExample {
+  --diameter: 40px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 16px;
+  margin: 16px 0;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--subtle);
+}
+.signalExample .housing {
+  align-self: center;
+  gap: 0;
+  height: 100%;
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+}
+.signalExample dl {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  grid-template-rows: repeat(3, 1fr);
+  margin: 0;
+}
+.signalExample dl div {
+  align-self: center;
+  padding-block: 4px;
+}
+.signalExample dt,
+.signalGuide b {
+  font-weight: 650;
+}
+.signalExample dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.signalGuide h3 {
+  font-size: 16px;
+}
+.signalGuide ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 14px;
+}
+.signalGuide li {
+  margin: 6px 0;
+}
+.signalGuide li b {
+  color: var(--amber);
+  margin-right: 4px;
+}
+.signalGuide p:last-child {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@container (max-width:900px) {
+  .ops .trafficNav .signalKey {
+    font-size: 12px;
+    column-gap: 10px;
+  }
+  .keyHelp {
+    padding-left: 10px;
+  }
+  .signalKey .lightKey {
+    gap: 8px;
+  }
+}
+@container (min-width:651px) and (max-width:850px) {
+  .signalKey #signal-colors b {
+    display: none;
+  }
+  .signalKey .keyHelp span {
+    display: none;
+  }
+  .trafficTabs {
+    gap: 12px;
+  }
+  .ops .trafficBoard .trafficTabs button {
+    font-size: 13px;
+    gap: 3px;
+  }
+}
+@container (max-width:650px) {
+  .ops .trafficNav .signalKey {
+    width: 100%;
+    grid-template-columns: 1fr auto;
+    font-size: 11px;
+    row-gap: 2px;
+    height: 44px;
+    align-content: center;
+  }
+  .signalKey .lightKey span {
+    gap: 3px;
+  }
+  .signalKey #signal-colors {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .keyHelp {
+    font-size: 12px;
+  }
+}
+@container (max-width:380px) {
+  .ops .trafficNav .signalKey {
+    column-gap: 4px;
+    letter-spacing: -0.02em;
+  }
+  .signalKey #signal-colors b,
+  .keyHelp span {
+    display: none;
+  }
+  .signalExample {
+    --diameter: 32px;
+    gap: 9px;
+    padding: 9px;
+  }
+  .signalGuide .lightKey {
+    font-size: 12px;
+    gap: 8px;
+  }
+}
+@media (max-height: 495px) {
+  .ops .trafficNav .signalKey {
+    width: auto;
+    height: 32px;
+    display: flex;
+  }
+  .signalKey #signal-order,
+  .signalKey #signal-colors {
+    display: none;
+  }
 }
