@@ -23,6 +23,8 @@ const explanations: Record<string, string> = {
   STALE: "점검 기록의 유효 시간이 지났습니다.",
 };
 
+// Only the server advertises compatible companions. See docs/API_SPEC.md
+// (로컬 기관 점검기 연결) before enabling this for a new local installation.
 export function isSource(d: Data, s: Entry, e: Endpoint) {
   return (
     s.project.environment === "Local" &&

@@ -12,6 +12,20 @@ Each tab shows one representative route per project. Read each signal from top t
 
 In this simulated example, Atlas returned HTTP 503 in 94 ms, so the body check was skipped. Beacon returned HTTP 200 but failed HTML validation. Harbor passed both checks but took 620 ms, above the 500 ms web target.
 
+### What to do next
+
+Open **신호등 안내** for the [signal guide](docs/screenshots/signal-guide.png). Wait for the next check after a single slow response. If at least three of the last five requests were slow, inspect server logs for that period. A gray light can mean the last result expired or the check was skipped. Select a red light to see which check failed and what to do next.
+
+### Recheck a data source
+
+These simulated screens show an optional local integration. Opening the dialog does not contact a provider. When you select one or more failed routes, MAPI verifies each failure is still current. The companion refreshes data only when due. MAPI then checks health separately without moving the next scheduled check.
+
+| Select one or all eligible failures | Inspect each outcome |
+| :---: | :---: |
+| [![Three eligible routes in the local monitor](docs/screenshots/source-check.png)](docs/screenshots/source-check.png) | [![One successful health check, one rate limit and one changed observation](docs/screenshots/source-results.png)](docs/screenshots/source-results.png) |
+
+The provider companion is separate and disabled by default. The [local integration contract](docs/API_SPEC.md#로컬-기관-점검기-연결) describes how to connect it. The browser test below reproduces the workflow without provider credentials.
+
 ## Compare two records
 
 In **관측 기록**, choose **기록 비교** and select two observations of the same route. In **테스트 기록**, the checkboxes are always visible and both requests must belong to the same API.
@@ -33,7 +47,7 @@ The default schedules request roughly 144 checks per day against a shared limit 
 
 ## Reproduce a failure without a live service
 
-Install Chrome and Python 3. From the repository root run `python3 scripts/check-monitor.py`. Ports 18083 and 18191 must be free. The script starts a disposable PostgreSQL database and a test-only application. It registers a fixture, changes a JSON field, triggers an HTTP 503, compares observations and checks deletion. A second browser scenario simulates failure, retry and recovery without contacting a real project. Screenshots go to `build/browser/v2.1`. The API playground examples in `npm run examples` use a separate fresh demo.
+Install Chrome and Python 3. From the repository root run `python3 scripts/check-monitor.py`. Ports 18083 and 18191 must be free. The script starts a disposable PostgreSQL database and a test-only application. It registers a fixture, changes a JSON field, triggers an HTTP 503, compares observations and checks deletion. A second browser scenario simulates failure, retry and recovery without contacting a real project. See `build/browser/guidance/recovery.png` and `results.png` for the simulated recheck. The API playground examples in `npm run examples` use a separate fresh demo.
 
 ## Optional macOS app
 

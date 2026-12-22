@@ -88,6 +88,8 @@ public class ExternalApiClient {
 
     // No URL, headers or body come from the browser. This method is package-private
     // and only called for the four explicitly enabled loopback companions.
+    // Optional companion contract and mock tests: docs/API_SPEC.md, 로컬 기관 점검기 연결.
+    // A receipt only confirms the refresh attempt. Observer reads /api/health separately.
     Result recheckLocal(int port) {
         if (port < 18701 || port > 18704) throw new IllegalArgumentException();
         var request = new HttpPost("http://127.0.0.1:" + port + "/internal/recheck");

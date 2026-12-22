@@ -26,3 +26,17 @@ sh run.sh --build
 ## 중지와 재개
 
 `docker compose -p mapi-v2 stop`으로 중지하고, 같은 위치에서 `docker compose -p mapi-v2 start`로 재개합니다. 처음과 같은 프로젝트와 기록이 보이는지 확인합니다. 메뉴 앱만 종료해도 서버는 계속 동작합니다. 앱과 DB는 프로세스 종료 시 자동 재시작되며, 직접 중지한 경우에는 중지 상태를 유지합니다. Docker Desktop과 메뉴 앱의 로그인 실행은 별도 설정입니다. 설치 문제는 [운영 안내](OPERATIONS.md)를 확인하세요.
+
+## 신호등과 재점검 실습
+
+첫 두 경로를 등록하고 [현재 상태](http://127.0.0.1:8083/#overview)에서 **신호등 안내**를 엽니다. 웹 접근 탭의 기준은 500 ms, 상태 API 탭은 1,000 ms입니다. 회색은 판정할 기록이 없거나 오래된 경우에도 표시됩니다.
+
+오류를 재현하려면 Chrome과 Python 3을 설치한 뒤 아래 명령을 실행합니다. 별도 테스트 서버와 임시 PostgreSQL을 사용합니다. 기관 API 키나 실제 장애가 필요 없습니다.
+
+```sh
+python3 scripts/check-monitor.py
+```
+
+테스트가 끝나면 `build/browser/guidance/`의 `wait.png`와 `slow.png`에서 일시적 지연과 반복 지연을 비교하고, `recovery.png`와 `results.png`에서 재점검 전후를 확인할 수 있습니다.
+
+실제 기관 조회에는 별도의 로컬 점검기가 필요합니다. 기본 설치에는 포함되지 않습니다. 연동을 구현할 때는 [점검기 연결 규격](docs/API_SPEC.md#로컬-기관-점검기-연결)을 참고하세요.

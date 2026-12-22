@@ -1,6 +1,6 @@
 # MAPI
 
-**여러 프로젝트의 웹 접근 상태와 API 응답을 따로 확인하는 로컬 모니터링 도구**
+**웹과 API를 따로 점검하고, 지연이나 장애가 생기면 다음에 할 일을 알려 주는 로컬 모니터링 도구**
 
 [English](README.en.md) · [첫 설치](QUICKSTART.md) · [맥 메뉴](macos/README.md) · [운영과 복구](OPERATIONS.md) · [기여 방법](CONTRIBUTING.md) · [자료 출처](THIRD_PARTY.md)
 
@@ -24,7 +24,28 @@
 | 가운데 | 응답 시간(ms) | Harbor는 웹 목표인 500 ms를 넘어 620이 노란색으로 표시됩니다. |
 | 아래 | 응답 본문 검사 | Beacon은 HTTP 200이지만 HTML 검사를 통과하지 못했습니다. |
 
-초록은 정상, 노랑은 지연 또는 부분 수신, 빨강은 실패, 회색은 확인할 수 없는 항목입니다. HTTP 오류로 본문 검사를 건너뛰면 아래 칸은 회색입니다. [경로별 목표와 판정 기준](docs/MONITORING_POLICY.md#모니터-신호등)
+### 노란불이 켜지면 어떻게 하나요?
+
+| 표시 | 먼저 할 일 |
+| --- | --- |
+| 🟢 정상 | 세 칸이 모두 초록이면 해당 요청은 세 검사를 통과했습니다. |
+| 🟡 주의 | 한 번 느렸다면 다음 관측을 기다립니다. 최근 5회 중 3회 이상 느렸다면 해당 시간대의 서버 로그를 확인합니다. 본문을 일부만 받았다면 원본을 확인합니다. |
+| 🔴 실패 | 신호등을 눌러 HTTP 오류와 본문 오류를 구분하고 조치 안내를 확인합니다. |
+| ⚪ 미확인 | 회색 칸은 아직 판정할 수 없습니다. 마지막 관측 시각과 자동 관측 설정을 확인합니다. HTTP 오류로 본문 검사를 건너뛰어도 아래 칸은 회색입니다. |
+
+수동 확인에 성공해도 다음 자동 관측이 성공하기 전까지는 주의 상태가 유지됩니다. [신호등 안내 화면](docs/screenshots/signal-guide.png) · [경로별 판정 기준](docs/MONITORING_POLICY.md#모니터-신호등)
+
+### 실패한 기관을 다시 확인하는 과정
+
+맥이 잠에서 깨어난 뒤 기관 점검 기록이 오래돼 빨간불이 켜질 수 있습니다. 이때는 원본을 다시 조회해야 하는지, 호출 한도 때문에 기다려야 하는지 구분해야 합니다. 다음은 **모의 데이터로 재현한 선택 기능**입니다.
+
+| ① 실패한 경로 선택 | ② 기관별 결과 확인 |
+| :---: | :---: |
+| [![정부24의 상태 검사에서 실패한 세 곳 중 한 곳 또는 세 곳을 선택하는 화면](docs/screenshots/source-check.png)](docs/screenshots/source-check.png) | [![정부24는 정상 응답, 복지로 중앙은 호출 제한, 복지로 지역은 최신 상태 변경으로 재확인 중단](docs/screenshots/source-results.png)](docs/screenshots/source-results.png) |
+
+- 화면을 여는 것만으로는 기관에 요청을 보내지 않습니다. 사용자가 선택한 경로의 최신 실패 기록을 실행 직전에 대조합니다.
+- 연동한 점검기는 마지막 조회 후 한 시간이 지나면 원본을 갱신합니다. MAPI는 상태 API를 다시 읽어 결과를 저장하고 다음 예약 시각을 유지합니다.
+- 기본 설치에서는 기관 점검기가 꺼져 있습니다. [키 없이 모의 실습하기](QUICKSTART.md#신호등과-재점검-실습) · [연동 구현 안내](docs/API_SPEC.md#로컬-기관-점검기-연결)
 
 ### 브라우저를 닫아도 맥에서 확인하는 장애와 복구
 
@@ -89,6 +110,8 @@ flowchart LR
 | 프로젝트 등록과 자동 관측 예약 | [Operations.tsx](frontend/src/Operations.tsx) |
 | 신호등 표시와 상태별 우선순위 | [Overview.tsx](frontend/src/monitor/Overview.tsx) |
 | 지연·실패 판단과 조치 안내 | [guidance.ts](frontend/src/monitor/guidance.ts) · [NextStep.tsx](frontend/src/monitor/NextStep.tsx) |
+| 신호등 안내와 기관별 재점검 | [SignalGuide.tsx](frontend/src/monitor/SignalGuide.tsx) · [SourceRecovery.tsx](frontend/src/monitor/SourceRecovery.tsx) |
+| 재점검 조건과 결과 저장 | [Observer.java](src/main/java/io/github/zohijink/mapi/monitor/Observer.java) |
 | 과거 알림, 관측 기록, 두 실행 비교 | [History.tsx](frontend/src/monitor/History.tsx) |
 
 [monitor/types.ts](frontend/src/monitor/types.ts)는 관측 시점의 기록과 현재 설정을 구분합니다. [가상 시나리오](frontend/guidance.e2e.mjs)는 화면 열기만으로 외부 점검이 실행되지 않는지도 확인합니다.
