@@ -52,6 +52,8 @@ export type Endpoint = {
   failedAt: string | null;
   failureSince: string | null;
   awaitingAutomatic?: boolean;
+  latencyCheckPending?: boolean;
+  recheckedFromMs?: number | null;
   id: number;
   path: string;
   kind: string;

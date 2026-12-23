@@ -156,6 +156,26 @@ try {
     assert.equal(await button.count(), Number(canCheck), String(message));
     assert.ok(await modal.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
   }
+  e.latencyCheckPending = true;
+  await show(/직접 누를 필요 없어요/);
+  assert.equal(
+    await page.getByRole("button", { name: "모두 자동 점검" }).count(),
+    0,
+  );
+  e.latencyCheckPending = false;
+  e.recheckedFromMs = 588;
+  e.latest = run(11, 211);
+  await guide.getByText(/588 ms → 211 ms/).waitFor({ timeout: 9000 });
+  assert.equal(await button.count(), 0);
+  assert.deepEqual(diagnoses, []);
+  assert.equal(posts, 0);
+  e.latest = run(11, 622);
+  await show(/다시 확인해도 응답이 느려요/);
+  delete e.recheckedFromMs;
+  e.latest = run(10, 588);
+  console.log(
+    "PASS no click or POST needed for automatic latency confirmation",
+  );
   await show(/목표보다 88 ms/, true);
   await guide.getByRole("button", { name: "지금 자동 진단" }).click();
   await guide.getByText(/점검 결과를 저장/).waitFor();

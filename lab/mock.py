@@ -20,6 +20,10 @@ class Handler(BaseHTTPRequestHandler):
         if action == 'hold':
             while mode.read_text().strip() == 'hold':
                 time.sleep(.01)
+        if action == 'lag':
+            time.sleep(1.218)
+        if action == 'normal':
+            time.sleep(.711)
         if action == 'slow':
             time.sleep(.6)
         self.send_response(429 if action == 'limit' else 200)

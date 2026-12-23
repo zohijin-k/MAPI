@@ -1571,13 +1571,21 @@ export function Operations({ route }: { route: string }) {
     update(data);
     return true;
   }
+  const confirming =
+    d?.services.some((s) => s.endpoints.some((e) => e.latencyCheckPending)) ??
+    false;
   useEffect(() => {
     load();
-    const interval = setInterval(() => {
-      if (!document.hidden && page !== "register") load();
-    }, 30000);
-    return () => clearInterval(interval);
   }, [page]);
+  useEffect(() => {
+    const interval = setInterval(
+      () => {
+        if (!document.hidden && page !== "register") load();
+      },
+      confirming ? 5000 : 30000,
+    );
+    return () => clearInterval(interval);
+  }, [page, confirming]);
   const act: Action = async (path, body, method = "POST", next) => {
     if (busy) return false;
     lock(true);

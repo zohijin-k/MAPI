@@ -156,10 +156,15 @@ struct MenuStatus {
             issues = []
             return
         }
-        issues = readings.filter { $0.state != .healthy }
+        let checking = readings.filter { $0.checkingLatency }
+        issues = readings.filter { $0.state != .healthy && !$0.checkingLatency }
         let failures = issues.filter { $0.state == .failed }.count
         label = failures > 0 ? "MAPI \(failures)" : "MAPI"
-        if issues.isEmpty {
+        if issues.isEmpty, let first = checking.first {
+            signal = .attention
+            title = "자동 재확인 대기"
+            detail = (checking.count == 1 ? first.projectName : "\(checking.count)개 경로") + " · 직접 조치 불필요"
+        } else if issues.isEmpty {
             signal = .healthy
             title = "모든 서비스 정상"
             detail = "\(readings.count)개 경로 자동 관측 중"
@@ -404,6 +409,10 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
                     UserDefaults.standard.set(data, forKey: key)
                     incidents = next
                 }
+            }
+            if readings.contains(where: { $0.checkingLatency }) {
+                // Only poll MAPI's saved readings. The server owns all external checks.
+                timer?.fireDate = Date(timeIntervalSinceNow: 5)
             }
             let (title, menu, signal) = makeMenu(snapshot, readings, permission, sendFailed)
             if let button = item.button {

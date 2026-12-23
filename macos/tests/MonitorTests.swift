@@ -9,14 +9,14 @@ struct MonitorTests {
 
     static func sample(_ failure: String? = "HTTP_ERROR", automatic: Bool = true, service: String = "ACTIVE",
                        allowed: Bool = true, minutes: Int = 15, id: Int = 101, at: String = start,
-                       since: String = start, ms: Int = 235, runState: String? = nil) -> [Reading] {
+                       since: String = start, ms: Int = 235, runState: String? = nil, checking: Bool = false) -> [Reading] {
         let origin = "https://example.org"
         let project = Dashboard.Project(name: "Demo", environment: "Production", origin: origin)
         let route = Dashboard.Route(environment: "Production", origin: origin, path: "/health", kind: "HEALTH", automatic: allowed)
         let run = Dashboard.Run(id: id, ms: ms, at: at, automatic: automatic, failure: failure,
                                 status: failure == "HTTP_ERROR" ? 503 : 200, runState: runState)
         let endpoint = Dashboard.Endpoint(id: 7, minutes: minutes, kind: "HEALTH", path: "/health", verified: true,
-                                          latest: run, failureSince: failure == nil ? nil : since)
+                                          latest: run, failureSince: failure == nil ? nil : since, latencyCheckPending: checking)
         let entry = Dashboard.Service(project: project, state: service, automatic: true, endpoints: [endpoint])
         return Dashboard(paused: false, services: [entry], routes: [route]).readings(at: now)
     }
@@ -163,6 +163,11 @@ struct MonitorTests {
         precondition(app.makeMenu(dashboard, [pending], .authorized, false).2 == .attention)
         let good = sample(nil)
         let slow = sample(nil, ms: 1500)
+        let checking = sample(nil, ms: 1218, checking: true)
+        let (_, autoMenu, autoSignal) = app.makeMenu(dashboard, checking, .authorized, false)
+        precondition(autoSignal == .attention && autoMenu.items.first?.title == "자동 재확인 대기")
+        precondition(actions(autoMenu) == standard)
+        precondition(app.makeMenu(dashboard, checking + sample(), .authorized, false).2 == .failed)
         let warning = app.makeMenu(dashboard, slow, .authorized, false).1
         precondition(actions(warning) == ["주의 항목 확인"] + standard)
         precondition(warning.items.first?.toolTip?.contains("지연") == true)

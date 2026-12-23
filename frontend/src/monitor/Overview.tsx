@@ -119,7 +119,14 @@ function signals({ e, status, category: { goal } }: Reading) {
   } else {
     body = { tone: "ok", value: "정상" };
     if (e.awaitingAutomatic) label = "재확인 대기";
-    else if (status === "지연") label = "응답 지연";
+    else if (status === "지연")
+      label = e.latencyCheckPending
+        ? "자동 재확인 대기"
+        : e.recheckedFromMs != null
+          ? "지연 지속"
+          : "응답 지연";
+    else if (status === "정상" && e.recheckedFromMs != null)
+      label = "재확인 정상";
   }
   return { http, latency, body, label };
 }

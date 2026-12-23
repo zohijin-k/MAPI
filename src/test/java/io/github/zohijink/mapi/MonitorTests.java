@@ -159,6 +159,61 @@ class MonitorTests {
     }
 
     @Test
+    void repeatedLagGetsOneConfirmationPerScheduleEvenWithOtherDueWork() throws Exception {
+        slowSample();
+        // Same route was slow on its previous cycle, just like the next one.
+        var first=db.queryForObject("select id from observation",Long.class);
+        db.update("update observation set requested_at=now()-interval '15 minutes', next_due=now()-interval '15 seconds'");
+        db.update("""
+                insert into observation(endpoint_id,requested_at,automatic,status,duration_ms,bytes_read,
+                    complete,attempts,first_status,scope_changed,previous_id,next_due)
+                select id,now()-interval '15 seconds',true,200,1218,20,true,1,200,false,?,due
+                from monitored_endpoint where id=?
+                """,first,endpoint);
+        assertThat(registry.dashboard().services().getFirst().endpoints().getFirst().latencyCheckPending()).isTrue();
+        var due=db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class);
+        // Another overdue route is blocked by its path budget and must not starve this one.
+        long sibling=add(service,"/","WEB");
+        db.update("""
+                update monitored_endpoint set verified=true,minutes=1440,due=now(),spent_on=(now() at time zone 'Asia/Seoul')::date,
+                    spent=1 where id=?
+                """,sibling);
+        db.update("update provider_budget set used=0 where provider like 'ops:%'");
+        observer.tick();
+        var result=registry.dashboard().services().getFirst().endpoints().getFirst();
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(result.latest().automatic()).isTrue();
+        assertThat(result.recheckedFromMs()).isEqualTo(1218L);
+        assertThat(result.latencyCheckPending()).isFalse();
+        assertThat(result.due()).isEqualTo(due.toInstant());
+        db.update("update observation set duration_ms=1200,requested_at=now()-interval '25 seconds' where id=?",result.latest().id());
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+        assertThat(registry.dashboard().services().getFirst().endpoints().getFirst().latencyCheckPending()).isFalse();
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+    }
+
+    @Test
+    void twoTicksAndAnOldButtonCannotRepeatAConfirmation() throws Exception {
+        slowSample();
+        long slow=db.queryForObject("select id from observation", Long.class);
+        gate=new CountDownLatch(1);
+        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+            var first=workers.submit(observer::tick);
+            try {
+                for (int i=0; i<100 && hits.get()<2; i++) Thread.sleep(10);
+                assertThat(hits.get()).isEqualTo(2);
+                observer.tick();
+                conflict(() -> observer.diagnose(endpoint,slow));
+            } finally { gate.countDown(); }
+            first.get(3,TimeUnit.SECONDS);
+        }
+        conflict(() -> observer.diagnose(endpoint,slow));
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(db.queryForObject("select spent from monitored_endpoint",Integer.class)).isEqualTo(2);
+    }
+
+    @Test
     void confirmationLeavesRoomForSiblingOnSharedOrigin() throws Exception {
         slowSample();
         long sibling = add(service,"/","WEB");
@@ -189,8 +244,11 @@ class MonitorTests {
             case "blocked" -> db.update("update provider_budget set blocked_until=now()+interval '1 hour' where provider like 'ops:%'");
             case "unknown" -> db.update("update observation set status=null,complete=false,run_state='UNKNOWN'");
         }
-        try { observer.tick(); }
-        finally { registry.pause(false); }
+        try {
+            if (!mode.equals("early"))
+                assertThat(registry.dashboard().services().getFirst().endpoints().getFirst().latencyCheckPending()).isFalse();
+            observer.tick();
+        } finally { registry.pause(false); }
         assertThat(hits.get()).isEqualTo(1);
         assertThat(db.queryForObject("select spent from monitored_endpoint",Integer.class)).isEqualTo(mode.equals("path") ? 99 : 1);
         assertThat(db.queryForObject("select used from provider_budget where provider like 'ops:%'",Integer.class))

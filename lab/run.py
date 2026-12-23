@@ -13,7 +13,7 @@ import uuid
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('case', choices=['before', 'crash', 'race', 'load', 'coverage'])
+parser.add_argument('case', choices=['before', 'crash', 'race', 'load', 'coverage', 'latency'])
 parser.add_argument('--jar', type=Path, default=root.parent / 'build/libs/mapi.jar')
 parser.add_argument('--servers', type=int, choices=[1, 2], default=2)
 parser.add_argument('--accelerate-expiry', action='store_true')
@@ -26,7 +26,7 @@ if args.case == 'load':
         for i in range(1000):
             routes.append(f'Local,HEALTH,auto,http://127.0.0.1:{19000+i%ports}/{group}{i},127.0.0.1,3000,3')
 env = dict(os.environ, LAB_JAR=str(args.jar.resolve()), LAB_ROUTES=';'.join(routes),
-           LAB_TICK='5' if args.case == 'load' else '100')
+           LAB_TICK={'load':'5','latency':'15000'}.get(args.case,'100'))
 compose = ['docker', 'compose', '-p', name, '-f', str(root / 'compose.yaml')]
 
 
@@ -265,6 +265,35 @@ def load():
             assert len(rows)==n and not (unknown or failed or over)
 
 
+def latency():
+    if args.servers == 2:
+        dc('up','-d','--no-deps','b')
+        ready(18082)
+    seed()
+    # A slow response in the previous cycle must not veto this cycle.
+    sql("""insert into observation(endpoint_id,requested_at,automatic,status,duration_ms,bytes_read,
+           complete,attempts,scope_changed,next_due)
+           values(1,now()-interval '15 minutes',true,200,2890,15,true,1,false,now())""")
+    sql("update monitored_endpoint set minutes=15")
+    mode('lag')
+    due()
+    wait_for("select count(*) from observation where run_state='COMPLETED'",2)
+    mode('normal')
+    def snapshot():
+        return json.loads(api(18081))['services'][0]['endpoints'][0]
+    first = snapshot()
+    assert first['latencyCheckPending'] and first['latest']['ms'] > 1000
+    wait_for("select count(*) from observation where run_state='COMPLETED'",3)
+    last = snapshot()
+    assert last['recheckedFromMs']==first['latest']['ms'] and not last['latencyCheckPending']
+    assert last['latest']['ms'] <= 1000 and last['latest']['complete'] and not last['latest']['failure']
+    assert first['due']==last['due'] and first['latest']['automatic'] and last['latest']['automatic']
+    assert sql("select used,spent from provider_budget,monitored_endpoint") == '2|2'
+    assert len(hits()) == 2
+    print('latency',args.servers,first['latest']['ms'],last['latest']['ms'],
+          'due preserved',last['due'],'receipts',hits(),flush=True)
+
+
 def coverage():
     seed()
     # Synthetic history only. The allowlist contains no Production routes.
@@ -292,6 +321,8 @@ if __name__ == '__main__':
         ready(18081)
         if args.case in ['crash','before']:
             crash()
+        elif args.case == 'latency':
+            latency()
         elif args.case == 'coverage':
             coverage()
         elif args.case == 'race':

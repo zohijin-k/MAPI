@@ -159,7 +159,8 @@ public class Observer {
                         Boolean.class,id,diagnosis))))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"자동 재확인 조건이 바뀌었습니다.");
         var ticket = charge(id,route,null);
-        if (auto && diagnosis!=null) protectSchedule(id,route,ticket);
+        if (auto && diagnosis!=null && !hasRoom(db,id,route,ticket.date(),ticket.limit()-ticket.used(),0))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"정기 관측 한도를 남겨 둡니다.");
         // A restart skips missed ticks. Advance the due date only with a committed reservation.
         if (test==null && expectedFailure==null && diagnosis==null) db.update("""
                 update monitored_endpoint set due=clock_timestamp()+minutes*interval '1 minute'
@@ -168,40 +169,50 @@ public class Observer {
         return new Plan(route,ticket,test==null ? history.reserve(id,auto,ticket) : 0);
     }
 
-    // Re-evaluate the exact same candidate under the endpoint lock. A running,
-    // unknown or manual observation supersedes an earlier slow success.
-    private static final String SLOW = """
-            select e.id, o.id as observation_id from monitored_endpoint e
-            join monitored_service s on s.id=e.service_id
-            join lateral (select * from observation where endpoint_id=e.id order by id desc limit 1) o on true
-            where s.state='ACTIVE' and s.automatic and e.verified and e.minutes>0
+    // Regular reservations always advance due. A confirmation keeps it and links
+    // to the slow success via previous_id, even across restarts or two schedulers.
+    static final String CONFIRMED = """
+            o.automatic and o.run_state='COMPLETED' and o.failure is null and o.complete
+              and prev.automatic and prev.run_state='COMPLETED' and prev.complete
+              and prev.endpoint_id=e.id and prev.next_due=o.next_due
+              and e.kind in ('WEB','HEALTH')
+              and prev.duration_ms>case when e.kind='WEB' then 500 else 1000 end
+            """;
+    static final String CANDIDATE = """
+            s.state='ACTIVE' and s.automatic and e.verified and e.minutes>0
               and e.kind in ('WEB','HEALTH') and e.due>now()+interval '1 minute' and e.due=o.next_due
               and o.run_state='COMPLETED' and o.automatic and o.complete and o.attempts=1
               and o.failure is null and o.status between 200 and 299
               and o.duration_ms>case when e.kind='WEB' then 500 else 1000 end
-              and o.requested_at between now()-interval '4 minutes' and now()-interval '1 minute'
-              and not exists (
-                select from observation prev where prev.endpoint_id=e.id and prev.id<o.id
-                  and prev.requested_at>now()-interval '1 hour'
-                  and prev.duration_ms>case when e.kind='WEB' then 500 else 1000 end)
+              and o.requested_at>now()-interval '4 minutes'
               and not (select paused from monitor_control)
-            """;
+              and not coalesce(
+            """ + CONFIRMED + ",false)";
+    // Re-evaluate this query under the endpoint lock before charging either budget.
+    private static final String SLOW = """
+            select e.id, o.id as observation_id from monitored_endpoint e
+            join monitored_service s on s.id=e.service_id
+            join lateral (select * from observation where endpoint_id=e.id order by id desc limit 1) o on true
+            left join observation prev on prev.id=o.previous_id
+            where o.requested_at<=now()-interval '10 seconds' and
+            """ + CANDIDATE;
 
-    // The path and shared origin have both been charged under lock. Roll both
-    // charges back if they leave too few calls for the rest of this KST day.
-    private void protectSchedule(long id, MonitorCatalog.Route route, CallBudget.Ticket ticket) {
-        var midnight = ticket.date().plusDays(1).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
-        boolean spare = Boolean.TRUE.equals(db.queryForObject("""
+    // Preview on the dashboard with one proposed charge. Repeat under the
+    // reservation locks after charging, rolling both budgets back on refusal.
+    static boolean hasRoom(JdbcTemplate db, long id, MonitorCatalog.Route route, LocalDate date,
+                           int remainingAtOrigin, int proposed) {
+        var midnight = date.plusDays(1).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
+        return Boolean.TRUE.equals(db.queryForObject("""
                 with needed as (
-                  select e.id, e.spent, greatest(1,ceil(extract(epoch from
+                  select e.id, case when e.spent_on=? then e.spent else 0 end as spent,
+                     greatest(1,ceil(extract(epoch from
                      (?::timestamptz - greatest(e.due,now())))/60/e.minutes)) as calls
                   from monitored_endpoint e join monitored_service s on s.id=e.service_id
                   where s.origin=? and s.state='ACTIVE' and s.automatic and e.verified and e.minutes>0
                 )
                 select sum(calls)<=? and bool_and(id<>? or spent+calls<=?) from needed
-                """,Boolean.class,Timestamp.from(midnight),route.origin(),ticket.limit()-ticket.used(),
-                id,route.dailyLimit()));
-        if (!spare) throw new ResponseStatusException(HttpStatus.CONFLICT,"정기 관측 한도를 남겨 둡니다.");
+                """,Boolean.class,date,Timestamp.from(midnight),route.origin(),remainingAtOrigin-proposed,
+                id,route.dailyLimit()-proposed));
     }
 
     public record Recheck(long observation, boolean refreshed, String reason, Instant checkedAt, String failure) {}
@@ -356,7 +367,8 @@ public class Observer {
             try { check(id,true); break; } // Space out overdue targets, including after a restart.
             catch (ResponseStatusException ignored) { /* changed policy, busy, or paused */ }
         }
-        if (!ids.isEmpty()) return;
+        // A busy queue must not starve confirmations. Give the regular queue
+        // priority, then allow at most one extra read in this tick.
         for (var row : db.queryForList(SLOW + " order by o.requested_at,e.id")) {
             try {
                 check((long)row.get("id"),true,(Long)row.get("observation_id"));

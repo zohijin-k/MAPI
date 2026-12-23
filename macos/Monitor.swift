@@ -25,6 +25,7 @@ struct Dashboard: Decodable {
         var due: String? = nil
         var awaitingAutomatic: Bool? = nil
         var automaticFailureSince: String? = nil
+        var latencyCheckPending: Bool? = nil
     }
     struct Run: Decodable {
         let id, ms: Int
@@ -64,6 +65,7 @@ struct Reading {
     let endpoint: Dashboard.Endpoint
     let state: State
     let detail: String
+    var checkingLatency: Bool { state == .slow && endpoint.latencyCheckPending == true }
 
     private static let seconds = ISO8601DateFormatter()
     private static let fractional: ISO8601DateFormatter = {
