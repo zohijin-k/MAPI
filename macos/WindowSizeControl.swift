@@ -10,17 +10,6 @@ final class WindowSizeControl: NSTitlebarAccessoryViewController {
         case fit = "화면에 맞추기"
         case left = "왼쪽 절반"
         case right = "오른쪽 절반"
-
-        var symbol: String {
-            switch self {
-            case .compact: return "rectangle.compress.vertical"
-            case .medium: return "rectangle"
-            case .standard: return "macwindow"
-            case .fit: return "arrow.up.left.and.arrow.down.right"
-            case .left: return "rectangle.lefthalf.filled"
-            case .right: return "rectangle.righthalf.filled"
-            }
-        }
     }
 
     private var defaultSize = NSSize.zero
@@ -64,7 +53,6 @@ final class WindowSizeControl: NSTitlebarAccessoryViewController {
                 let item = menu.addItem(withTitle: layout.rawValue, action: #selector(selectSize(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = layout
-                item.image = NSImage(systemSymbolName: layout.symbol, accessibilityDescription: nil)
                 if let frame = frame(for: layout) {
                     item.state = window.frame == frame ? .on : .off
                 } else {

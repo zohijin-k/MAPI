@@ -31,6 +31,8 @@ final class DashboardWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
     private var selectionPending = false
     var onServerReady: (() -> Void)?
     private var navigation: WKNavigation?
+    private var themeObservation: NSKeyValueObservation?
+    private static let darkBackground = NSColor(srgbRed: 16/255, green: 16/255, blue: 17/255, alpha: 1)
     private var timeout: Task<Void, Never>?
     private let message = NSTextField(labelWithString: "")
     private let detail = NSTextField(wrappingLabelWithString: "")
@@ -54,6 +56,16 @@ final class DashboardWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
                           backing: .buffered, defer: false)
         super.init()
         window.title = "MAPI"
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        applyTheme(Self.darkBackground)
+        // A missing theme-color means the user chose the system appearance.
+        themeObservation = webView.observe(\.themeColor, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.applyTheme(self.webView.themeColor)
+            }
+        }
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.tabbingMode = .disallowed
@@ -70,6 +82,19 @@ final class DashboardWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
         webView.isHidden = true
         root.addSubview(webView)
         configurePanel(in: root)
+    }
+
+    private func applyTheme(_ color: NSColor?) {
+        if let color = color?.usingColorSpace(.sRGB) {
+            window.appearance = NSAppearance(named: color.brightnessComponent < 0.5 ? .darkAqua : .aqua)
+            window.backgroundColor = color
+        } else {
+            window.appearance = nil
+            window.backgroundColor = NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.darkBackground : .white
+            }
+        }
+        webView.underPageBackgroundColor = window.backgroundColor
     }
 
     private func configurePanel(in root: NSView) {
@@ -292,6 +317,7 @@ final class DashboardWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
                     self.display(.failed)
                     return
                 }
+                self.applyTheme(webView.themeColor)
                 self.display(.ready)
                 self.selectDestination()
             }

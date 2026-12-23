@@ -4,7 +4,7 @@ import ServiceManagement
 
 // Two lines keep route counts separate from names, even without the glass material.
 @MainActor
-private func summaryView(_ item: NSMenuItem, detail: String) -> NSView {
+private func summaryView(_ item: NSMenuItem, detail: String, color: NSColor) -> NSView {
     let title = NSTextField(labelWithString: item.title)
     title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
     let subtitle = NSTextField(labelWithString: detail)
@@ -17,7 +17,8 @@ private func summaryView(_ item: NSMenuItem, detail: String) -> NSView {
     let body = NSView(frame: NSRect(origin: .zero, size: inset.size))
     body.autoresizingMask = [.width, .height]
     let dot = NSImageView(frame: NSRect(x: 13, y: 29, width: 12, height: 12))
-    dot.image = item.image
+    dot.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(paletteColors: [color]))
     dot.setAccessibilityElement(false)
     body.addSubview(dot)
     for label in [title, subtitle] {
@@ -426,32 +427,22 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
                   _ permission: UNAuthorizationStatus, _ failed: Bool) -> (String, NSMenu, StatusSignal) {
         let menu = NSMenu()
         @discardableResult
-        func add(_ parent: NSMenu, _ title: String, _ action: Selector?, _ icon: String) -> NSMenuItem {
+        func add(_ parent: NSMenu, _ title: String, _ action: Selector?) -> NSMenuItem {
             let row = parent.addItem(withTitle: title, action: action, keyEquivalent: "")
             row.target = self
-            row.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
             return row
         }
-        func group(_ parent: NSMenu, _ title: String, _ icon: String) -> NSMenu {
+        func group(_ parent: NSMenu, _ title: String) -> NSMenu {
             let child = NSMenu(title: title)
-            add(parent, title, nil, icon).submenu = child
+            add(parent, title, nil).submenu = child
             return child
         }
         func routes(_ parent: NSMenu, _ entries: [Reading]) {
             let columns = ReadingColumns(entries)
             for reading in entries {
-                let symbol: String
-                switch reading.state {
-                case .failed: symbol = "exclamationmark.octagon"
-                case .pending: symbol = "clock.arrow.circlepath"
-                case .unknown: symbol = "questionmark.circle"
-                case .partial: symbol = "exclamationmark.circle"
-                case .slow: symbol = "clock"
-                case .healthy: symbol = "checkmark.circle"
-                }
                 let record = reading.endpoint.latest?.id
                 let row = add(parent, reading.name + " · " + reading.detail,
-                              record == nil ? #selector(manage) : #selector(openRecord(_:)), symbol)
+                              record == nil ? #selector(manage) : #selector(openRecord(_:)))
                 row.attributedTitle = columns.title(reading)
                 row.representedObject = record
                 row.toolTip = reading.name + "   " + reading.endpoint.path
@@ -460,66 +451,63 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
 
         let status = MenuStatus(snapshot, readings, starting: starting)
         let summary = menu.addItem(withTitle: status.title, action: nil, keyEquivalent: "")
-        summary.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(paletteColors: [status.signal.color]))
         summary.toolTip = status.title + " · " + status.detail
         summary.setAccessibilityLabel(status.title + ", " + status.detail)
-        summary.view = summaryView(summary, detail: status.detail)
+        summary.view = summaryView(summary, detail: status.detail, color: status.signal.color)
         menu.addItem(.separator())
 
         if snapshot == nil {
-            add(menu, "다시 연결", #selector(reconnect), "arrow.clockwise")
+            add(menu, "다시 연결", #selector(reconnect))
         } else if !status.issues.isEmpty {
             let label = status.signal == .failed ? "문제 확인 및 해결" : "주의 항목 확인"
-            let icon = "exclamationmark.triangle"
             if status.issues.count == 1, let reading = status.issues.first {
                 let id = reading.endpoint.latest?.id
-                let row = add(menu, label, id == nil ? #selector(manage) : #selector(openRecord(_:)), icon)
+                let row = add(menu, label, id == nil ? #selector(manage) : #selector(openRecord(_:)))
                 row.representedObject = id
                 row.toolTip = reading.name + " · " + reading.detail
             } else {
-                routes(group(menu, label, icon), status.issues)
+                routes(group(menu, label), status.issues)
             }
         }
-        add(menu, "모니터 열기", #selector(openMonitor), "rectangle.3.group")
-        add(menu, "자동 관측 관리", #selector(manage), "slider.horizontal.3")
-        let more = group(menu, "더 보기", "ellipsis.circle")
-        add(more, "운영 보고서", #selector(openReport), "chart.bar")
-        add(more, "관측 기록", #selector(showHistory), "clock")
+        add(menu, "모니터 열기", #selector(openMonitor))
+        add(menu, "자동 관측 관리", #selector(manage))
+        let more = group(menu, "더 보기")
+        add(more, "운영 보고서", #selector(openReport))
+        add(more, "관측 기록", #selector(showHistory))
         if !readings.isEmpty {
-            routes(group(more, "경로별 상태", "list.bullet"), readings)
+            routes(group(more, "경로별 상태"), readings)
         }
-        add(more, "기록 새로고침", #selector(refresh), "arrow.clockwise")
+        add(more, "기록 새로고침", #selector(refresh))
         if historyUnavailable {
-            add(more, "이전 기록 조회 실패 · 다음 조회 때 재시도", nil, "clock")
+            add(more, "이전 기록 조회 실패 · 다음 조회 때 재시도", nil)
         } else if let note = incidents.gapNote {
-            add(more, note, #selector(openHistory), "clock")
+            add(more, note, #selector(openHistory))
         }
         more.addItem(.separator())
-        let settingsMenu = group(more, "설정", "gearshape")
-        if failed { add(settingsMenu, "알림 전송 실패 · 다음 조회 시 재시도", nil, "bell.slash") }
+        let settingsMenu = group(more, "설정")
+        if failed { add(settingsMenu, "알림 전송 실패 · 다음 조회 시 재시도", nil) }
         switch permission {
-        case .notDetermined: add(settingsMenu, "알림 켜기…", #selector(enable), "bell")
-        case .denied: add(settingsMenu, "알림 꺼짐 · 시스템 설정 열기", #selector(settings), "bell.slash")
+        case .notDetermined: add(settingsMenu, "알림 켜기…", #selector(enable))
+        case .denied: add(settingsMenu, "알림 꺼짐 · 시스템 설정 열기", #selector(settings))
         default:
-            add(settingsMenu, "테스트 알림 보내기", #selector(test), "bell")
-            add(settingsMenu, "알림 설정…", #selector(settings), "bell.badge")
+            add(settingsMenu, "테스트 알림 보내기", #selector(test))
+            add(settingsMenu, "알림 설정…", #selector(settings))
         }
-        if let testResult { add(settingsMenu, testResult, #selector(helpNotifications), "info.circle") }
+        if let testResult { add(settingsMenu, testResult, #selector(helpNotifications)) }
         if #available(macOS 13.0, *) {
             let action = loginAction(SMAppService.mainApp.status)
             let title = action == .settings ? "로그인 항목 설정 확인…" : "로그인 시 MAPI 실행"
-            let login = add(settingsMenu, title, #selector(toggleLogin), "power.circle")
+            let login = add(settingsMenu, title, #selector(toggleLogin))
             login.state = action == .unregister ? .on : .off
         }
         if let snapshot, snapshot.paused || !readings.isEmpty {
             let pause = !snapshot.paused
             let row = add(more, pause ? "자동 관측 일시중지…" : "자동 관측 재개…",
-                          #selector(confirmAutomation(_:)), pause ? "pause.circle" : "play.circle")
+                          #selector(confirmAutomation(_:)))
             row.representedObject = pause
         }
         more.addItem(.separator())
-        add(more, "MAPI 메뉴 종료", #selector(quit), "power")
+        add(more, "MAPI 메뉴 종료", #selector(quit))
         let muted = permission == .denied || permission == .notDetermined
         let warning = muted ? " 알림 꺼짐" : failed ? " 알림 오류" : ""
         return (status.label + (status.signal == .failed ? "" : warning), menu, status.signal)

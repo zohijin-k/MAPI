@@ -146,6 +146,19 @@ try {
       await setMode("다크 모드", "dark");
     }
     if (width < 1280) await page.locator('html[data-theme="dark"]').waitFor();
+    assert.equal(await page.locator(".rail nav svg").count(), 0);
+    if (width < 1280) {
+      assert.equal(
+        await page
+          .locator(".rail")
+          .evaluate((el) => getComputedStyle(el).backgroundColor),
+        "rgb(16, 16, 17)",
+      );
+      assert.equal(
+        await page.locator('meta[name="theme-color"]').getAttribute("content"),
+        "#101011",
+      );
+    }
     const neutral = await page.locator(".shell").evaluate((shell) => {
       const card = shell.querySelector(".traffic");
       const app = shell.querySelector(".ops");

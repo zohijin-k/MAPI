@@ -48,6 +48,23 @@ struct WindowTests {
         button.performClick(nil)
         try await route(dashboard, "observation/82")
         print("PASS retry opens original notification record")
+        precondition(window.titlebarAppearsTransparent && window.titlebarSeparatorStyle == .none)
+        try await wait("initial system appearance") { window.appearance == nil }
+        _ = try await web.evaluateJavaScript("""
+            window.theme = document.createElement('meta');
+            theme.name = 'theme-color';
+            theme.content = '#101011';
+            document.head.append(theme);
+            """)
+        try await wait("dark title bar") {
+            window.appearance?.name == .darkAqua &&
+                abs((window.backgroundColor.usingColorSpace(.sRGB)?.redComponent ?? 1) - 16/255) < 0.001
+        }
+        _ = try await web.evaluateJavaScript("theme.content = '#ffffff'")
+        try await wait("light title bar") { window.appearance?.name == .aqua }
+        _ = try await web.evaluateJavaScript("theme.remove()")
+        try await wait("restore inherited title bar") { window.appearance == nil }
+        print("PASS title bar follows dark, light and system changes")
         _ = try await web.evaluateJavaScript("window.probe = 71")
         guard let sizes = window.titlebarAccessoryViewControllers.first as? WindowSizeControl,
               let bounds = window.screen?.visibleFrame else { preconditionFailure("window control") }
@@ -59,6 +76,7 @@ struct WindowTests {
         for layout in WindowSizeControl.Layout.allCases {
             let menu = sizes.sizeMenu(for: window)
             let option = menu.item(withTitle: layout.rawValue)!
+            precondition(option.image == nil)
             if !option.isEnabled { continue }
             precondition(NSApp.sendAction(option.action!, to: option.target, from: option))
             precondition(bounds.insetBy(dx: -1, dy: -1).contains(window.frame))

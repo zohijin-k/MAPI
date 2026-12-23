@@ -91,18 +91,8 @@
   position: absolute;
   width: max-content;
 }
-.rail nav .fullLabel {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-}
-.rail nav .fullLabel svg {
-  width: 17px;
-  height: 17px;
-}
 .rail nav a::after {
   content: attr(aria-label);
-  padding-left: 23px;
   font-weight: 700;
   visibility: hidden;
 }
@@ -193,7 +183,6 @@
   }
   .rail nav a::after {
     content: attr(data-compact);
-    padding-left: 0;
   }
   .rail nav .fullLabel {
     display: none;

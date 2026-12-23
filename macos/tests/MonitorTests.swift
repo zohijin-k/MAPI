@@ -175,7 +175,7 @@ struct MonitorTests {
         print("PASS status signals, failure priority, stale and inactive states")
         let rows = paths(menu)
         precondition(rows[0].representedObject as? Int == 201 && rows[0].title.contains("503"))
-        precondition(rows[1].representedObject as? Int == 200 && rows[1].image != nil)
+        precondition(rows[1].representedObject as? Int == 200)
         let stops = rows.map { row -> [NSTextTab] in
             let title = row.attributedTitle!
             precondition(title.string.split(separator: "\t").count == 3)
@@ -183,14 +183,18 @@ struct MonitorTests {
             return style.tabStops
         }
         precondition(stops[0] == stops[1] && stops[0].map { $0.alignment } == [.left, .right])
-        precondition(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.image != nil })
+        func textOnly(_ parent: NSMenu) -> Bool {
+            parent.items.allSatisfy { $0.image == nil && ($0.submenu.map(textOnly) ?? true) }
+        }
+        precondition(textOnly(menu) && textOnly(disabled) && textOnly(normal))
+        precondition(menu.items.first?.view != nil)
         let longName = String(repeating: "프로젝트", count: 10)
         let long = Reading(name: longName, endpoint: readings[0].endpoint, now: now)
         let (_, wide, _) = app.makeMenu(dashboard, [long], .authorized, false)
         let longRow = paths(wide)[0]
         precondition(longRow.attributedTitle!.string.contains("…\t상태 API\tHTTP 503"))
         precondition(longRow.toolTip!.contains(longName) && longRow.representedObject as? Int == 201)
-        print("PASS shared columns, right-aligned metric, long names, icons")
+        print("PASS shared columns, right-aligned metric, long names, text-only menus")
         let (offline, muted, disconnected) = app.makeMenu(nil, [], .notDetermined, false)
         precondition(disconnected == .attention && offline.contains("?") && settings(muted).item(withTitle: "알림 켜기…") != nil)
         precondition(actions(muted) == ["다시 연결"] + standard)

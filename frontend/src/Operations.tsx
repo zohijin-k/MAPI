@@ -42,19 +42,16 @@ type Action = (
 const links = [
   {
     route: "overview",
-    icon: "Overview",
     label: "모니터",
     compact: "모니터",
   },
   {
     route: "services",
-    icon: "Services",
     label: "프로젝트 관리",
     compact: "관리",
   },
   {
     route: "test",
-    icon: "Test",
     label: "API 테스트",
     compact: "API",
   },
@@ -75,7 +72,16 @@ function preference(): Mode {
   }
   return "dark";
 }
+// In system mode let AppKit inherit the Mac appearance so matchMedia stays live.
+const titleBar = document.createElement("meta");
+titleBar.name = "theme-color";
 function applyMode(mode: Mode) {
+  if (mode === "system") {
+    titleBar.remove();
+  } else {
+    titleBar.content = mode === "dark" ? "#101011" : "#ffffff";
+    if (!titleBar.isConnected) document.head.append(titleBar);
+  }
   document.documentElement.dataset.theme =
     mode === "system" ? (systemDark.matches ? "dark" : "light") : mode;
 }
@@ -162,7 +168,7 @@ export function Rail({ current }: { current: string }) {
         </a>
         <nav aria-label="주 메뉴">
           <Selection capsule />
-          {links.map(({ route, label, compact, icon }) => (
+          {links.map(({ route, label, compact }) => (
             <a
               key={route}
               aria-label={label}
@@ -176,10 +182,7 @@ export function Rail({ current }: { current: string }) {
               }
               aria-current={section === route ? "page" : undefined}
             >
-              <span className="fullLabel">
-                <Icon name={icon} />
-                {label}
-              </span>
+              <span className="fullLabel">{label}</span>
               <span className="compactLabel">{compact}</span>
             </a>
           ))}

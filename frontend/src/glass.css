@@ -62,6 +62,13 @@
     }
   }
 }
+/* Keep the dark header continuous with the window and dashboard. */
+[data-theme="dark"] .rail {
+  background: var(--card);
+  border-bottom-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .statusTabs,
 .projectTabs,
 .trafficTabs,
