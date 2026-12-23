@@ -1,3 +1,5 @@
+import { Selection } from "./Selection";
+import { useViewState } from "./navigation";
 import { useState } from "react";
 import {
   type Api,
@@ -39,6 +41,7 @@ function ExecutionPanel({ id, close }: { id: number; close: () => void }) {
             </button>
           ),
         )}
+        <Selection />
       </div>
       <div className="recordBody">
         {tab === "개요" ? (
@@ -106,11 +109,11 @@ export function History({
   apis: Api[];
   initialId?: string;
 }) {
-  const [query, setQuery] = useState(initial),
+  const [query, setQuery] = useViewState("tests:filters", initial),
     [anchor, reset] = useState(Date.now);
   const [record, show] = useState(Number(initialId) || 0);
   const [selected, pick] = useState<Run[]>([]);
-  const [offset, move] = useState(0);
+  const [offset, move] = useViewState("tests:offset", 0);
   const [slot, capacity] = useCapacity(
     30,
     ".apiToolbar,.projectHeading,.apiSelection,.apiDates",
@@ -252,7 +255,15 @@ export function History({
           ) : !data ? (
             <Wait error={error} />
           ) : !data.items.length ? (
-            <Empty>조건에 맞는 테스트 기록이 없습니다.</Empty>
+            <Empty>
+              조건에 맞는 테스트 기록이 없습니다.{" "}
+              <button
+                className="plain"
+                onClick={() => change({ ...initial, period: "0" })}
+              >
+                전체 기록 보기
+              </button>
+            </Empty>
           ) : (
             data.items.map((r, i) => {
               const checked = selected.some((x) => x.id === r.id);

@@ -1,0 +1,45 @@
+# No host ports, production files, secrets or persistent volumes.
+x-app: &app
+  image: ${LAB_JRE:-eclipse-temurin:21-jre-alpine}
+  network_mode: service:mock
+  depends_on:
+    db: {condition: service_healthy}
+    mock: {condition: service_started}
+  volumes:
+    - "${LAB_JAR:?set by run.py}:/lab/app.jar:ro"
+  entrypoint: [java, -Xmx320m, -jar, /lab/app.jar]
+  environment: &config
+    MAPI_DB_URL: jdbc:postgresql://db:5432/lab
+    MAPI_DB_USER: lab
+    MAPI_DB_PASSWORD: lab-only
+    MAPI_MONITOR_ROUTES: ${LAB_ROUTES:?set by run.py}
+    MAPI_MONITOR_TICK: ${LAB_TICK:-100}
+    MAPI_MONITOR_ORIGIN_LIMIT: 2000
+    SERVER_PORT: 18081
+services:
+  db:
+    image: postgres:17-alpine
+    tmpfs: [/var/lib/postgresql/data]
+    command: [postgres, -c, log_lock_waits=on, -c, deadlock_timeout=1ms]
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab-only
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U lab -d lab]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  mock:
+    image: python:3.13-alpine
+    command: [python, -u, /lab/mock.py]
+    volumes: ["./mock.py:/lab/mock.py:ro"]
+  a: *app
+  b:
+    <<: *app
+    environment:
+      <<: *config
+      SERVER_PORT: 18082
+networks:
+  default:
+    internal: true

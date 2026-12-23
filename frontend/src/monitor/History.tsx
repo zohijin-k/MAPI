@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Selection } from "../Selection";
+import { useViewState } from "../navigation";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Icon, RecordRow, RecordDrawer, RecordPager } from "../Records";
 import { type Diff, useData, time } from "../model";
 import { PageHeader, useCapacity, Wait } from "../shared";
@@ -25,15 +27,22 @@ const periods: Record<string, string> = {
   30: "최근 30일",
   0: "전체 기간",
 };
-const results = { all: "전체", success: "성공", failure: "실패" };
+const results = {
+  all: "전체",
+  success: "성공",
+  failure: "실패",
+  unknown: "미확인",
+};
 export function History({
   d,
   service,
   endpoint,
+  loadAlert,
 }: {
   d: Data;
   service: string;
   endpoint: string;
+  loadAlert: ReactNode;
 }) {
   // Keep deleted services in d for historical rows and comparison links only.
   const filterServices = d.services.filter((s) => s.state !== "DELETED");
@@ -43,9 +52,12 @@ export function History({
       (id, { e }) => Math.max(id, e.latest?.id ?? 0),
       0,
     );
-  const [query, set] = useState(() => ({
+  const scope = "observations:" + service + "/" + endpoint;
+  const [snapshot, freeze] = useState(() => ({
     maxId: latestId(),
     asOf: Date.now(),
+  }));
+  const [query, set] = useViewState(scope + ":filters", () => ({
     project: String(
       d.services.find((s) => s.id === Number(service))?.project.projectId ?? "",
     ),
@@ -59,7 +71,7 @@ export function History({
     ascending: "false",
   }));
   const [slot, capacity, measured] = useCapacity(30);
-  const [offset, move] = useState(0);
+  const [offset, move] = useViewState(scope + ":offset", 0);
   const [picked, pick] = useState<Run[]>([]);
   const [comparing, compare] = useState(false);
   const compareButton = useRef<HTMLButtonElement>(null);
@@ -80,7 +92,8 @@ export function History({
   }, [comparing, record]);
   const page = Math.floor(offset / capacity);
   function change(patch: Partial<typeof query>) {
-    set({ ...query, maxId: latestId(), asOf: Date.now(), ...patch });
+    freeze({ maxId: latestId(), asOf: Date.now() });
+    set({ ...query, ...patch });
     openRecord(undefined);
     pick([]);
     move(0);
@@ -101,7 +114,7 @@ export function History({
   const params = new URLSearchParams({
     result: query.result,
     ascending: query.ascending,
-    maxId: String(query.maxId),
+    maxId: String(snapshot.maxId),
     withTotal: "true",
     size: String(capacity),
     page: String(page),
@@ -113,7 +126,7 @@ export function History({
   if (Number(query.period) > 0)
     params.set(
       "from",
-      new Date(query.asOf - Number(query.period) * 86400000).toISOString(),
+      new Date(snapshot.asOf - Number(query.period) * 86400000).toISOString(),
     );
   if (query.start) params.set("from", query.start + "T00:00:00+09:00");
   if (query.end)
@@ -196,6 +209,7 @@ export function History({
           {comparing ? "비교 취소" : "기록 비교"}
         </button>
       </PageHeader>
+      {loadAlert}
       <div className="historyTools">
         <label className="projectChoice">
           <span>프로젝트</span>
@@ -434,12 +448,16 @@ export function History({
                     <button
                       key={kind}
                       aria-pressed={query.type === kind}
-                      onClick={() => change({ type: kind, endpoint: "" })}
+                      onClick={() => {
+                        if (query.type !== kind)
+                          change({ type: kind, endpoint: "" });
+                      }}
                     >
                       {title}
                     </button>
                   ),
                 )}
+                <Selection />
               </div>
               <span aria-live="polite">
                 결과 {data ? data.total.toLocaleString("ko-KR") : "—"}건
@@ -457,7 +475,24 @@ export function History({
           {!data ? (
             <Wait error={error} />
           ) : !data.items.length ? (
-            <Empty>조건에 맞는 관측이 없습니다.</Empty>
+            <Empty>
+              조건에 맞는 관측이 없습니다.{" "}
+              <button
+                className="plain"
+                onClick={() =>
+                  change({
+                    ...clearDetails,
+                    project: "",
+                    result: "all",
+                    period: "0",
+                    start: "",
+                    end: "",
+                  })
+                }
+              >
+                전체 기록 보기
+              </button>
+            </Empty>
           ) : (
             data.items.map((r, index) => {
               const { service: s, endpoint: e } = find(d, r),
@@ -470,9 +505,10 @@ export function History({
                   selectable={comparing}
                   checked={checked}
                   locked={
-                    !checked &&
-                    (picked.length === 2 ||
-                      (!!picked.length && picked[0].endpoint !== r.endpoint))
+                    r.runState === "UNKNOWN" ||
+                    (!checked &&
+                      (picked.length === 2 ||
+                        (!!picked.length && picked[0].endpoint !== r.endpoint)))
                   }
                   onToggle={() =>
                     pick(
@@ -492,7 +528,8 @@ export function History({
                     <span
                       title={s.project.name + " · " + s.project.environment}
                     >
-                      <b>{s.project.name}</b> · {s.project.environment}
+                      <b>{s.project.name}</b>
+                      <small> · {s.project.environment}</small>
                     </span>
                     <code title={e.path}>{e.path}</code>
                   </div>
@@ -562,7 +599,7 @@ function RecordPanel({
       title={s.project.name}
       dismiss={dismiss}
       status={r.status}
-      ms={r.ms}
+      ms={r.runState === "UNKNOWN" ? null : r.ms}
       subtitle={
         <>
           {s.project.environment} · {category?.title} ·{" "}
@@ -570,84 +607,93 @@ function RecordPanel({
         </>
       }
     >
-      {!web && (
-        <div className="recordKinds" role="group" aria-label="상세 항목">
-          {["개요", "응답 구조", ...(r.previous ? ["변경 사항"] : [])].map(
-            (t) => (
-              <button
-                key={t}
-                aria-pressed={tab === t}
-                onClick={() => choose(t)}
-              >
-                {t}
-              </button>
-            ),
+      {r.runState === "UNKNOWN" ? (
+        <Gap r={r} />
+      ) : (
+        !web && (
+          <div className="recordKinds" role="group" aria-label="상세 항목">
+            {["개요", "응답 구조", ...(r.previous ? ["변경 사항"] : [])].map(
+              (t) => (
+                <button
+                  key={t}
+                  aria-pressed={tab === t}
+                  onClick={() => choose(t)}
+                >
+                  {t}
+                </button>
+              ),
+            )}
+            <Selection />
+          </div>
+        )
+      )}
+      {r.runState !== "UNKNOWN" && (
+        <div className="recordBody" key={tab}>
+          {tab === "개요" ? (
+            <>
+              {r.failure && (
+                <p className="opError">
+                  {r.failure === "HTTP_ERROR" && r.status
+                    ? r.status + " · "
+                    : ""}
+                  {errors[r.failure] || r.failure}
+                </p>
+              )}
+              <a className="link" href={"#observation/" + r.id}>
+                최신 상태와 조치 보기
+              </a>
+              <dl>
+                <dt>관측 결과</dt>
+                <dd>
+                  <Dot text={result(r)} />
+                </dd>
+                <dt>관측 유형</dt>
+                <dd>{category?.title}</dd>
+                <dt>환경</dt>
+                <dd>{s.project.environment}</dd>
+                <dt>관측 시각</dt>
+                <dd>{time(r.at)} KST</dd>
+                <dt>실행 방식</dt>
+                <dd>{r.automatic ? "자동" : "수동"} 관측</dd>
+                {category && (
+                  <>
+                    <dt>목표 응답 시간</dt>
+                    <dd>{category.goal} ms</dd>
+                  </>
+                )}
+                <dt>수신 크기</dt>
+                <dd>
+                  {r.bytes.toLocaleString()} B{!r.complete && " (부분 수신)"}
+                </dd>
+                {r.attempts > 1 && (
+                  <>
+                    <dt>시도 횟수</dt>
+                    <dd>
+                      {r.attempts}회 · 첫 응답 {r.firstStatus ?? "없음"}
+                    </dd>
+                  </>
+                )}
+                {r.nextDue && (
+                  <>
+                    <dt>실행 당시 다음 예정</dt>
+                    <dd>{time(r.nextDue)} KST</dd>
+                  </>
+                )}
+              </dl>
+            </>
+          ) : tab === "응답 구조" ? (
+            detail.data ? (
+              <StoredShape shape={detail.data.shape} />
+            ) : (
+              <Wait error={detail.error} />
+            )
+          ) : comparison.data ? (
+            <Changes diff={comparison.data.diff} />
+          ) : (
+            <Wait error={comparison.error} />
           )}
         </div>
       )}
-      <div className="recordBody" key={tab}>
-        {tab === "개요" ? (
-          <>
-            {r.failure && (
-              <p className="opError">
-                {r.failure === "HTTP_ERROR" && r.status ? r.status + " · " : ""}
-                {errors[r.failure] || r.failure}
-              </p>
-            )}
-            <a className="link" href={"#observation/" + r.id}>
-              최신 상태와 조치 보기
-            </a>
-            <dl>
-              <dt>관측 결과</dt>
-              <dd>
-                <Dot text={result(r)} />
-              </dd>
-              <dt>관측 유형</dt>
-              <dd>{category?.title}</dd>
-              <dt>환경</dt>
-              <dd>{s.project.environment}</dd>
-              <dt>관측 시각</dt>
-              <dd>{time(r.at)} KST</dd>
-              <dt>실행 방식</dt>
-              <dd>{r.automatic ? "자동" : "수동"} 관측</dd>
-              {category && (
-                <>
-                  <dt>목표 응답 시간</dt>
-                  <dd>{category.goal} ms</dd>
-                </>
-              )}
-              <dt>수신 크기</dt>
-              <dd>
-                {r.bytes.toLocaleString()} B{!r.complete && " (부분 수신)"}
-              </dd>
-              {r.attempts > 1 && (
-                <>
-                  <dt>시도 횟수</dt>
-                  <dd>
-                    {r.attempts}회 · 첫 응답 {r.firstStatus ?? "없음"}
-                  </dd>
-                </>
-              )}
-              {r.nextDue && (
-                <>
-                  <dt>실행 당시 다음 예정</dt>
-                  <dd>{time(r.nextDue)} KST</dd>
-                </>
-              )}
-            </dl>
-          </>
-        ) : tab === "응답 구조" ? (
-          detail.data ? (
-            <StoredShape shape={detail.data.shape} />
-          ) : (
-            <Wait error={detail.error} />
-          )
-        ) : comparison.data ? (
-          <Changes diff={comparison.data.diff} />
-        ) : (
-          <Wait error={comparison.error} />
-        )}
-      </div>
       {r.previous && (
         <footer>
           <a className="button" href={"#difference/" + r.previous + "/" + r.id}>
@@ -715,7 +761,35 @@ function StoredShape({ shape }: { shape: Detail["shape"] }) {
     </>
   );
 }
+function Gap({ r }: { r: Run }) {
+  return (
+    <div className="recordBody">
+      <h3>결과 미확인</h3>
+      <p>
+        실행 권한이 만료될 때까지 결과가 저장되지 않았어요. 서버가 요청을 받았을
+        수 있어 한도를 돌려주거나 즉시 재전송하지 않았어요.
+      </p>
+      <dl>
+        <dt>실행 번호</dt>
+        <dd>
+          #{r.id} · {r.automatic ? "자동" : "수동"}
+        </dd>
+        <dt>예약 시각</dt>
+        <dd>{time(r.reservedAt ?? r.at)} KST</dd>
+        <dt>권한 만료</dt>
+        <dd>{r.leaseUntil ? time(r.leaseUntil) + " KST" : "—"}</dd>
+        <dt>마지막 정상 응답</dt>
+        <dd>
+          {r.lastConfirmedAt ? time(r.lastConfirmedAt) + " KST" : "기록 없음"}
+        </dd>
+        <dt>재시도 예약</dt>
+        <dd>{r.attempts - 1}회</dd>
+      </dl>
+    </div>
+  );
+}
 function Facts({ r }: { r: Run }) {
+  if (r.runState === "UNKNOWN") return <Gap r={r} />;
   return (
     <div className="facts">
       <div className="opLine">
@@ -780,7 +854,9 @@ export function Explorer({
       {!other && !loadFailed && (
         <NextStep key={e.id} d={d} s={s} e={e} record={r} reload={reload} />
       )}
-      {e.kind === "WEB" ? (
+      {r.runState === "UNKNOWN" ? (
+        <Gap r={r} />
+      ) : e.kind === "WEB" ? (
         <>
           <div className="opPair">
             {[a, ...("diff" in data ? [data.after] : [])].map((x) => (

@@ -24,6 +24,7 @@ export const stale = (e: Endpoint, s: Entry) =>
     (s.automatic && e.minutes ? 2 * e.minutes : 1440) * 60000;
 
 export function verdict(run: Run, goal: number) {
+  if (run.runState === "UNKNOWN") return "미확인";
   if (
     run.failure === "BODY_TOO_LARGE" ||
     (!run.failure && run.complete === false)
@@ -173,6 +174,19 @@ export function advice(
     return {
       title: "아직 확인한 기록이 없습니다",
       action: "경로를 확인하고 한 번 점검하면 결과가 여기에 표시됩니다.",
+    };
+  if (r.runState === "UNKNOWN")
+    return {
+      title: "점검 결과를 확인하지 못했어요",
+      action:
+        (r.lastConfirmedAt
+          ? "마지막 정상 응답은 " + time(r.lastConfirmedAt) + " KST예요. "
+          : "이전 정상 기록이 없어요. ") +
+        "요청이 전달됐을 수 있어 다시 보내지 않았어요. " +
+        (policy.auto
+          ? "다음 예약에서 확인할게요."
+          : "자동 관측이 꺼져 있어요."),
+      wait: true,
     };
   if (stale(e, s))
     return {

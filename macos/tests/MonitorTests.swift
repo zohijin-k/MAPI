@@ -9,12 +9,12 @@ struct MonitorTests {
 
     static func sample(_ failure: String? = "HTTP_ERROR", automatic: Bool = true, service: String = "ACTIVE",
                        allowed: Bool = true, minutes: Int = 15, id: Int = 101, at: String = start,
-                       since: String = start, ms: Int = 235) -> [Reading] {
+                       since: String = start, ms: Int = 235, runState: String? = nil) -> [Reading] {
         let origin = "https://example.org"
         let project = Dashboard.Project(name: "Demo", environment: "Production", origin: origin)
         let route = Dashboard.Route(environment: "Production", origin: origin, path: "/health", kind: "HEALTH", automatic: allowed)
         let run = Dashboard.Run(id: id, ms: ms, at: at, automatic: automatic, failure: failure,
-                                status: failure == "HTTP_ERROR" ? 503 : 200)
+                                status: failure == "HTTP_ERROR" ? 503 : 200, runState: runState)
         let endpoint = Dashboard.Endpoint(id: 7, minutes: minutes, kind: "HEALTH", path: "/health", verified: true,
                                           latest: run, failureSince: failure == nil ? nil : since)
         let entry = Dashboard.Service(project: project, state: service, automatic: true, endpoints: [endpoint])
@@ -28,8 +28,16 @@ struct MonitorTests {
         precondition(sample(allowed: false).isEmpty && sample(minutes: 0).isEmpty)
         precondition(tracker.update(sample(automatic: false)).isEmpty)
         precondition(tracker.update(sample(nil)).isEmpty)
+        let gap = sample(nil, runState: "UNKNOWN")
+        precondition(gap[0].state == .unknown && tracker.update(gap).isEmpty)
         let incident = tracker.update(sample())
         precondition(incident.count == 1 && incident[0].record == 101 && incident[0].body.contains("503"))
+        precondition(tracker.update(sample(nil, id: 102, runState: "UNKNOWN")).isEmpty && tracker.open[7] != nil)
+        var replay = tracker
+        replay.checkpoint(sample(), at: Reading.date(start)!)
+        let missing = HistoryWindow.Item(id: 102, endpoint: 7, at: recovered, automatic: true, failure: nil, runState: "UNKNOWN")
+        precondition(replay.replay(HistoryWindow(items: [missing]), for: sample(nil,id:102,runState:"UNKNOWN"), at: now) == nil)
+        precondition(replay.open[7] != nil && replay.gapNote != nil)
         let stored = try JSONEncoder().encode(tracker)
         precondition(!String(decoding: stored, as: UTF8.self).contains("Demo"))
         tracker = try JSONDecoder().decode(Incidents.self, from: stored)
@@ -112,25 +120,62 @@ struct MonitorTests {
         let app = MenuApp(port: port)
         let (label, menu, signal) = app.makeMenu(dashboard, readings, .authorized, false)
         precondition(label == "MAPI 1" && signal == .failed && signal.color == .systemRed)
+        if #available(macOS 26, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+           !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+            let summary = menu.items[0].view!
+            precondition(summary.subviews.first?.className == "NSGlassEffectView")
+            precondition(summary.frame.width == 254 && summary.frame.height == 62 && menu.items[2].view == nil)
+            print("PASS native glass summary")
+        }
+        func more(_ menu: NSMenu) -> NSMenu { menu.item(withTitle: "더 보기")!.submenu! }
+        func settings(_ menu: NSMenu) -> NSMenu { more(menu).item(withTitle: "설정")!.submenu! }
+        func paths(_ menu: NSMenu) -> [NSMenuItem] { more(menu).item(withTitle: "경로별 상태")!.submenu!.items }
+        func actions(_ menu: NSMenu) -> [String] {
+            menu.items.dropFirst().filter { !$0.isSeparatorItem }.map { $0.title }
+        }
+        let standard = ["모니터 열기", "자동 관측 관리", "더 보기"]
+        precondition(actions(menu) == ["문제 확인 및 해결"] + standard)
+        precondition(menu.items.first?.toolTip == "1개 서비스 확인 필요 · Example · HTTP 503")
+        precondition(menu.item(withTitle: "문제 확인 및 해결")?.representedObject as? Int == 201)
+        precondition(more(menu).item(withTitle: "운영 보고서")?.action != nil)
+        precondition(more(menu).item(withTitle: "자동 관측 일시중지…")?.representedObject as? Bool == true)
+        precondition(settings(menu).item(withTitle: "테스트 알림 보내기")?.action != nil)
+        precondition(actions(app.makeMenu(dashboard, sample(nil), .authorized, false).1) == standard)
         let (two, disabled, _) = app.makeMenu(dashboard, readings + sample(), .denied, false)
-        precondition(two == "MAPI 2" && disabled.items.contains { $0.title.contains("알림 꺼짐") })
+        precondition(two == "MAPI 2" && settings(disabled).items.contains { $0.title.contains("알림 꺼짐") })
+        let problems = disabled.item(withTitle: "문제 확인 및 해결")!.submenu!
+        precondition(problems.items.compactMap { $0.representedObject as? Int } == [201,101])
+        precondition(disabled.items.first?.title == "2개 서비스 확인 필요")
+        let double = MenuStatus(dashboard, sample() + sample(id: 102), starting: false)
+        precondition(double.title == "1개 서비스 확인 필요" && double.detail == "Demo · 2개 경로")
+        let normal = app.makeMenu(dashboard, Array(repeating: sample(nil)[0], count: 17), .authorized, false).1
+        precondition(normal.items.first?.toolTip == "모든 서비스 정상 · 17개 경로 자동 관측 중")
+        precondition(actions(normal) == standard && paths(normal).count == 17)
         precondition(app.makeMenu(dashboard, sample(nil), .authorized, false).0 == "MAPI")
         precondition(app.makeMenu(dashboard, sample(nil, ms: 1500), .authorized, false).0 == "MAPI")
         let paused = Dashboard(paused: true, services: [], routes: [])
-        precondition(app.makeMenu(paused, [], .authorized, false).2 == .inactive)
+        let (pausedLabel, pausedMenu, pausedSignal) = app.makeMenu(paused, [], .authorized, false)
+        precondition(pausedSignal == .inactive && pausedLabel == "MAPI")
+        precondition(pausedMenu.items.first?.title == "자동 관측 일시중지 중")
+        precondition(more(pausedMenu).item(withTitle: "자동 관측 재개…")?.representedObject as? Bool == false)
+        precondition(actions(pausedMenu) == standard)
         precondition(app.makeMenu(dashboard, [], .authorized, false).2 == .inactive)
         precondition(app.makeMenu(dashboard, [pending], .authorized, false).2 == .attention)
         let good = sample(nil)
         let slow = sample(nil, ms: 1500)
+        let warning = app.makeMenu(dashboard, slow, .authorized, false).1
+        precondition(actions(warning) == ["주의 항목 확인"] + standard)
+        precondition(warning.items.first?.toolTip?.contains("지연") == true)
+        precondition(warning.items[2].representedObject as? Int == 101)
         precondition(app.makeMenu(dashboard, good, .authorized, false).2 == .healthy)
         precondition(app.makeMenu(dashboard, good + slow, .authorized, false).2 == .attention)
         precondition(app.makeMenu(dashboard, slow + sample(), .authorized, false).2 == .failed)
         precondition(app.makeMenu(dashboard, sample("BODY_TOO_LARGE"), .authorized, false).2 == .attention)
         precondition(app.makeMenu(dashboard, sample(nil, at: "2026-12-20T01:00:00Z"), .authorized, false).2 == .attention)
         print("PASS status signals, failure priority, stale and inactive states")
-        precondition(menu.items[2].representedObject as? Int == 201 && menu.items[2].title.contains("503"))
-        precondition(menu.items[3].representedObject as? Int == 200 && menu.items[3].image != nil)
-        let rows = [menu.items[2], menu.items[3]]
+        let rows = paths(menu)
+        precondition(rows[0].representedObject as? Int == 201 && rows[0].title.contains("503"))
+        precondition(rows[1].representedObject as? Int == 200 && rows[1].image != nil)
         let stops = rows.map { row -> [NSTextTab] in
             let title = row.attributedTitle!
             precondition(title.string.split(separator: "\t").count == 3)
@@ -142,12 +187,14 @@ struct MonitorTests {
         let longName = String(repeating: "프로젝트", count: 10)
         let long = Reading(name: longName, endpoint: readings[0].endpoint, now: now)
         let (_, wide, _) = app.makeMenu(dashboard, [long], .authorized, false)
-        let longRow = wide.items[2]
+        let longRow = paths(wide)[0]
         precondition(longRow.attributedTitle!.string.contains("…\t상태 API\tHTTP 503"))
         precondition(longRow.toolTip!.contains(longName) && longRow.representedObject as? Int == 201)
         print("PASS shared columns, right-aligned metric, long names, icons")
         let (offline, muted, disconnected) = app.makeMenu(nil, [], .notDetermined, false)
-        precondition(disconnected == .attention && offline.contains("?") && muted.item(withTitle: "알림 켜기…") != nil)
+        precondition(disconnected == .attention && offline.contains("?") && settings(muted).item(withTitle: "알림 켜기…") != nil)
+        precondition(actions(muted) == ["다시 연결"] + standard)
+        precondition(more(muted).item(withTitle: "자동 관측 일시중지…") == nil)
         print("PASS macOS menu", label, menu.items.filter { !$0.isSeparatorItem }.map { $0.title })
         for _ in 0..<3 {
             let result = try? await mock.read()
@@ -155,6 +202,13 @@ struct MonitorTests {
         }
         let page = try await mock.history(since: earlier, through: 210)
         precondition(page.items.count == 1 && page.items[0].id == 201 && !page.truncated)
+        try await mock.setPaused(true)
+        try await mock.setPaused(false)
+        do {
+            try await mock.setPaused(true)
+            preconditionFailure("unexpected success on HTTP failure")
+        } catch {}
+        print("PASS explicit pause and resume on fixture only")
         print("PASS local JSON, status order, HTTP errors, invalid response, redirect rejection")
     }
 }

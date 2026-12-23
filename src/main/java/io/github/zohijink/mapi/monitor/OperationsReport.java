@@ -1,0 +1,118 @@
+package io.github.zohijink.mapi.monitor;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+public class OperationsReport {
+    public record Incident(long id, String name, String kind, String failure, Instant start, Instant end, boolean interrupted) {}
+    public record Action(long id, String name, int firstStatus, Instant at, String result) {}
+    public record Report(Instant since, Instant until, int checks, int unknown, int passed, int partial, int incidents,
+                         int recovered, Long meanRecoverySeconds, List<Incident> recent, List<Action> actions) {}
+
+    private final JdbcTemplate db;
+
+    public OperationsReport(JdbcTemplate db) {
+        this.db = db;
+    }
+
+    // Include one prior definitive outcome per path. A failure continuing across
+    // the window boundary isn't a new incident. Manual checks never close one.
+    private static final String HISTORY = """
+            with period as (
+                select id,endpoint_id,requested_at,run_state,failure,complete,attempts,first_status
+                from observation where automatic and run_state<>'RUNNING' and requested_at between ? and ?
+            ), paths as (
+                select distinct endpoint_id from period
+            )
+            select o.*, p.name, e.kind, prior.failure is not null as continuing
+            from paths t
+            join monitored_endpoint e on e.id=t.endpoint_id
+            join monitored_service s on s.id=e.service_id and s.state<>'DELETED'
+            join monitor_project p on p.id=s.project_id
+            left join lateral (
+                select failure from observation
+                where endpoint_id=t.endpoint_id and automatic and requested_at<?
+                  and (failure is distinct from 'BODY_TOO_LARGE' and (complete or failure is not null))
+                order by requested_at desc,id desc limit 1
+            ) prior on true
+            join period o on o.endpoint_id=t.endpoint_id
+            order by o.endpoint_id,o.requested_at,o.id
+            """;
+
+    @GetMapping("/api/monitor/report")
+    public Report report(@RequestParam(defaultValue="1") int days) {
+        if (days!=1 && days!=7) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        Instant until=Instant.now(), since=until.minus(Duration.ofDays(days));
+        var totals = new Totals();
+        db.query(HISTORY, (RowCallbackHandler) totals::append, Timestamp.from(since),
+                Timestamp.from(until), Timestamp.from(since));
+        return totals.finish(since,until);
+    }
+
+    private static final class Totals {
+        int checks, unknown, passed, partial, recovered, measured;
+        boolean interrupted;
+        long endpoint=-1, seconds;
+        boolean continuing;
+        Incident open;
+        final List<Incident> incidents=new ArrayList<>();
+        final List<Action> actions=new ArrayList<>();
+
+        void append(java.sql.ResultSet row) throws java.sql.SQLException {
+            if (endpoint!=row.getLong("endpoint_id")) {
+                endpoint=row.getLong("endpoint_id");
+                continuing=row.getBoolean("continuing");
+                open=null;
+                interrupted=false;
+            }
+            if ("UNKNOWN".equals(row.getString("run_state"))) {
+                unknown++;
+                if (open!=null) interrupted=true;
+                return;
+            }
+            checks++;
+            String failure=row.getString("failure");
+            Instant at=row.getTimestamp("requested_at").toInstant();
+            long id=row.getLong("id");
+            boolean incomplete="BODY_TOO_LARGE".equals(failure) || (failure==null && !row.getBoolean("complete"));
+            if (row.getInt("attempts")==2) {
+                actions.add(new Action(id,row.getString("name"),row.getInt("first_status"),at,
+                        incomplete ? "PARTIAL" : failure==null ? "OK" : "FAILED"));
+            }
+            if (incomplete) {
+                partial++;
+            } else if (failure==null) {
+                passed++;
+                continuing=false;
+                if (open!=null) {
+                    recovered++;
+                    if (!interrupted) {
+                        measured++;
+                        seconds+=Duration.between(open.start,at).toSeconds();
+                    }
+                    incidents.set(incidents.size()-1,new Incident(open.id,open.name,open.kind,open.failure,open.start,at,interrupted));
+                    interrupted=false;
+                    open=null;
+                }
+            } else if (!continuing && open==null) {
+                open=new Incident(id,row.getString("name"),row.getString("kind"),failure,at,null,false);
+                incidents.add(open);
+            }
+        }
+
+        Report finish(Instant since, Instant until) {
+            return new Report(since,until,checks,unknown,passed,partial,incidents.size(),recovered,
+                    measured==0 ? null : Math.round((double)seconds/measured),
+                    incidents.stream().sorted(Comparator.comparing(Incident::start).reversed()).limit(10).toList(),
+                    actions.stream().sorted(Comparator.comparing(Action::at).reversed()).limit(20).toList());
+        }
+    }
+}

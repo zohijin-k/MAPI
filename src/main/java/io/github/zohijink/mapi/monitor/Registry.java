@@ -28,13 +28,15 @@ public class Registry {
     public record Endpoint(long id, String path, String kind, boolean verified, int minutes,
                            Instant due, Observations.Summary latest, String observationType,
                            int used, String lastFailure, Instant failedAt, Instant failureSince, boolean awaitingAutomatic, Instant automaticFailureSince) {}
-    public record Dashboard(boolean paused, int originLimit, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes, List<String> sourceProbes) {}
+    public record Dashboard(boolean paused, int originLimit, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes, List<String> sourceProbes, List<ProbeWatch.Status> watches) {}
+    private final ProbeWatch watch;
     private final JdbcTemplate db;
     private final MonitorCatalog catalog;
     private final TargetCatalog secrets;
     private final CallBudget budget;
 
-    public Registry(JdbcTemplate db, MonitorCatalog catalog, TargetCatalog secrets, CallBudget budget) {
+    public Registry(JdbcTemplate db, MonitorCatalog catalog, TargetCatalog secrets, CallBudget budget, ProbeWatch watch) {
+        this.watch = watch;
         this.budget = budget;
         this.db = db;
         this.catalog = catalog;
@@ -208,9 +210,9 @@ public class Registry {
                 select o.*, e.id as eid,e.service_id as sid,e.path,e.kind as ekind,e.verified,e.minutes,
                   e.observation_type as etype, greatest(e.due,b.blocked_until) as planned,
                   e.due, case when e.spent_on=(now() at time zone 'Asia/Seoul')::date then e.spent else 0 end as used,
-                  case when s.automatic and e.minutes>0 and not o.automatic and o.failure is null then (
+                  case when s.automatic and e.minutes>0 and o.run_state='COMPLETED' and not o.automatic and o.failure is null then (
                     select prev.failure is not null from observation prev
-                    where prev.endpoint_id=e.id and prev.automatic
+                    where prev.endpoint_id=e.id and prev.run_state='COMPLETED' and prev.automatic
                       and prev.failure is distinct from 'BODY_TOO_LARGE'
                     order by prev.id desc limit 1
                   ) end as awaiting_automatic,
@@ -218,16 +220,16 @@ public class Registry {
                     select first.requested_at from observation first
                     where first.endpoint_id=e.id and first.automatic and first.failure <> 'BODY_TOO_LARGE'
                       and first.id > coalesce((select prev.id from observation prev
-                         where prev.endpoint_id=e.id and prev.automatic and prev.failure is null
+                         where prev.endpoint_id=e.id and prev.run_state='COMPLETED' and prev.automatic and prev.failure is null
                          order by prev.id desc limit 1),0)
                     order by first.id limit 1
                   ) end as automatic_failure_since,
                   f.failure as last_failure,f.requested_at as failed_at,
                   case when o.failure is not null and o.failure <> 'BODY_TOO_LARGE' then (
                     select first.requested_at from observation first
-                    where first.endpoint_id=e.id and first.id > coalesce((
+                    where first.endpoint_id=e.id and first.run_state='COMPLETED' and first.id > coalesce((
                       select prev.id from observation prev where prev.endpoint_id=e.id
-                        and (prev.failure is null or prev.failure='BODY_TOO_LARGE')
+                        and prev.run_state='COMPLETED' and (prev.failure is null or prev.failure='BODY_TOO_LARGE')
                       order by prev.id desc limit 1
                     ),0)
                     order by first.id limit 1
@@ -261,6 +263,6 @@ public class Registry {
                 """,
                 Observations::summary);
         return new Dashboard(db.queryForObject("select paused from monitor_control",Boolean.class),budget.originLimit(),catalog.routes(),services,changes,
-                catalog.routes().stream().filter(catalog::canRecheck).map(MonitorCatalog.Route::origin).toList());
+                catalog.routes().stream().filter(catalog::canRecheck).map(MonitorCatalog.Route::origin).toList(),watch.statuses());
     }
 }

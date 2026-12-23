@@ -2,6 +2,7 @@ package io.github.zohijink.mapi.monitor;
 
 import io.github.zohijink.mapi.analysis.ResponseAnalyzer.Shape;
 import io.github.zohijink.mapi.analysis.ResponseComparison;
+import io.github.zohijink.mapi.service.CallBudget;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
@@ -23,9 +24,15 @@ public class Observations {
     public record Summary(long id, long endpoint, Instant at, boolean automatic, Integer status,
                           String failure, long ms, int bytes, boolean complete, int attempts, Integer firstStatus,
                           Long previous, Boolean changed, boolean scopeChanged, Instant nextDue,
-                          long projectId, String environment, String observationType, String kind) {}
+                          long projectId, String environment, String observationType, String kind,
+                          String runState, Instant reservedAt, Instant leaseUntil, Instant lastConfirmedAt) {}
     public record Detail(Summary run, Shape shape) {}
     public record Comparison(Detail before, Detail after, ResponseComparison.Difference diff) {}
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        Timestamp time = rs.getTimestamp(column);
+        return time == null ? null : time.toInstant();
+    }
 
     static Summary summary(ResultSet rs, int i) throws SQLException {
         return new Summary(rs.getLong("id"), rs.getLong("endpoint_id"), rs.getTimestamp("requested_at").toInstant(),
@@ -34,7 +41,8 @@ public class Observations {
                 rs.getObject("first_status", Integer.class), rs.getObject("previous_id", Long.class),
                 rs.getObject("changed", Boolean.class), rs.getBoolean("scope_changed"),
                 rs.getTimestamp("next_due")==null ? null : rs.getTimestamp("next_due").toInstant(),
-                rs.getLong("project_id"),rs.getString("environment"),rs.getString("observation_type"),rs.getString("kind"));
+                rs.getLong("project_id"),rs.getString("environment"),rs.getString("observation_type"),rs.getString("kind"),
+                rs.getString("run_state"),instant(rs,"reserved_at"),instant(rs,"lease_until"),instant(rs,"last_confirmed_at"));
     }
 
     private Detail detail(ResultSet rs, int i) throws SQLException {
@@ -50,7 +58,7 @@ public class Observations {
     public Comparison compare(long id, long other) {
         var a = get(id);
         var b = get(other);
-        if (id == other || a.run.endpoint != b.run.endpoint)
+        if ("UNKNOWN".equals(a.run.runState) || "UNKNOWN".equals(b.run.runState) || id == other || a.run.endpoint != b.run.endpoint)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var diff = (a.run.failure == null) == (b.run.failure == null)
                 ? ResponseComparison.compareShapes(a.shape,b.shape)
@@ -77,7 +85,8 @@ public class Observations {
         if (from != null) { sql.append(" and requested_at>=?"); params.add(Timestamp.from(from)); }
         if (until != null) { sql.append(" and requested_at<?"); params.add(Timestamp.from(until)); }
         sql.append(switch (result) {
-            case "success" -> " and failure is null";
+            case "success" -> " and run_state='COMPLETED' and failure is null";
+            case "unknown" -> " and run_state='UNKNOWN'";
             case "failure" -> " and failure is not null";
             case "change" -> " and (changed or scope_changed)";
             case "all" -> "";
@@ -91,23 +100,59 @@ public class Observations {
         return new Page(db.query("select o.*" + sql + " limit ? offset ?", Observations::summary, params.toArray()), total);
     }
 
-    long store(Summary s, Shape shape) {
+    // Invoked inside the same transaction as the two budget charges and next due time.
+    long reserve(long endpoint, boolean automatic, CallBudget.Ticket ticket) {
+        return db.queryForObject("""
+                insert into observation(endpoint_id,requested_at,reserved_at,automatic,duration_ms,bytes_read,
+                    complete,attempts,scope_changed,next_due,run_state,lease_owner,lease_until)
+                select e.id,statement_timestamp(),statement_timestamp(),?,0,0,false,1,false,e.due,
+                    'RUNNING',b.owner,b.lease_until
+                from monitored_endpoint e, provider_budget b
+                where e.id=? and b.provider=? and b.owner=? returning id
+                """, Long.class, automatic,endpoint,ticket.provider(),ticket.owner());
+    }
+
+    void retry(long run, CallBudget.Ticket ticket, Integer firstStatus) {
+        requireOwnership(db.update("""
+                update observation o set attempts=2,first_status=?,lease_until=b.lease_until
+                from provider_budget b where o.id=? and o.run_state='RUNNING' and o.attempts=1
+                  and o.lease_until>clock_timestamp() and o.lease_owner=b.owner
+                  and b.provider=? and b.owner=?
+                """,firstStatus,run,ticket.provider(),ticket.owner()));
+    }
+
+    public void expire() {
+        db.update("""
+                update observation set run_state='UNKNOWN'
+                where run_state='RUNNING' and lease_until<=statement_timestamp()
+                """);
+    }
+
+    private void requireOwnership(int count) {
+        if (count!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"점검 실행 권한이 만료되었습니다.");
+    }
+
+    long complete(long run, CallBudget.Ticket ticket, long endpoint, Instant started, Integer status,
+                  String failure, long ms, int bytes, boolean complete, Integer firstStatus,
+                  Instant nextDue, Shape shape) {
         var previous = db.query("""
-                select * from monitor_history where endpoint_id=? and (failure is null)=?
-                order by id desc limit 1
-                """, this::detail, s.endpoint, s.failure == null).stream().findFirst().orElse(null);
+                select * from monitor_history where endpoint_id=? and run_state='COMPLETED'
+                  and (failure is null)=? order by id desc limit 1
+                """, this::detail, endpoint, failure == null).stream().findFirst().orElse(null);
         Shape before = previous == null ? null : previous.shape;
         var diff = ResponseComparison.compareShapes(before,shape);
         Boolean changed = !diff.changes().isEmpty() ? Boolean.TRUE :
                 "COMPLETE".equals(diff.coverage()) ? Boolean.FALSE : null;
         boolean scope = previous != null && (before == null ? shape != null :
                 shape == null || before.truncated()!=shape.truncated());
-        return db.queryForObject("""
-                insert into observation(endpoint_id,requested_at,automatic,status,failure,duration_ms,
-                    bytes_read,complete,shape,attempts,first_status,previous_id,changed,scope_changed,next_due)
-                values(?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?) returning id
-                """, Long.class, s.endpoint, Timestamp.from(s.at), s.automatic, s.status, s.failure, s.ms, s.bytes,
-                s.complete, shape == null ? null : json.writeValueAsString(shape), s.attempts, s.firstStatus,
-                previous == null ? null : previous.run.id, changed, scope, s.nextDue==null ? null : Timestamp.from(s.nextDue));
+        requireOwnership(db.update("""
+                update observation set run_state='COMPLETED',requested_at=?,status=?,failure=?,duration_ms=?,
+                    bytes_read=?,complete=?,shape=?::jsonb,first_status=?,previous_id=?,changed=?,scope_changed=?,next_due=?
+                where id=? and endpoint_id=? and run_state='RUNNING' and lease_owner=? and lease_until>clock_timestamp()
+                """,Timestamp.from(started),status,failure,ms,bytes,complete,
+                shape == null ? null : json.writeValueAsString(shape),firstStatus,
+                previous == null ? null : previous.run.id,changed,scope,nextDue==null ? null : Timestamp.from(nextDue),
+                run,endpoint,ticket.owner()));
+        return run;
     }
 }

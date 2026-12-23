@@ -17,9 +17,17 @@ project = dict(name="Example", environment="Production", origin=origin)
 service = dict(project=project, state="ACTIVE", automatic=True, endpoints=endpoints)
 dashboard = dict(paused=False, routes=routes, services=[service])
 calls = []
+controls = []
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_PUT(self):
+        assert self.path == "/api/monitor/automation"
+        assert self.headers["Content-Type"] == "application/json"
+        controls.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(204 if len(controls) <= 2 else 503)
+        self.end_headers()
+
     def do_GET(self):
         calls.append(self.path)
         step = len(calls)
@@ -40,3 +48,4 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
     server.shutdown()
 assert calls[:4] == ["/api/monitor"] * 4 and len(calls)==5, calls
 assert calls[4].startswith("/api/monitor/history?") and "maxId=210" in calls[4]
+assert controls == [{"paused": True}, {"paused": False}, {"paused": True}]

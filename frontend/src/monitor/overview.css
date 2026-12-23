@@ -161,17 +161,32 @@
     margin-left: 0;
   }
 }
+.shell .boardPage > .opHead .opActions,
+.shell .boardPage > .opHead .boardControl {
+  gap: 8px;
+}
+.shell .boardPage > .opHead .boardControl button,
+.shell .boardPage > .opHead .opActions > button {
+  min-height: 48px;
+  margin: 0;
+}
+.shell .boardPage > .opHead .refreshButton {
+  width: 48px;
+}
+@media (max-width: 979px) {
+  .boardPage .projectTotal {
+    display: none;
+  }
+}
 .overviewSlot {
-  --strip: 60px;
   flex: 1;
   min-height: 0;
   container-type: inline-size;
 }
 .trafficBoard {
-  background: var(--page);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 .trafficNav,
 .trafficBoard footer,
@@ -179,49 +194,50 @@
 .boardExtras {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 .trafficNav,
 .trafficBoard footer {
-  height: var(--strip);
+  min-height: 48px;
   justify-content: space-between;
-  padding-inline: 28px;
   color: var(--muted);
   font-size: 14px;
 }
-.trafficNav {
-  border-bottom: 1px solid var(--line);
-}
 .trafficTabs {
-  gap: 24px;
+  gap: 8px;
+  padding-inline-end: 8px;
   overflow-x: auto;
   scrollbar-width: thin;
 }
 .ops .trafficBoard .trafficTabs button {
-  height: var(--strip);
-  --control-height: 0px;
+  position: relative;
+  --control-height: 48px;
   border: none;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: none;
   padding: 0;
-  font-weight: 550;
+  font-weight: 600;
   font-size: 15px;
   flex: none;
-  gap: 6px;
+  gap: 8px;
   color: var(--muted);
+}
+.ops .trafficBoard .trafficTabs button:not(:last-of-type) {
+  padding-right: 16px;
 }
 .trafficTabs button span {
   font-size: 0.88em;
+  font-weight: 550;
+  color: var(--muted);
 }
 .trafficTabs button:focus-visible,
 .traffic:focus-visible {
   outline-offset: -3px;
 }
 .ops .trafficBoard .trafficTabs button[aria-pressed="true"] {
-  border-bottom-color: var(--brand);
-  font-weight: 650;
-  color: var(--brand);
+  font-weight: 700;
+  color: var(--ink);
 }
 .ops .trafficBoard .trafficTabs button:hover {
   background: transparent;
@@ -229,156 +245,257 @@
 }
 .trafficTabs :is(.hasFailure, .hasWarning):after {
   content: "";
-  width: 7px;
-  height: 7px;
+  position: absolute;
+  top: calc(50% - 11px);
+  right: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #f35268;
+  background: var(--error);
+}
+.trafficTabs :is(.hasFailure, .hasWarning):last-of-type::after {
+  right: -8px;
 }
 .trafficTabs .hasWarning:after {
-  background: var(--amber);
+  background: #e89b1b;
 }
-.checkFacts {
-  grid-template-columns: 1fr;
-  gap: 7px;
-  margin: 14px 0;
-  font-size: 14px;
-}
-.checkFacts div {
-  display: grid;
-  grid-template-columns: 6em 1fr;
-}
-.checkFacts dt {
-  color: var(--muted);
-}
-.checkFacts dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
+/* Light positions align down the whole column, including the last page. */
 .trafficGrid {
   display: grid;
-  grid-template-columns: repeat(
-    var(--occupied),
-    calc((100% + 1px) / var(--columns) - 1px)
-  );
-  grid-auto-rows: var(--cell);
-  justify-content: start;
-  gap: 1px;
-  background: color-mix(in srgb, var(--page) 42%, var(--subtle));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 8px;
 }
 .ops .trafficBoard button.traffic {
-  display: flex;
-  flex-direction: column;
+  --inset: 16px;
+  --signal-track: calc(
+    (var(--cell) - 2 * var(--inset) - 2px - 3.625rem - 16px) / 3
+  );
+  --lamp-row: min(44px, var(--signal-track));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 2.5rem 1.125rem 1fr;
+  align-items: center;
+  gap: 8px;
+  height: var(--cell);
+  padding: var(--inset);
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--line);
+  background: var(--page);
+  text-align: left;
+  transition: border-color 160ms;
+}
+.ops .trafficBoard button.traffic:hover {
+  background: var(--page);
+  border-color: var(--input-edge);
+}
+.projectLabel {
+  display: grid;
+  align-items: end;
+  align-self: stretch;
   min-width: 0;
-  gap: clamp(9px, var(--cell) * 0.063, 26px);
-  border: none;
-  border-radius: 0;
-  box-shadow: 0 0 0 1px var(--line);
-  padding: 0;
-  --diameter: clamp(24px, var(--cell) * 0.158, 52px);
+  position: relative;
+  padding-right: 16px;
+  font-size: 1.0625rem;
 }
 .traffic strong {
-  display: block;
-  max-width: 100%;
-  padding: 0 8px;
-  font-size: clamp(19px, 1.6vw, 23px);
-  font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  line-height: 1.21;
   overflow: hidden;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
-.traffic strong:lang(en) {
-  letter-spacing: -0.018em;
-}
-.housing {
-  display: grid;
-  gap: calc(var(--diameter) * 0.15);
-  padding: calc(var(--diameter) * 0.195);
-  border: 1px solid #36373e;
-  border-radius: 42px;
-  background: #24252b;
-}
-.housing span {
-  width: var(--diameter);
-  height: var(--diameter);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: calc(var(--diameter) * 0.34);
-  font-weight: 750;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  color: #12161a;
-  white-space: nowrap;
-}
-.housing .longest {
-  font-size: calc(var(--diameter) * 0.215);
-}
-.housing .long {
-  font-size: calc(var(--diameter) * 0.27);
-}
-[data-theme="dark"] .housing {
-  background: #0c0d11;
-  border-color: #34363e;
-}
-.housing [data-tone="off"],
-.lightKey [data-tone="off"]::before {
-  background: #45464b;
-  color: #dedee2;
-}
-.housing [data-tone="ok"],
-.lightKey [data-tone="ok"]::before {
-  background: #59d989;
-}
-.housing [data-tone="warn"],
-.lightKey [data-tone="warn"]::before {
-  background: #ffcb41;
-}
-.housing [data-tone="bad"],
-.lightKey [data-tone="bad"]::before {
-  background: #ff6575;
-}
-.traffic[data-state="주의"] .reading {
-  color: #885609;
-  font-weight: 650;
-}
-[data-theme="dark"] .traffic[data-state="주의"] .reading {
-  color: #ffd467;
+.traffic .family {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0;
+  margin-bottom: 2px;
 }
 .traffic .reading {
-  font-size: clamp(16px, 1.3vw, 19px);
-  font-weight: 550;
-  line-height: 1.15;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
   color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.ops .traffic[data-state="실패"] {
-  color: var(--error);
-  background: color-mix(in srgb, var(--error-bg) 42%, var(--page));
-}
-.ops .traffic[data-state="실패"]:hover {
-  background: var(--error-bg);
+.traffic .reading small {
+  font-size: inherit;
 }
 .traffic[data-state="실패"] .reading {
   color: var(--error);
   font-weight: 650;
 }
+.traffic:is([data-state="지연"], [data-state="주의"]) .reading {
+  color: var(--amber);
+  font-weight: 650;
+}
+.projectLabel::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  color: var(--muted);
+  transform: rotate(45deg);
+  position: absolute;
+  right: 2px;
+  bottom: 0.42em;
+}
+.traffic .housing {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  position: relative;
+  align-self: center;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+}
+.traffic .housing::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--lamp-row);
+  background: #242528;
+  border-radius: 99px;
+}
+.traffic .housing span {
+  display: flex;
+  align-items: center;
+  height: var(--lamp-row);
+  justify-content: flex-end;
+}
+.traffic .housing span::before {
+  content: "";
+  position: absolute;
+  width: calc(var(--lamp-row) * 0.75);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  left: calc(var(--lamp-row) * 0.125);
+}
+.traffic .housing span::after {
+  content: attr(data-unit);
+  white-space: pre;
+}
+.traffic .housing span[data-tone="warn"] {
+  color: var(--amber);
+  font-weight: 650;
+}
+.traffic .housing span[data-tone="bad"] {
+  color: var(--error);
+  font-weight: 650;
+}
+.traffic .housing span[data-tone="off"] {
+  color: var(--muted);
+}
+.traffic .housing b {
+  align-self: center;
+  padding-left: calc(var(--lamp-row) + 16px);
+  font-weight: 400;
+  color: var(--muted);
+}
+.miniSignal [data-tone="off"],
+.signalExample [data-tone="off"],
+.traffic .housing [data-tone="off"]::before,
+.lightKey [data-tone="off"]::before {
+  background: #8b8e98;
+}
+.miniSignal [data-tone="ok"],
+.signalExample [data-tone="ok"],
+.traffic .housing [data-tone="ok"]::before,
+.lightKey [data-tone="ok"]::before {
+  background: #52cd87;
+}
+.miniSignal [data-tone="warn"],
+.signalExample [data-tone="warn"],
+.traffic .housing [data-tone="warn"]::before,
+.lightKey [data-tone="warn"]::before {
+  background: #ffcb32;
+}
+.miniSignal [data-tone="bad"],
+.signalExample [data-tone="bad"],
+.traffic .housing [data-tone="bad"]::before,
+.lightKey [data-tone="bad"]::before {
+  background: #ff5259;
+}
+.traffic:is([data-state="미확인"], [data-state="일시중지"]) .housing::before {
+  background: var(--line);
+}
+/* Keep the light itself readable, including when the window is short. */
+.traffic .housing :is([data-tone="bad"], [data-tone="warn"])::before {
+  box-shadow: 0 0 0 min(2px, var(--lamp-row) * 0.055) #ffffffc9;
+}
+.ops .trafficGrid[data-compact="true"] button.traffic {
+  --inset: 8px;
+  --lamp-row: min(40px, calc((var(--cell) - 26px - 1.5rem) / 3));
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1.5rem auto;
+}
+.trafficGrid[data-compact="true"] .projectLabel {
+  padding: 0;
+  align-items: center;
+}
+.trafficGrid[data-compact="true"] .projectLabel::after,
+.trafficGrid[data-compact="true"] .reading small {
+  display: none;
+}
+.trafficGrid[data-compact="true"] strong {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.trafficGrid[data-compact="true"] .housing {
+  grid-column: 1/-1;
+}
+@container (max-width: 650px) {
+  .ops .trafficBoard button.traffic {
+    --inset: 8px;
+  }
+  .traffic .reading small {
+    display: none;
+  }
+  .traffic .housing b {
+    padding-left: calc(var(--lamp-row) + 8px);
+  }
+  .traffic .reading {
+    font-size: 0.75rem;
+  }
+  .trafficGrid[data-compact="true"] .projectLabel {
+    font-size: 0.875rem;
+  }
+  .traffic .housing {
+    font-size: 0.8125rem;
+  }
+  .ops .trafficGrid[data-compact="true"][data-short="false"] button.traffic {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1.125rem 1rem 1fr;
+    --lamp-row: calc((var(--cell) - 34px - 2.125rem) / 3);
+  }
+}
 .trafficBoard footer {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
-  border-top: 1px solid var(--line);
 }
 .trafficBoard footer nav {
   grid-column: 2;
 }
 .ops .trafficBoard footer button {
-  --control-height: 34px;
+  --control-height: 48px;
   font-size: 13px;
-  padding: 4px 10px;
+  padding: 8px;
 }
 .ops .trafficBoard .pager button {
   padding: 0;
-  width: 34px;
+  width: 48px;
 }
 .boardExtras {
   grid-column: 3;
@@ -397,13 +514,13 @@
   background: var(--page);
   color: var(--ink);
   border: 1px solid var(--line-strong);
-  border-radius: 16px;
+  border-radius: var(--radius-dialog);
   box-shadow: var(--menu-shadow);
   overflow: auto;
 }
 .overviewDetail::backdrop,
 #recentChanges::backdrop {
-  background: #15132755;
+  background: #00000042;
 }
 .overviewDetail h2,
 #recentChanges h2 {
@@ -432,105 +549,51 @@
 #recentChanges {
   width: min(720px, 100vw - 26px);
 }
-@media (max-height: 790px) {
-  .overviewSlot {
-    --strip: 54px;
-  }
-  .ops .boardPage {
-    padding-bottom: 16px;
-  }
-}
-@media (max-width: 900px) {
-  .overviewSlot {
-    --strip: 52px;
-  }
-  .trafficNav,
-  .trafficBoard footer {
-    padding-inline: 16px;
-  }
-  .trafficTabs {
-    gap: 16px;
-  }
-  .traffic strong {
-    font-size: 18px;
-  }
-}
 @container (max-width:650px) {
-  .trafficNav,
-  .trafficBoard footer {
-    padding-inline: 10px;
-    gap: 5px;
+  .trafficNav {
+    flex-direction: column;
+    align-items: stretch;
   }
   .trafficTabs {
-    gap: 14px;
+    justify-content: space-between;
   }
   .ops .trafficBoard .trafficTabs button {
     font-size: 13px;
-    gap: 4px;
+    gap: 8px;
   }
-  .traffic strong {
-    font-size: 16px;
+  .ops .trafficBoard .trafficTabs button:not(:last-of-type) {
+    padding-right: 8px;
   }
-  .traffic .reading {
-    font-size: 14px;
+  .trafficTabs :is(.hasWarning, .hasFailure)::after {
+    right: 0;
   }
-  .ops .trafficBoard button.traffic {
-    --diameter: clamp(21px, var(--cell) * 0.145, 38px);
+  .projectLabel {
+    font-size: 0.9375rem;
   }
   .trafficBoard footer {
     display: flex;
     font-size: 12px;
   }
   .trafficBoard footer .pager {
-    gap: 10px;
+    gap: 8px;
   }
   .ops .trafficBoard footer button {
     font-size: 12px;
-    padding-inline: 6px;
-    --control-height: 29px;
   }
-  .ops .trafficBoard .pager button {
-    width: 30px;
-  }
-  .boardExtras {
-    gap: 4px;
-  }
-  .boardExtras:empty {
-    display: none;
-  }
+  .boardExtras:empty,
   .trafficBoard footer:has(.pager):has(.boardExtras button) .boardRange {
     display: none;
-  }
-}
-@container (max-width:650px) {
-  .trafficNav {
-    flex-direction: column;
-    gap: 0;
-  }
-  .trafficTabs {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .ops .trafficBoard .trafficTabs button {
-    height: calc(var(--strip) - 20px);
-  }
-  .trafficNav {
-    height: calc(var(--strip) + 26px);
   }
   @media (max-height: 495px) {
     .trafficNav {
       flex-direction: row;
-      height: var(--strip);
     }
-    .ops .trafficBoard .trafficTabs button {
-      height: var(--strip);
+    .trafficTabs {
+      flex: 1;
     }
   }
 }
 @container (max-width:480px) {
-  .trafficTabs {
-    gap: 10px;
-  }
   .ops .trafficBoard .trafficTabs button {
     font-size: 12px;
   }
@@ -544,54 +607,34 @@
     display: none;
   }
 }
-@container (max-width:280px) {
-  .traffic strong {
-    font-size: 14px;
-  }
-  .trafficTabs {
-    gap: 6px;
-  }
-  .ops .trafficBoard .trafficTabs button {
-    gap: 2px;
-  }
-  .trafficTabs :is(.hasFailure, .hasWarning):after {
-    width: 5px;
-    height: 5px;
-  }
-}
 @media (max-height: 495px) {
-  .overviewSlot {
-    --strip: 38px;
-  }
-  .ops .boardPage {
-    padding-block: 6px;
-    gap: 6px;
-  }
-  .boardPage .opHead h1 {
-    font-size: 20px;
-  }
-  .boardPage .opHead p {
-    font-size: 12px;
-    margin-top: 0;
-  }
-  .ops .boardPage .opActions > :is(button, .button) {
-    min-height: 34px;
-    padding-block: 0;
-  }
-  .ops .trafficBoard button.traffic {
-    /* Reserve room for the label and timing when the stale-data alert is visible. */
-    --diameter: clamp(10px, calc((var(--cell) - 50px) / 3.7), 21px);
-    gap: 4px;
-  }
   .traffic strong,
   .traffic .reading {
-    font-size: 14px;
-  }
-  .ops .trafficBoard footer button {
-    --control-height: 28px;
+    font-size: 12px;
   }
 }
-
+@container (min-width:420px) {
+  /* With very little height, use the full height of the card for the lights. */
+  .ops .trafficGrid[data-short="true"] button.traffic {
+    --lamp-row: calc((var(--cell) - 18px) / 3);
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 1fr 1fr;
+  }
+  .trafficGrid[data-short="true"] .projectLabel {
+    align-items: end;
+  }
+  .trafficGrid[data-short="true"] .reading {
+    align-self: start;
+  }
+  .trafficGrid[data-short="true"] .housing {
+    grid-area: 1/2/3/3;
+    font-size: 0.75rem;
+    column-gap: 8px;
+  }
+  .trafficGrid[data-short="true"] .housing b {
+    padding-left: calc(var(--lamp-row) + 8px);
+  }
+}
 .recentTime {
   white-space: nowrap;
 }
@@ -723,7 +766,7 @@
   display: grid;
   grid-template-columns: auto auto;
   column-gap: 15px;
-  row-gap: 3px;
+  row-gap: 0;
   padding: 0;
   border: none;
   background: transparent;
@@ -734,7 +777,7 @@
   text-align: left;
   white-space: nowrap;
   flex: none;
-  --control-height: 0px;
+  --control-height: 48px;
 }
 .signalKey:focus-visible {
   outline-offset: -2px;
@@ -776,7 +819,7 @@
 }
 .keyHelp {
   grid-column: 2;
-  grid-row: 1/3;
+  grid-row: 1;
   gap: 6px;
   color: var(--brand);
   border-left: 1px solid var(--line);
@@ -809,21 +852,42 @@
   color: var(--muted);
 }
 .signalExample {
-  --diameter: 40px;
+  --diameter: 14px;
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 16px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
   margin: 16px 0;
   padding: 14px;
   border-radius: 12px;
   background: var(--subtle);
 }
 .signalExample .housing {
+  display: grid;
+  border-radius: 42px;
+  background: #29292c;
+  padding-inline: 5px;
   align-self: center;
   gap: 0;
   height: 100%;
   grid-template-rows: repeat(3, 1fr);
   place-items: center;
+}
+.signalExample .housing span {
+  width: var(--diameter);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.signalExample dt {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+.signalExample dt b {
+  color: var(--ink);
+}
+.signalExample dt b[data-delayed] {
+  color: var(--amber);
 }
 .signalExample dl {
   grid-template-columns: minmax(0, 1fr);
@@ -885,9 +949,6 @@
   .signalKey .keyHelp span {
     display: none;
   }
-  .trafficTabs {
-    gap: 12px;
-  }
   .ops .trafficBoard .trafficTabs button {
     font-size: 13px;
     gap: 3px;
@@ -898,8 +959,7 @@
     width: 100%;
     grid-template-columns: 1fr auto;
     font-size: 11px;
-    row-gap: 2px;
-    height: 44px;
+    min-height: 48px;
     align-content: center;
   }
   .signalKey .lightKey span {
@@ -913,17 +973,27 @@
     font-size: 12px;
   }
 }
+@container (max-width:350px) {
+  .signalKey #signal-colors b {
+    display: none;
+  }
+  .ops .trafficGrid[data-compact="false"] button.traffic {
+    --lamp-row: min(32px, var(--signal-track));
+  }
+  .traffic .housing {
+    font-size: 0.75rem;
+  }
+}
 @container (max-width:380px) {
   .ops .trafficNav .signalKey {
     column-gap: 4px;
     letter-spacing: -0.02em;
   }
-  .signalKey #signal-colors b,
   .keyHelp span {
     display: none;
   }
   .signalExample {
-    --diameter: 32px;
+    --diameter: 12px;
     gap: 9px;
     padding: 9px;
   }
@@ -935,11 +1005,315 @@
 @media (max-height: 495px) {
   .ops .trafficNav .signalKey {
     width: auto;
-    height: 32px;
+    min-height: 48px;
     display: flex;
   }
   .signalKey #signal-order,
   .signalKey #signal-colors {
     display: none;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops .trafficBoard button.traffic {
+    transition: none;
+  }
+}
+
+.statusCount {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  grid-column: 1/3;
+}
+.statusCount span {
+  white-space: nowrap;
+}
+.statusCount b {
+  font-variant-numeric: tabular-nums;
+}
+.statusCount [data-state="정상"] {
+  color: var(--ok);
+}
+.statusCount :is([data-state="주의"], [data-state="지연"]) {
+  color: var(--amber);
+}
+.statusCount [data-state="실패"] {
+  color: var(--error);
+}
+@container (max-width: 650px) {
+  .statusCount {
+    font-size: 12px;
+    gap: 7px;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .statusCount:has(span:nth-child(3)) + .boardExtras .recentTime {
+    display: none;
+  }
+}
+@media (min-width: 980px) {
+  .boardPage .boardControl .projectTotal {
+    padding-right: 16px;
+    border-right: 1px solid var(--line-strong);
+  }
+  .ops .boardPage .boardControl > .reportToggle {
+    min-height: 48px;
+    margin-left: 0;
+    padding: 8px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--page);
+  }
+  .ops .boardPage .boardControl > .reportToggle:hover:enabled {
+    background: var(--page);
+    text-decoration: none;
+  }
+}
+.ops .reportToggle svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2;
+}
+@media (max-width: 979px) {
+  .ops .reportToggle svg {
+    display: none;
+  }
+}
+
+.trafficBoard footer:has(.pager) .statusCount {
+  display: none;
+}
+@container (min-width: 920px) {
+  .trafficBoard footer:has(.pager) .statusCount {
+    display: flex;
+    grid-column: 1;
+    gap: 10px;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .trafficBoard .boardRange {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (min-height: 540px) {
+  .ops .opHead .boardControl button {
+    min-height: 48px;
+  }
+}
+
+/* Keep the order of the miniature and the three labelled readings identical. */
+.readingDetail {
+  padding: clamp(16px, 4vw, 26px);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  line-break: strict;
+  overscroll-behavior: contain;
+}
+.readingHeader {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+}
+.readingHeader .closeButton {
+  align-self: start;
+  margin: -6px -6px 0 0;
+}
+.readingHeader h2 {
+  margin: 2px 0 0;
+  font-size: 1.375rem;
+}
+.readingHeader p,
+.readingDetail > code,
+.readingState {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 0;
+}
+.readingDetail > code {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 12px 0 14px;
+  word-break: break-all;
+}
+.miniSignal {
+  display: grid;
+  gap: 3px;
+  padding: 4px;
+  background: #262629;
+  border-radius: 20px;
+}
+.miniSignal i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+.readingState {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.readingState time {
+  margin-left: auto;
+  font-size: 0.8125rem;
+}
+.readingState b {
+  font-size: 1rem;
+}
+.readingState [data-state="정상"] {
+  color: var(--ok);
+}
+.readingState [data-state="실패"],
+.checkFacts [data-tone="bad"] dd {
+  color: var(--error);
+}
+.readingState :is([data-state="주의"], [data-state="지연"]),
+.checkFacts [data-tone="warn"] dd {
+  color: var(--amber);
+}
+.readingDetail > .guide {
+  margin: 10px 0 16px;
+  border-radius: 14px;
+  background: var(--subtle);
+}
+.readingDetail .guide p {
+  line-height: 1.6;
+}
+.guide .checkOutcome:empty,
+.guide .checkOutcome:has(.visuallyHidden) {
+  margin: 0;
+}
+.guide .quickCheck .primary {
+  min-inline-size: 8.5em;
+}
+.guide .quickCheck .primary[aria-busy="true"] {
+  cursor: wait;
+}
+.readingDetail .trail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(4.75rem, 100%), 1fr));
+  gap: 6px;
+  margin: 14px 0 10px;
+}
+.readingDetail .trail a {
+  grid-column: 1/-1;
+  justify-self: start;
+  font-size: 0.8125rem;
+}
+.readingDetail .trail span {
+  text-align: center;
+  line-height: 1.35;
+  padding: 6px 2px;
+  border-radius: 8px;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+}
+
+.readingDetail .guide small {
+  font-size: 0.8125rem;
+}
+.checkFacts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+}
+.checkFacts div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding-block: 8px;
+}
+.checkFacts dd span {
+  white-space: nowrap;
+}
+.checkFacts div + div {
+  border-top: 1px solid var(--line);
+}
+.checkFacts dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+.readingDetail .opActions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8em, 100%), 1fr));
+  margin-top: 16px;
+}
+.ops .readingDetail .opActions a {
+  min-height: 44px;
+}
+.readingDetail .opActions a:last-child {
+  background: var(--active);
+  color: var(--brand);
+  border-color: transparent;
+}
+.readingDetail .opActions a:hover {
+  border-color: var(--brand);
+}
+@media (max-width: 500px) {
+  .readingDetail {
+    width: calc(100vw - 20px);
+    max-height: calc(100dvh - 20px);
+    padding: 16px;
+    border-radius: 22px;
+  }
+  .readingHeader {
+    gap: 10px;
+  }
+  .readingHeader h2 {
+    font-size: 1.25rem;
+  }
+  .readingHeader .closeButton {
+    --control-height: 44px;
+  }
+  .readingDetail .opActions {
+    margin-top: 12px;
+  }
+  .readingDetail .trail {
+    display: flex;
+    gap: 4px;
+  }
+  .readingDetail .trail a {
+    flex-basis: 100%;
+  }
+  .readingDetail .trail span {
+    flex: 1;
+    font-size: 0.75rem;
+    padding-inline: 3px;
+  }
+  .readingDetail .checkFacts div {
+    gap: 6px;
+  }
+  .readingDetail .quickCheck .primary {
+    min-height: 44px;
+  }
+  .readingDetail .guide {
+    border-radius: 12px;
+  }
+}
+
+.ops .diagnosisRows {
+  list-style: none;
+  padding: 0;
+  max-height: min(45dvh, 380px);
+  overflow: auto;
+}
+.ops .diagnosisRows li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.ops .diagnosisRows b {
+  font-weight: 500;
 }

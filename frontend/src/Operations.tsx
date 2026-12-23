@@ -1,3 +1,5 @@
+import { Selection } from "./Selection";
+import { useViewState } from "./navigation";
 import {
   useEffect,
   useLayoutEffect,
@@ -5,11 +7,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { switchView } from "./transition";
+import { switchTheme } from "./transition";
 import { Dialog, Icon, RecordPager } from "./Records";
 import { request, time } from "./model";
 import { PageHeader, Wait, useCapacity } from "./shared";
 import { History, Explorer } from "./monitor/History";
+import { ReportButton } from "./monitor/Report";
+import { Diagnosis } from "./monitor/Diagnosis";
 import { Overview } from "./monitor/Overview";
 import { categories, stale, policyFor } from "./monitor/guidance";
 import type { Data, Endpoint, Entry } from "./monitor/types";
@@ -38,21 +42,25 @@ type Action = (
 const links = [
   {
     route: "overview",
+    icon: "Overview",
     label: "모니터",
     compact: "모니터",
   },
   {
     route: "services",
+    icon: "Services",
     label: "프로젝트 관리",
     compact: "관리",
   },
   {
     route: "test",
+    icon: "Test",
     label: "API 테스트",
     compact: "API",
   },
 ];
-export function Rail({ page }: { page: string }) {
+export function Rail({ current }: { current: string }) {
+  const page = current.split("/")[0];
   const section = [
     "overview",
     "observations",
@@ -63,76 +71,116 @@ export function Rail({ page }: { page: string }) {
     : ["services", "register", "service"].includes(page)
       ? "services"
       : "test";
+  const paths = useRef(new Map<string, string>());
+  const [leaving, leave] = useState("");
+  useLayoutEffect(() => {
+    // Modal editors and registration forms are transient destinations.
+    if (!["register", "new", "edit"].includes(page))
+      paths.current.set(section, current);
+  }, [current, page, section]);
   const [dark, set] = useState(
     document.documentElement.dataset.theme === "dark",
   );
-  const menu = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const nav = menu.current;
-    const active = nav?.querySelector("a[aria-current]");
-    if (!nav || !active) return;
-
-    const align = (animate: boolean) => {
-      const label = [...active.querySelectorAll("span")].find(
-        (span) => span.getClientRects().length,
-      );
-      if (!label) return;
-      const item = label.getBoundingClientRect();
-      const x = item.left - nav.getBoundingClientRect().left - nav.clientLeft;
-      const style = nav.style;
-      if (
-        style.getPropertyValue("--underline-x") === x + "px" &&
-        style.getPropertyValue("--underline-width") === item.width + "px"
-      )
-        return;
-      style.setProperty("--slide-time", animate ? "300ms" : "0ms");
-      style.setProperty("--underline-x", x + "px");
-      style.setProperty("--underline-width", item.width + "px");
-    };
-
-    align(nav.style.getPropertyValue("--underline-x") !== "");
-    const observer = new ResizeObserver(() => align(false));
-    observer.observe(nav);
-    nav.querySelectorAll("span").forEach((span) => observer.observe(span));
-    return () => observer.disconnect();
-  }, [section]);
   return (
-    <header className="rail">
-      <a className="opsLogo" href="#overview">
-        <picture>
-          <source media="(max-width: 740px)" srcSet={mark} />
-          <img src={wordmark} alt="MAPI" />
-        </picture>
-      </a>
-      <nav ref={menu} aria-label="주 메뉴">
-        {links.map(({ route, label, compact }) => (
-          <a
-            key={route}
-            aria-label={label}
-            title={label}
-            data-compact={compact}
-            href={"#" + route}
-            aria-current={section === route ? "page" : undefined}
-          >
-            <span className="fullLabel">{label}</span>
-            <span className="compactLabel">{compact}</span>
-          </a>
-        ))}
-      </nav>
-      <button
-        aria-label={dark ? "라이트 모드" : "다크 모드"}
-        onClick={() => {
-          const t = dark ? "light" : "dark";
-          localStorage.setItem("mapiTheme", t);
-          switchView(() => {
-            document.documentElement.dataset.theme = t;
-            set(!dark);
-          });
+    <>
+      <header
+        className="rail"
+        onClickCapture={(event) => {
+          if (
+            event.button ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return;
+          const link = (event.target as Element).closest("a");
+          if (!link) return;
+          if (link.getAttribute("aria-current")) {
+            const panel = document.querySelector(".workspacePanel");
+            if (window.scrollY > 0 || (panel && panel.scrollTop > 0)) {
+              event.preventDefault();
+              panel?.scrollTo(0, 0);
+              window.scrollTo(0, 0);
+              return;
+            }
+          }
+          if (
+            link.hash !== location.hash &&
+            document.querySelector("main form[data-edited]")
+          ) {
+            event.preventDefault();
+            leave(link.hash);
+          }
         }}
       >
-        <Icon name={dark ? "light" : "dark"} />
-      </button>
-    </header>
+        <a className="opsLogo" href="#overview">
+          <picture>
+            <source media="(max-width: 740px)" srcSet={mark} />
+            <img src={wordmark} alt="MAPI" />
+          </picture>
+        </a>
+        <nav aria-label="주 메뉴">
+          <Selection capsule />
+          {links.map(({ route, label, compact, icon }) => (
+            <a
+              key={route}
+              aria-label={label}
+              title={label}
+              data-compact={compact}
+              href={
+                "#" +
+                (route === section
+                  ? route
+                  : (paths.current.get(route) ?? route))
+              }
+              aria-current={section === route ? "page" : undefined}
+            >
+              <span className="fullLabel">
+                <Icon name={icon} />
+                {label}
+              </span>
+              <span className="compactLabel">{compact}</span>
+            </a>
+          ))}
+        </nav>
+        <button
+          aria-label={dark ? "라이트 모드" : "다크 모드"}
+          onClick={() => {
+            const t = dark ? "light" : "dark";
+            localStorage.setItem("mapiTheme", t);
+            switchTheme(() => {
+              document.documentElement.dataset.theme = t;
+              set(!dark);
+            });
+          }}
+        >
+          <Icon name={dark ? "light" : "dark"} />
+        </button>
+      </header>
+      {leaving && (
+        <Dialog
+          title="작성 중인 내용을 지울까요?"
+          busy={false}
+          close={() => leave("")}
+        >
+          <p>지금 이동하면 저장하지 않은 변경 사항이 사라져요.</p>
+          <div className="opActions">
+            <button
+              onClick={() => {
+                location.hash = leaving;
+                leave("");
+              }}
+            >
+              저장하지 않고 이동
+            </button>
+            <button className="primary" onClick={() => leave("")}>
+              계속 작성
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
 document.documentElement.dataset.theme =
@@ -199,17 +247,62 @@ function Schedule({
     </section>
   );
 }
+// A refresh reads the local snapshot. The checkmark confirms this read,
+// not the health of any of the monitored services.
+function SnapshotRefresh({ reload }: { reload: () => Promise<boolean> }) {
+  const [phase, set] = useState<"idle" | "loading" | "done">("idle");
+  const running = useRef(false);
+  useEffect(() => {
+    if (phase !== "done") return;
+    const timer = setTimeout(() => set("idle"), 1500);
+    return () => clearTimeout(timer);
+  }, [phase]);
+  async function refresh() {
+    if (running.current) return;
+    running.current = true;
+    set("loading");
+    try {
+      set((await reload()) ? "done" : "idle");
+    } finally {
+      running.current = false;
+    }
+  }
+  const message =
+    phase === "loading"
+      ? "목록을 새로고치는 중"
+      : phase === "done"
+        ? "목록을 새로고쳤어요"
+        : "";
+  return (
+    <button
+      className="refreshButton"
+      aria-label="목록 새로고침"
+      aria-disabled={phase === "loading"}
+      data-phase={phase}
+      onClick={refresh}
+      title={message || "목록 새로고침"}
+    >
+      <Icon key={phase} name={phase === "done" ? "done" : "refresh"} />
+      <span role="status" className="visuallyHidden">
+        {message}
+      </span>
+    </button>
+  );
+}
+
 function Index({
   d,
   all,
+  actionError,
   loadAlert,
   reload,
   act,
 }: {
   d: Data;
   all: boolean;
+  actionError: ReactNode;
   loadAlert: ReactNode;
-  reload: () => void;
+  reload: () => Promise<boolean>;
   act: Action;
 }) {
   const list = projects(
@@ -254,17 +347,11 @@ function Index({
           <div className="boardControl">
             <span className="projectTotal">프로젝트 {list.length}개</span>
             {control}
+            {!loadAlert && <Diagnosis d={d} reload={reload} />}
+            <ReportButton d={d} />
           </div>
         )}
-        {!all && (
-          <button
-            className="refreshButton"
-            aria-label="목록 새로고침"
-            onClick={reload}
-          >
-            <Icon name="refresh" />
-          </button>
-        )}
+        {!all && <SnapshotRefresh reload={reload} />}
         {all && (
           <a href="#register" className="button primary">
             <Icon name="add" />
@@ -272,6 +359,7 @@ function Index({
           </a>
         )}
       </PageHeader>
+      {actionError}
       {loadAlert}
       {enabled.length > 0 && <Schedule entries={enabled} paused={d.paused} />}
       {!list.length ? (
@@ -365,8 +453,8 @@ function ProjectList({
   control: ReactNode;
 }) {
   const [slot, capacity] = useCapacity();
-  const [page, setPage] = useState(0);
-  const [filter, setFilter] = useState("");
+  const [page, setPage] = useViewState("projects:page", 0);
+  const [filter, setFilter] = useViewState("projects:filter", "");
   const rows = list.map((entries) => {
     const checks = targets(entries);
     const states = new Set(
@@ -462,6 +550,7 @@ function ProjectList({
                         ).length;
                         return n ? (
                           <span key={c.kind} className="kindLabel">
+                            <Icon name={c.kind} />
                             {c.title}
                             {n > 1 && " ×" + n}
                           </span>
@@ -493,7 +582,20 @@ function ProjectList({
                 </a>
               );
             })}
-          {!filtered.length && <Empty>조건에 맞는 프로젝트가 없습니다.</Empty>}
+          {!filtered.length && (
+            <Empty>
+              조건에 맞는 프로젝트가 없습니다.{" "}
+              <button
+                className="plain"
+                onClick={() => {
+                  setFilter("");
+                  setPage(0);
+                }}
+              >
+                필터 지우기
+              </button>
+            </Empty>
+          )}
           <div className="projectFoot">
             <span>
               {filtered.length
@@ -541,6 +643,9 @@ function Register({
       />
       <form
         className="opForm"
+        onChange={(e) => {
+          e.currentTarget.dataset.edited = "true";
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           const f = new FormData(event.currentTarget);
@@ -664,7 +769,10 @@ function Service({ d, s, act }: ServiceProps) {
   const entries = d.services.filter((x) => x.project.projectId === p.projectId);
   const envs = [...new Set(entries.map((x) => x.project.environment))];
   const items = targets(entries);
-  const [tab, setTab] = useState<"targets" | "settings">("targets");
+  const [tab, setTab] = useViewState<"targets" | "settings">(
+    "project:tab:" + p.projectId,
+    "targets",
+  );
   const [editing, edit] = useState(false);
   const [confirming, confirm] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -727,6 +835,7 @@ function Service({ d, s, act }: ServiceProps) {
         >
           기본 설정
         </button>
+        <Selection />
       </nav>
       {d.paused && (
         <p>
@@ -829,6 +938,9 @@ function Service({ d, s, act }: ServiceProps) {
             {editing ? (
               <form
                 className="projectEdit"
+                onChange={(e) => {
+                  e.currentTarget.dataset.edited = "true";
+                }}
                 onSubmit={async (ev) => {
                   ev.preventDefault();
                   if (
@@ -1021,10 +1133,20 @@ function Target({
     open ? (editEnabled ? Number(customMinutes) : 0) : minutes,
   );
   const changed = enabled && draft !== e.minutes;
+  const [saving, setSaving] = useState(false);
+  const savingLock = useRef(false);
   const save = async (n: number, enable: boolean) => {
-    if (await act("endpoints/" + e.id, { minutes: n, enable }, "PUT")) {
-      setDraft(n || minutes);
-      setOpen(false);
+    if (savingLock.current) return;
+    savingLock.current = true;
+    setSaving(true);
+    try {
+      if (await act("endpoints/" + e.id, { minutes: n, enable }, "PUT")) {
+        setDraft(n || minutes);
+        setOpen(false);
+      }
+    } finally {
+      savingLock.current = false;
+      setSaving(false);
     }
   };
   const title = categories.find((c) => c.kind === e.kind)?.title;
@@ -1074,15 +1196,20 @@ function Target({
               role="switch"
               aria-checked={enabled}
               className="autoSwitch"
+              aria-busy={saving}
+              aria-disabled={saving}
               disabled={held || open}
               onClick={() => save(enabled ? 0 : minutes, !enabled)}
             >
               자동 관측
               <span />
             </button>
+            <span role="status" className="visuallyHidden">
+              {saving ? "자동 관측 설정 저장 중" : ""}
+            </span>
             <select
               aria-label="자동 주기"
-              disabled={held || open || (!enabled && e.minutes > 0)}
+              disabled={saving || held || open || (!enabled && e.minutes > 0)}
               value={minutes}
               onChange={(ev) => {
                 const n = Number(ev.target.value);
@@ -1099,10 +1226,16 @@ function Target({
             </select>
             {changed && !open && (
               <>
-                <button className="primary" onClick={() => save(draft, true)}>
-                  주기 저장
+                <button
+                  className="primary"
+                  disabled={saving}
+                  onClick={() => save(draft, true)}
+                >
+                  {saving ? "저장 중…" : "주기 저장"}
                 </button>
-                <button onClick={() => setDraft(e.minutes)}>취소</button>
+                <button disabled={saving} onClick={() => setDraft(e.minutes)}>
+                  취소
+                </button>
               </>
             )}
           </>
@@ -1323,9 +1456,9 @@ export function Operations({ route }: { route: string }) {
       );
     } catch {
       if (current === latestLoad.current) setLoadFailed(true);
-      return;
+      return false;
     }
-    if (current !== latestLoad.current) return;
+    if (current !== latestLoad.current) return false;
     setLoadFailed(false);
     if (history) {
       data.services = data.services
@@ -1342,6 +1475,7 @@ export function Operations({ route }: { route: string }) {
         );
     }
     update(data);
+    return true;
   }
   useEffect(() => {
     load();
@@ -1368,6 +1502,8 @@ export function Operations({ route }: { route: string }) {
   };
   const service = d?.services.find((s) => s.id === Number(id));
   const isIndex = page === "overview" || page === "services";
+  const isMonitor = page === "overview" || page === "observations";
+  const actionError = error && <div role="alert">{error}</div>;
   const loadAlert = loadFailed && (
     <div className="opSplit" role="alert">
       <span>
@@ -1392,9 +1528,9 @@ export function Operations({ route }: { route: string }) {
       <main
         className={
           page === "observations"
-            ? "pageFrame opsMain historyPage"
+            ? "pageFrame opsMain monitorPage historyPage"
             : page === "overview"
-              ? "pageFrame opsMain boardPage"
+              ? "pageFrame opsMain monitorPage boardPage"
               : page === "services"
                 ? "pageFrame opsMain managePage"
                 : page === "service"
@@ -1403,8 +1539,14 @@ export function Operations({ route }: { route: string }) {
         }
         aria-busy={busy}
       >
-        {error && <div role="alert">{error}</div>}
-        {(!d || !isIndex) && loadAlert}
+        {!d && isMonitor && (
+          <PageHeader
+            title="모니터"
+            navigation={<StatusTabs history={page === "observations"} />}
+          />
+        )}
+        {!isIndex && actionError}
+        {(!d || (!isIndex && page !== "observations")) && loadAlert}
         {!d ? (
           !loadFailed && <Wait />
         ) : isIndex ? (
@@ -1412,6 +1554,7 @@ export function Operations({ route }: { route: string }) {
             d={d}
             act={act}
             all={page === "services"}
+            actionError={actionError}
             loadAlert={loadAlert}
             reload={load}
           />
@@ -1433,7 +1576,7 @@ export function Operations({ route }: { route: string }) {
             <Empty>프로젝트가 없습니다.</Empty>
           )
         ) : page === "observations" ? (
-          <History d={d} service={id} endpoint={other} />
+          <History d={d} service={id} endpoint={other} loadAlert={loadAlert} />
         ) : (
           <Explorer
             loadFailed={loadFailed}

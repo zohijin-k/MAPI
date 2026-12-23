@@ -21,6 +21,10 @@ type Project = {
   origin: string;
 };
 export type Run = {
+  runState?: "UNKNOWN" | "COMPLETED";
+  reservedAt?: string | null;
+  leaseUntil?: string | null;
+  lastConfirmedAt?: string | null;
   nextDue: string | null;
   id: number;
   endpoint: number;
@@ -64,7 +68,9 @@ export type Entry = {
   blocked: string | null;
   endpoints: Endpoint[];
 };
+type WatchEvent = { at: number; state: string };
 export type Data = {
+  watches?: (WatchEvent & { name: string; events: WatchEvent[] })[];
   originLimit?: number;
   sourceProbes?: string[];
   paused: boolean;

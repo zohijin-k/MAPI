@@ -8,6 +8,7 @@ struct Dashboard: Decodable {
     }
     struct Project: Decodable {
         let name, environment, origin: String
+        var projectId: Int? = nil
     }
     struct Service: Decodable {
         let project: Project
@@ -31,6 +32,7 @@ struct Dashboard: Decodable {
         let automatic: Bool
         let failure: String?
         let status: Int?
+        var runState: String? = nil
     }
     let paused: Bool
     let services: [Service]
@@ -46,7 +48,7 @@ struct Dashboard: Decodable {
                     $0.automatic && $0.environment == project.environment && $0.origin == project.origin
                         && $0.path == endpoint.path && $0.kind == endpoint.kind
                 }) else { continue }
-                results.append(Reading(name: project.name, endpoint: endpoint, now: now, pending: pending.contains(endpoint.id)))
+                results.append(Reading(name: project.name, projectID: project.projectId, endpoint: endpoint, now: now, pending: pending.contains(endpoint.id)))
             }
         }
         return results.sorted { ($0.state.rawValue, $0.endpoint.id) < ($1.state.rawValue, $1.endpoint.id) }
@@ -55,6 +57,7 @@ struct Dashboard: Decodable {
 
 struct Reading {
     enum State: Int { case failed, pending, unknown, partial, slow, healthy }
+    let projectID: Int?
     let projectName: String
     let kindLabel: String
     var name: String { projectName + " · " + kindLabel }
@@ -72,7 +75,8 @@ struct Reading {
         fractional.date(from: value) ?? seconds.date(from: value)
     }
 
-    init(name: String, endpoint: Dashboard.Endpoint, now: Date, pending: Bool = false) {
+    init(name: String, projectID: Int? = nil, endpoint: Dashboard.Endpoint, now: Date, pending: Bool = false) {
+        self.projectID = projectID
         self.endpoint = endpoint
         let label = ["WEB":"웹", "HEALTH":"상태 API", "JSON":"공개 데이터", "API_JSON":"JSON API"]
         projectName = name
@@ -81,6 +85,11 @@ struct Reading {
               (-60...Double(endpoint.minutes) * 120).contains(now.timeIntervalSince(date)) else {
             state = .unknown
             detail = "미확인"
+            return
+        }
+        if run.runState == "UNKNOWN" {
+            state = .unknown
+            detail = "결과 미확인"
             return
         }
         let goal = ["WEB", "JSON"].contains(endpoint.kind) ? 500 : 1000
@@ -173,6 +182,7 @@ struct HistoryWindow {
         let at: String
         let automatic: Bool
         let failure: String?
+        var runState: String? = nil
     }
 }
 
@@ -201,6 +211,10 @@ extension Incidents {
                 gaps.insert(id)
             }
             lastTime[id] = time
+            if event.runState == "UNKNOWN" {
+                gaps.insert(id)
+                continue
+            }
             if event.failure == "BODY_TOO_LARGE" { continue }
             if event.failure != nil {
                 if open[id] == nil {

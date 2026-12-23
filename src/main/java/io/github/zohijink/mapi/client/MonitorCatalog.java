@@ -16,6 +16,8 @@ public class MonitorCatalog {
                         int timeoutMs, int dailyLimit) {}
     @Value("${mapi.stepnav.recheck:false}")
     private boolean localRecheck;
+    @Value("${mapi.stepnav.auto.recheck:false}")
+    private boolean autoRecheck;
 
     private final List<Route> routes = new ArrayList<>();
     private final Map<Integer,ExternalApiClient> clients = new HashMap<>();
@@ -99,6 +101,10 @@ public class MonitorCatalog {
 
     public boolean canRecheck(Route route) {
         return localRecheck && routes.contains(route) && sourceProbe(route);
+    }
+
+    public boolean canAutoRecheck(Route route) {
+        return autoRecheck && canRecheck(route);
     }
 
     public ExternalApiClient.Result recheck(Route route) {

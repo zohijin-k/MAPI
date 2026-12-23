@@ -247,6 +247,23 @@ try {
     "MAPI",
   ]);
   assert.equal((await titles()).length, 12);
+  assert.equal(
+    new Set(
+      await p
+        .locator(".traffic")
+        .evaluateAll((nodes) => nodes.map((n) => n.offsetLeft)),
+    ).size,
+    4,
+  );
+  assert.deepEqual(await card.locator(".housing b").allTextContents(), [
+    "HTTP",
+    "응답",
+    "본문",
+  ]);
+  assert.equal(
+    await card.locator(".housing span").nth(1).getAttribute("data-unit"),
+    " ms",
+  );
   assert.equal(await p.locator(".traffic svg").count(), 0);
   await next();
   assert.ok((await titles()).includes("Postbox"));
@@ -267,6 +284,14 @@ try {
   assert.deepEqual((await titles()).slice(0, 2), ["Postbox", "Signals"]);
   await p.mouse.move(0, 0);
   await p.screenshot({ path: dir + "/overview-priority-fixture.png" });
+  const beacon = await p
+    .locator(".traffic .housing span")
+    .first()
+    .evaluate((el) => parseFloat(getComputedStyle(el, "::before").width));
+  assert.ok(
+    beacon >= 20,
+    "Three rows of projects must still show prominent lights",
+  );
   const full = await cardSizes();
   for (const size of full) assert.deepEqual(size, full[0]);
   await tab("상태 API").click();
@@ -274,25 +299,35 @@ try {
   await guide.getByText(/상태 API 목표는 1000 ms/).waitFor();
   await guide.getByRole("button", { name: "닫기" }).click();
   assert.deepEqual(await titles(), ["Signals"]);
-  assert.deepEqual(await cardSizes(), [full[0]]);
+  const single = await cardSizes();
   const margins = await p.locator(".traffic").evaluate((card) => {
-    const grid = card.parentElement.getBoundingClientRect();
+    const board = card.closest(".trafficBoard").getBoundingClientRect();
     const box = card.getBoundingClientRect();
-    return { left: box.left - grid.left, right: grid.right - box.right };
+    return { left: box.left - board.left, right: board.right - box.right };
   });
-  assert.equal(margins.left, 0);
-  assert.ok(margins.right >= full[0][0] * 5);
+  assert.ok(Math.abs(margins.left) < 1 && margins.right > 0);
+  assert.match(await p.locator(".statusCount").innerText(), /정상\s*1/);
+  services[8].project.name = "EAAI · KOTRA 수출유망추천";
+  await reload();
+  assert.deepEqual(await cardSizes(), single);
+  const name = p.locator(".traffic strong");
+  assert.equal(await name.locator(".family").innerText(), "EAAI · KOTRA");
+  assert.ok(
+    await name.evaluate(
+      (el) =>
+        el.scrollHeight <= el.clientHeight + 1 &&
+        el.scrollWidth <= el.clientWidth + 1,
+    ),
+  );
   services[8].project.name = "길이가 긴 프로젝트 이름 Long Service Name";
   await reload();
-  assert.deepEqual(await cardSizes(), [full[0]]);
+  assert.deepEqual(await cardSizes(), single);
   assert.ok(
-    await p
-      .locator(".traffic strong")
-      .evaluate(
-        (label) =>
-          label.scrollWidth > label.clientWidth &&
-          getComputedStyle(label).textOverflow === "ellipsis",
-      ),
+    await name.evaluate((el) => getComputedStyle(el).webkitLineClamp === "2"),
+  );
+  assert.match(
+    await p.locator(".traffic").getAttribute("aria-label"),
+    /Long Service Name/,
   );
   services[8].project.name = "Signals";
   await reload();
@@ -328,10 +363,17 @@ try {
   );
   await tab("웹 접근").click();
   await next();
-  assert.deepEqual(await cardSizes(), full.slice(0, 6));
+  const lastPage = await cardSizes();
+  assert.equal(lastPage.length, 6);
+  const tracks = await p
+    .locator(".traffic")
+    .evaluateAll((cards) => cards.map((card) => card.offsetLeft));
+  assert.deepEqual(tracks.slice(4), tracks.slice(0, 2));
+  for (const size of lastPage) assert.deepEqual(size, lastPage[0]);
+  assert.equal(lastPage[0][0], full[0][0]);
   assert.equal(
     await p.locator(".trafficGrid").evaluate((grid) => grid.clientHeight),
-    full[0][1],
+    2 * lastPage[0][1] + 8, // Six labelled readings now occupy two rows.
   );
   await reload();
   assert.equal(await nav.locator("span").innerText(), "2 / 2");
@@ -364,6 +406,7 @@ try {
     [768, 1024],
     [390, 844],
     [320, 568],
+    [520, 360],
     [568, 320],
     [844, 390],
   ]) {
@@ -375,7 +418,11 @@ try {
         x: document.documentElement.scrollWidth - innerWidth,
         y: document.documentElement.scrollHeight - innerHeight,
         bottom: Math.round(innerHeight - b.getBoundingClientRect().bottom),
-        clip: [...b.querySelectorAll(".traffic, .traffic strong,footer")]
+        clip: [
+          ...b.querySelectorAll(
+            ".traffic, .traffic strong,.traffic .housing,footer",
+          ),
+        ]
           .filter(
             (el) =>
               el.scrollHeight > el.clientHeight + 1 ||
@@ -391,38 +438,30 @@ try {
       const frame = document
         .querySelector(".boardPage")
         .getBoundingClientRect();
-      const underline = getComputedStyle(bar.querySelector("nav"), "::before");
-      const active = [...bar.querySelectorAll("nav a[aria-current] span")]
-        .find((el) => el.getClientRects().length)
+      const marker = bar.querySelector(".lens").getBoundingClientRect();
+      const active = bar
+        .querySelector("nav a[aria-current]")
         .getBoundingClientRect();
-      const left =
-        menu.left +
-        bar.querySelector("nav").clientLeft +
-        new DOMMatrix(underline.transform).m41;
       return (
-        parseFloat(underline.height) === 2 &&
-        Math.abs(left - active.left) < 1 &&
-        Math.abs(parseFloat(underline.width) - active.width) < 1 &&
+        marker.height === menu.height - 8 &&
+        Math.abs(marker.width - active.width) < 1 &&
+        Math.abs(marker.left - active.left) < 1 &&
+        marker.left >= menu.left &&
+        marker.right <= menu.right + 1 &&
         (innerWidth < 1280 ||
           (Math.abs(logo.left - frame.left) < 1 &&
             Math.abs(theme.right - frame.right) < 1)) &&
         logo.right <= menu.left &&
         menu.right <= theme.left &&
         theme.right <= innerWidth &&
-        (innerWidth <= 740
-          ? Math.abs((menu.left + menu.right) / 2 - innerWidth / 2) < 1
-          : Math.abs(
-              theme.left -
-                menu.right -
-                parseFloat(getComputedStyle(bar).columnGap),
-            ) < 1) &&
+        Math.abs((menu.left + menu.right) / 2 - innerWidth / 2) < 1 &&
         bar.getBoundingClientRect().bottom <=
           document.querySelector(".boardPage").getBoundingClientRect().top + 1
       );
     });
     assert.ok(
       navFits,
-      "Navigation and underline must align without covering content at " +
+      "Navigation and selection marker must align without covering content at " +
         width,
     );
     console.log(width, height, (await titles()).length, visible);
@@ -472,6 +511,32 @@ try {
   unavailable = false;
   await reload();
   await p.getByRole("alert").waitFor({ state: "hidden" });
+  // The title and both hit targets must stay put when the action buttons change.
+  const monitorHeader = () =>
+    p.locator(".opHead h1, .statusTabs a").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [x, y, width, height];
+      }),
+    );
+  for (const [width, height] of [
+    [1240, 820],
+    [1024, 768],
+    [768, 1024],
+    [568, 320],
+    [390, 440],
+  ]) {
+    await p.setViewportSize({ width, height });
+    const initial = await monitorHeader();
+    assert.equal(initial.length, 3);
+    await p.locator('.statusTabs a[href="#observations"]').click();
+    await p.locator(".historyTools").waitFor();
+    assert.deepEqual(await monitorHeader(), initial, "history at " + width);
+    await p.locator('.statusTabs a[href="#overview"]').click();
+    await p.locator(".trafficBoard").waitFor();
+    assert.deepEqual(await monitorHeader(), initial, "overview at " + width);
+  }
+  console.log("PASS stationary monitor tabs in both directions");
   // Removing a project clears stale filters without losing historical records.
   await p.setViewportSize({ width: 1440, height: 900 });
   services[2].project.name = "TRIPICK";
@@ -606,6 +671,65 @@ try {
     .filter({ hasText: "Signals" })
     .waitFor();
   console.log("PASS manual success stays yellow until automatic recovery");
+  // No backend writes. Revisit the same project and list position in a
+  // reloaded window, with the solid navigation fallback and no animations.
+  await p.emulateMedia({ reducedMotion: "reduce", contrast: "more" });
+  await p.setViewportSize({ width: 620, height: 440 });
+  await p.reload();
+  const topTab = (name) => p.locator(".rail nav").getByRole("link", { name });
+  await tab("상태 API").click();
+  assert.equal(
+    await p
+      .locator(".rail")
+      .evaluate((bar) => getComputedStyle(bar).backdropFilter),
+    "none",
+  );
+  await topTab("프로젝트 관리").click();
+  const projectFilter = p.getByLabel("프로젝트 상태 필터");
+  await projectFilter.selectOption("정상");
+  await p
+    .locator(".projectFoot")
+    .getByRole("button", { name: "다음 페이지" })
+    .click();
+  const item = p.locator(".serviceCard").first();
+  const target = await item.getAttribute("href");
+  const projectData = services.find((s) => "#service/" + s.id === target);
+  for (let i = 1; i <= 5; i++) {
+    projectData.endpoints.push({
+      ...projectData.endpoints[0],
+      id: 100 + i,
+      path: "/check-" + i,
+      latest: null,
+    });
+  }
+  await item.click();
+  await p.locator(".projectTitle").waitFor();
+  await p.evaluate(() => window.scrollTo(0, 100));
+  const y = await p.evaluate(() => scrollY);
+  assert.ok(y > 0);
+  await topTab("모니터").click();
+  assert.equal(await tab("상태 API").getAttribute("aria-pressed"), "true");
+  await topTab("프로젝트 관리").click();
+  await p.locator(".projectTitle").waitFor();
+  assert.equal(new URL(p.url()).hash, target);
+  assert.equal(await p.evaluate(() => scrollY), y);
+  await topTab("프로젝트 관리").click();
+  assert.equal(await p.evaluate(() => scrollY), 0);
+  await topTab("프로젝트 관리").click();
+  assert.equal(await projectFilter.inputValue(), "정상");
+  assert.equal(await item.getAttribute("href"), target);
+  await p.goBack();
+  await p.locator(".projectTitle").waitFor();
+  await p.getByRole("button", { name: "프로젝트 수정" }).click();
+  const draft = p.locator('.projectEdit input[name="name"]');
+  await draft.fill("편집 중");
+  await topTab("모니터").click();
+  await p.getByRole("dialog").waitFor();
+  await p.keyboard.press("Escape");
+  assert.equal(await draft.inputValue(), "편집 중");
+  console.log(
+    "PASS tab restoration, filters, paging, scroll, back and draft protection",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "PASS priority, stable incidents, recovery, cross-tab alert, duplicate project, pagination",

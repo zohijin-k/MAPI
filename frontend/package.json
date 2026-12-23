@@ -6,9 +6,9 @@
     "build": "tsc --noEmit && vite build",
     "examples": "node examples.mjs",
     "test:e2e": "node e2e.mjs",
-    "test:flows": "node e2e.mjs && node providers.e2e.mjs && node history.e2e.mjs && node acceptance.e2e.mjs && node dropdowns.e2e.mjs && node overview.e2e.mjs && node guidance.e2e.mjs",
+    "test:flows": "node e2e.mjs && node providers.e2e.mjs && node history.e2e.mjs && node acceptance.e2e.mjs && node dropdowns.e2e.mjs && node overview.e2e.mjs && node guidance.e2e.mjs && node report.e2e.mjs && node motion.e2e.mjs",
     "test:monitor": "node operations.e2e.mjs",
-    "test:overview": "node overview.e2e.mjs && node guidance.e2e.mjs",
+    "test:overview": "node overview.e2e.mjs && node guidance.e2e.mjs && node report.e2e.mjs && node motion.e2e.mjs",
     "record": "node e2e.mjs --record"
   },
   "dependencies": {

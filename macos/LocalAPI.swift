@@ -27,6 +27,23 @@ final class LocalAPI: NSObject, URLSessionTaskDelegate {
         return URLSession(configuration: config)
     }()
 
+    func health() async -> ServerStartup.Status {
+        var request = URLRequest(url: base.appendingPathComponent("api/health"))
+        request.timeoutInterval = 2
+        do {
+            let (data, response) = try await Self.session.data(for: request, delegate: self)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if (500...599).contains(code) { return .waiting }
+            guard code == 200, let result = try? JSONDecoder().decode([String: String].self, from: data),
+                  result["service"] == "MAPI" else { return .wrongService }
+            return result["status"] == "UP" ? .ready : .waiting
+        } catch let error as URLError where error.code == .cannotConnectToHost || error.code == .timedOut {
+            return .offline
+        } catch {
+            return .waiting
+        }
+    }
+
     func read() async throws -> Dashboard {
         let (data, response) = try await Self.session.data(from: base.appendingPathComponent("api/monitor"), delegate: self)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
@@ -56,5 +73,17 @@ extension LocalAPI {
         }
         window.truncated = true
         return window
+    }
+}
+
+extension LocalAPI {
+    // Send the explicit target state, never a toggle based on a stale menu.
+    func setPaused(_ paused: Bool) async throws {
+        var request = URLRequest(url: base.appendingPathComponent("api/monitor/automation"))
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["paused": paused])
+        let (_, response) = try await Self.session.data(for: request, delegate: self)
+        guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw URLError(.badServerResponse) }
     }
 }

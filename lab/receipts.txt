@@ -1,0 +1,35 @@
+2026-12-23 · PostgreSQL UTC · mock receipt = Unix ns, port, path, mode
+
+Before V8
+due 2026-12-23 02:51:07.703838+00
+killed 2026-12-23 02:51:07.993793+00 receipts ['1797994267802997215 19000 /check hold']
+restarted 2026-12-23 02:51:11.84785+00
+after restart charges=1 received=1 unknown= 0 incidents=0 recovered=0
+
+V8
+due 2026-12-23 02:50:57.114052+00
+killed 2026-12-23 02:50:57.43909+00 receipts ['1797994257233954626 19000 /check hold']
+reserved 2|2026-12-23 02:50:57.218458+00|2026-12-23 02:53:57.21606+00
+restarted 2026-12-23 02:51:00.928485+00
+after restart charges=1 received=1 unknown= 1 incidents=0 recovered=0
+next due (advanced in fixture) 2026-12-23 02:53:58.14489+00
+history [(3, '2026-12-23T02:53:58.239260Z', 'COMPLETED'), (2, '2026-12-23T02:50:57.218458Z', 'UNKNOWN'), (1, '2026-12-23T02:45:56.963278Z', 'COMPLETED')] receipts ['1797994257233954626 19000 /check hold', '1797994438264613585 19000 /check ok']
+
+1 JVM
+simultaneous 1 last slot False ['409'] ['1797994636269381219 19000 /check slow']
+simultaneous 1 last slot True ['200'] ['1797994639714481887 19000 /check slow']
+
+2 JVMs
+due 2026-12-23 02:57:33.440276+00
+late result fenced 2026-12-23 03:02:39.459137+00|2|2 ['1797994653554025713 19000 /check hold', '1797994659515463591 19000 /check ok']
+simultaneous 2 last slot False ['409', '409'] ['1797994663614812467 19000 /check slow']
+simultaneous 2 last slot True ['429', '429'] ['1797994666809147094 19000 /check slow']
+due 2026-12-23 02:57:48.076938+00
+scheduler overlap, last slot False ['409', '409'] ['1797994668145972428 19000 /check hold']
+due 2026-12-23 02:57:49.461584+00
+scheduler overlap, last slot True ['429', '429'] ['1797994669483757387 19000 /check hold']
+shared cooldown ['1797994671542130763 19000 /check limit']
+next receipt after 30.04535775 seconds
+
+Synthetic weekly slots
+coverage fixture 1|168|2|165|1|0|1.19

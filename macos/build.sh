@@ -10,8 +10,8 @@ resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources" build/MAPI.iconset
 xcrun swift -module-cache-path "${SWIFT_MODULECACHE_PATH:-build/swift-modules}" macos/Icons.swift build/MAPI.iconset
 cp macos/Resources/mapi*Template*.png "$resources/"
-iconutil -c icns build/MAPI.iconset -o "$resources/MAPI.icns"
-xcrun swiftc -module-cache-path "${SWIFT_MODULECACHE_PATH:-build/swift-modules}" -parse-as-library macos/LocalAPI.swift macos/Monitor.swift macos/Menu.swift -o "$app/Contents/MacOS/MAPI"
+iconutil -c icns build/MAPI.iconset -o "$resources/MAPI-Wave.icns"
+xcrun swiftc -module-cache-path "${SWIFT_MODULECACHE_PATH:-build/swift-modules}" -parse-as-library macos/LocalAPI.swift macos/Monitor.swift macos/WindowSizeControl.swift macos/ServerStartup.swift macos/DashboardWindow.swift macos/Menu.swift -o "$app/Contents/MacOS/MAPI"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
@@ -20,9 +20,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>MAPI</string>
   <key>CFBundleExecutable</key><string>MAPI</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleIconFile</key><string>MAPI.icns</string>
-  <key>CFBundleVersion</key><string>8</string>
-  <key>CFBundleShortVersionString</key><string>1.7</string>
+  <key>CFBundleIconFile</key><string>MAPI-Wave.icns</string>
+  <key>CFBundleVersion</key><string>11</string>
+  <key>CFBundleShortVersionString</key><string>1.10</string>
   <key>LSUIElement</key><true/>
   <key>MAPIPort</key><string>$port</string>
 </dict>

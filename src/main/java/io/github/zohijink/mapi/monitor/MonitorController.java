@@ -57,6 +57,11 @@ public class MonitorController {
 
     public record RecheckRequest(long observation) {}
 
+    @PostMapping(value="/endpoints/{id}/diagnose", consumes="application/json")
+    public long diagnose(@PathVariable long id, @RequestBody RecheckRequest request) {
+        return observer.diagnose(id,request.observation());
+    }
+
     @PostMapping(value="/endpoints/{id}/recheck-source", consumes="application/json")
     public Observer.Recheck recheckSource(@PathVariable long id, @RequestBody RecheckRequest request) {
         return observer.recheckSource(id, request.observation());
