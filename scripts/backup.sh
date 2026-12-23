@@ -23,6 +23,11 @@ log() {
 notify() { # at most once a day
   [ "$(cat "$dir/.notified" 2>/dev/null || true)" = "$(date +%F)" ] && return 0
   date +%F >"$dir/.notified"
+  app="$HOME/Applications/MAPI.app/Contents"
+  # Older apps do not know this option and would open a second menu.
+  if /usr/libexec/PlistBuddy -c 'Print :MAPIBackupAlert' "$app/Info.plist" >/dev/null 2>&1; then
+    limited 15 "$app/MacOS/MAPI" --backup-alert "$1" >/dev/null 2>&1 && return 0
+  fi
   osascript -e "display notification \"$1\" with title \"MAPI 백업\"" >/dev/null 2>&1 || true
 }
 fail() {
@@ -34,8 +39,8 @@ fail() {
   [ -n "$recent" ] || notify "이틀 넘게 백업하지 못했습니다. Docker가 켜져 있는지 확인하세요."
   exit 1
 }
-# A hung docker command would otherwise block every later run.
-limited() { perl -e 'alarm shift; exec @ARGV or exit 127' 300 "$@"; }
+# limited SECONDS COMMAND: a hung command would otherwise block every later run.
+limited() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
 
 backup() {
   mkdir -p "$dir"
@@ -46,13 +51,13 @@ backup() {
   trap 'rm -f "$part" "$part.list"' EXIT
   trap 'exit 1' HUP INT TERM
 
-  db=$(limited docker ps -q --filter "label=com.docker.compose.project=$project" \
+  db=$(limited 300 docker ps -q --filter "label=com.docker.compose.project=$project" \
     --filter "label=com.docker.compose.service=db" 2>/dev/null) || fail "Docker에 연결할 수 없음"
   [ -n "$db" ] || fail "$project DB가 실행 중이 아님"
-  limited docker exec "$db" pg_dump -U mapi -Fc mapi >"$part" 2>/dev/null || fail "pg_dump 오류"
+  limited 300 docker exec "$db" pg_dump -U mapi -Fc mapi >"$part" 2>/dev/null || fail "pg_dump 오류"
   # Read the whole archive back, not just its table of contents.
-  limited docker exec -i "$db" pg_restore -f /dev/null <"$part" 2>/dev/null || fail "백업 파일을 끝까지 읽을 수 없음"
-  limited docker exec -i "$db" pg_restore -l <"$part" >"$part.list" 2>/dev/null || fail "백업 목록을 읽을 수 없음"
+  limited 300 docker exec -i "$db" pg_restore -f /dev/null <"$part" 2>/dev/null || fail "백업 파일을 끝까지 읽을 수 없음"
+  limited 300 docker exec -i "$db" pg_restore -l <"$part" >"$part.list" 2>/dev/null || fail "백업 목록을 읽을 수 없음"
   grep -q 'TABLE DATA public observation ' "$part.list" || fail "백업에 점검 기록이 없음"
 
   size=$(wc -c <"$part" | tr -d ' ')
