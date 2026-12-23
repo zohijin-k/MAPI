@@ -20,6 +20,8 @@ class Handler(BaseHTTPRequestHandler):
         if action == 'hold':
             while mode.read_text().strip() == 'hold':
                 time.sleep(.01)
+        if action == 'json':
+            time.sleep(.111)
         if action == 'lag':
             time.sleep(1.218)
         if action == 'normal':

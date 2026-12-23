@@ -13,7 +13,7 @@ import uuid
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('case', choices=['before', 'crash', 'race', 'load', 'coverage', 'latency'])
+parser.add_argument('case', choices=['before', 'crash', 'race', 'load', 'coverage', 'latency', 'json-latency'])
 parser.add_argument('--jar', type=Path, default=root.parent / 'build/libs/mapi.jar')
 parser.add_argument('--servers', type=int, choices=[1, 2], default=2)
 parser.add_argument('--accelerate-expiry', action='store_true')
@@ -21,12 +21,14 @@ args = parser.parse_args()
 assert args.jar.is_file() and __debug__
 name = 'mapi-lab-' + uuid.uuid4().hex[:10]
 routes = ['Local,HEALTH,auto,http://127.0.0.1:19000/check,127.0.0.1,30000,100']
+if args.case == 'json-latency':
+    routes = ['Local,JSON,auto,http://127.0.0.1:19000/public.json,127.0.0.1,3000,27']
 if args.case == 'load':
     for group, ports in [('s', 1), ('d', 10)]:
         for i in range(1000):
             routes.append(f'Local,HEALTH,auto,http://127.0.0.1:{19000+i%ports}/{group}{i},127.0.0.1,3000,3')
 env = dict(os.environ, LAB_JAR=str(args.jar.resolve()), LAB_ROUTES=';'.join(routes),
-           LAB_TICK={'load':'5','latency':'15000'}.get(args.case,'100'))
+           LAB_TICK={'load':'5','latency':'15000','json-latency':'15000'}.get(args.case,'100'))
 compose = ['docker', 'compose', '-p', name, '-f', str(root / 'compose.yaml')]
 
 
@@ -294,6 +296,33 @@ def latency():
           'due preserved',last['due'],'receipts',hits(),flush=True)
 
 
+def json_latency():
+    if args.servers == 2:
+        dc('up','-d','--no-deps','b')
+        ready(18082)
+    seed()
+    mode('json')
+    # Resume a one-hour cycle with the original 43-minute-old slow result.
+    sql("""begin;
+        update monitored_endpoint set path='/public.json',kind='JSON',minutes=60,
+            due=now()+interval '17 minutes',spent_on=(now() at time zone 'Asia/Seoul')::date,spent=1;
+        insert into observation(endpoint_id,requested_at,automatic,status,duration_ms,bytes_read,
+            complete,attempts,scope_changed,next_due)
+            select id,now()-interval '43 minutes',true,200,2541,15,true,1,false,due
+            from monitored_endpoint;
+        commit;""")
+    wait_for("select count(*) from observation where run_state='COMPLETED'",2)
+    endpoint = json.loads(api(18081))['services'][0]['endpoints'][0]
+    assert endpoint['recheckedFromMs']==2541 and not endpoint['latencyCheckPending']
+    result = endpoint['latest']
+    assert result['automatic'] and result['complete'] and not result['failure'] and result['ms']<=500
+    assert sql("select count(distinct next_due),count(*) from observation") == '1|2'
+    assert sql("select spent from monitored_endpoint") == '2'
+    assert len(hits())==1 and '/public.json' in hits()[0]
+    print('json-latency',args.servers,endpoint['recheckedFromMs'],result['ms'],
+          'due preserved',endpoint['due'],'receipts',hits(),flush=True)
+
+
 def coverage():
     seed()
     # Synthetic history only. The allowlist contains no Production routes.
@@ -323,6 +352,8 @@ if __name__ == '__main__':
             crash()
         elif args.case == 'latency':
             latency()
+        elif args.case == 'json-latency':
+            json_latency()
         elif args.case == 'coverage':
             coverage()
         elif args.case == 'race':

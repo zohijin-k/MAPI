@@ -71,6 +71,8 @@ class MonitorTests {
         if (app!=null) app.close();
         String routes="Local,HEALTH,auto,"+origin+"/health,127.0.0.1;Local,JSON,manual,"+origin+"/other,127.0.0.1;"
                 +"Local,API_JSON,manual,"+origin+"/items,127.0.0.1;"
+                +"Local,JSON,auto,"+origin+"/public.json,127.0.0.1;"
+                +"Local,API_JSON,auto,"+origin+"/catalog,127.0.0.1;"
                 +"Local,WEB,auto,"+origin+"/,127.0.0.1,650,1;"
                 +"Mock,HEALTH,auto,"+origin+"/health,127.0.0.1";
         app=new SpringApplicationBuilder(MapiApplication.class).run("--server.port=0",
@@ -133,7 +135,7 @@ class MonitorTests {
     private void slowSample() throws Exception {
         run(endpoint);
         enable();
-        db.update("update monitored_endpoint set minutes=1440,due=now()+interval '10 minutes'");
+        db.update("update monitored_endpoint set minutes=1440,due=now()+interval '10 minutes' where id=?",endpoint);
         db.update("""
                 update observation set automatic=true, duration_ms=1250, requested_at=now()-interval '2 minutes',
                 next_due=(select due from monitored_endpoint where id=?)
@@ -193,6 +195,31 @@ class MonitorTests {
         assertThat(hits.get()).isEqualTo(2);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings={"JSON","API_JSON"})
+    void jsonConfirmationUsesItsOwnTargetAndSurvivesALateTick(String kind) throws Exception {
+        endpoint=add(service,kind.equals("JSON") ? "/public.json" : "/catalog",kind);
+        int goal=kind.equals("JSON") ? 500 : 1000;
+        slowSample();
+        var due=db.queryForObject("select due from monitored_endpoint where id=?",java.sql.Timestamp.class,endpoint);
+        db.update("update observation set duration_ms=?,requested_at=now()-interval '43 minutes'",goal);
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(1);
+        db.update("update observation set duration_ms=?",goal+1);
+        assertThat(registry.dashboard().services().getFirst().endpoints().getLast().latencyCheckPending()).isTrue();
+        observer.tick();
+        var result=registry.dashboard().services().getFirst().endpoints().getLast();
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(result.recheckedFromMs()).isEqualTo((long)goal+1);
+        assertThat(result.latest().automatic()).isTrue();
+        assertThat(result.latest().failure()).isNull();
+        assertThat(result.due()).isEqualTo(due.toInstant());
+        db.update("update observation set duration_ms=2541,requested_at=now()-interval '20 seconds' where id=?",result.latest().id());
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+    }
+
     @Test
     void twoTicksAndAnOldButtonCannotRepeatAConfirmation() throws Exception {
         slowSample();
@@ -229,7 +256,7 @@ class MonitorTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings={"origin","path","paused","manual","disabled","early","partial","retry","blocked","unknown"})
+    @ValueSource(strings={"origin","path","paused","manual","disabled","early","partial","retry","blocked","unknown","outdated","rescheduled","imminent"})
     void optionalConfirmationRespectsScheduleAndPolicy(String mode) throws Exception {
         slowSample();
         switch (mode) {
@@ -239,6 +266,12 @@ class MonitorTests {
             case "manual" -> db.update("update observation set automatic=false");
             case "disabled" -> db.update("update monitored_service set automatic=false");
             case "early" -> db.update("update observation set requested_at=now()");
+            case "outdated" -> db.update("update observation set requested_at=now()-interval '25 hours'");
+            case "rescheduled" -> db.update("update monitored_endpoint set due=due+interval '1 minute'");
+            case "imminent" -> {
+                db.update("update monitored_endpoint set due=now()+interval '45 seconds'");
+                db.update("update observation set next_due=(select due from monitored_endpoint)");
+            }
             case "partial" -> db.update("update observation set complete=false");
             case "retry" -> db.update("update observation set attempts=2");
             case "blocked" -> db.update("update provider_budget set blocked_until=now()+interval '1 hour' where provider like 'ops:%'");

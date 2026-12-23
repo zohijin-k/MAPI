@@ -32,7 +32,11 @@ export function plan(d: Data, s: Entry, e: Endpoint): Item | undefined {
   if (e.awaitingAutomatic) return item("자동 재확인 대기");
   const state = verdict(r, goal);
   if (state === "정상") return;
-  if (state === "지연" && (e.latencyCheckPending || e.recheckedFromMs != null))
+  // The scheduler owns delayed automatic reads, including deferral for budget.
+  if (
+    state === "지연" &&
+    (r.automatic || e.latencyCheckPending || e.recheckedFromMs != null)
+  )
     return;
   if (state === "부분") return item("부분 수신 · 응답 크기 확인 필요");
   const policy = checkPolicy(d, s, e);

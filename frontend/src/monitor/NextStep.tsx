@@ -104,8 +104,12 @@ export function NextStep({ d, s, e, record, reload }: Props) {
             wait: true,
           }
         : advice(d, s, e, recent, goal);
-  const { route, reason, schedule } = checkPolicy(d, s, e);
-  const limited = !!reason || !!step.wait || e.awaitingAutomatic;
+  const { route, reason, schedule, auto } = checkPolicy(d, s, e);
+  const limited =
+    !!reason ||
+    !!step.wait ||
+    e.awaitingAutomatic ||
+    (state === "지연" && r?.automatic && auto);
   const target = plan(d, s, e);
   const diagnose = target?.action === "diagnose";
   async function check() {

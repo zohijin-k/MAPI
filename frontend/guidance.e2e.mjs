@@ -156,6 +156,10 @@ try {
     assert.equal(await button.count(), Number(canCheck), String(message));
     assert.ok(await modal.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
   }
+  route.kind = e.kind = "JSON";
+  e.minutes = 60;
+  e.due = stamp(-17);
+  e.latest = { ...run(10, 2541), at: stamp(43) };
   e.latencyCheckPending = true;
   await show(/직접 누를 필요 없어요/);
   assert.equal(
@@ -163,9 +167,9 @@ try {
     0,
   );
   e.latencyCheckPending = false;
-  e.recheckedFromMs = 588;
-  e.latest = run(11, 211);
-  await guide.getByText(/588 ms → 211 ms/).waitFor({ timeout: 9000 });
+  e.recheckedFromMs = 2541;
+  e.latest = run(11, 111);
+  await guide.getByText(/2541 ms → 111 ms/).waitFor({ timeout: 9000 });
   assert.equal(await button.count(), 0);
   assert.deepEqual(diagnoses, []);
   assert.equal(posts, 0);
@@ -173,6 +177,11 @@ try {
   await show(/다시 확인해도 응답이 느려요/);
   delete e.recheckedFromMs;
   e.latest = run(10, 588);
+  await show(/다음 자동 관측을 기다려/);
+  route.kind = e.kind = "WEB";
+  e.minutes = 15;
+  e.due = stamp(-14);
+  e.latest = { ...run(10, 588), automatic: false };
   console.log(
     "PASS no click or POST needed for automatic latency confirmation",
   );
@@ -193,7 +202,7 @@ try {
   await page.goto(base + "#observation/10");
   await page.getByText("결과 미확인", { exact: true }).waitFor();
   await page.getByText("마지막 정상 응답", { exact: true }).waitFor();
-  e.latest = run(10, 588);
+  e.latest = { ...run(10, 588), automatic: false };
   data.services.push({
     ...service,
     id: 2,
@@ -210,12 +219,12 @@ try {
   assert.deepEqual(diagnoses, [10, 10]);
   data.services.pop();
   e.latest = run(10, 588);
-  await show(/목표보다 88 ms/, true);
+  await show(/목표보다 88 ms/);
   await guide.getByText(/최근 5회/).waitFor();
   assert.match(await guide.innerText(), /다음 자동 관측을 기다려/);
   await modal.screenshot({ path: dir + "/wait.png" });
   rows = [run(9, 640), run(8, 730), run(7), run(6)];
-  await show(/5회 중 3회/, true);
+  await show(/5회 중 3회/);
   await modal.screenshot({ path: dir + "/slow.png" });
   await page.goto(base + "#observation/1");
   await guide.getByText(/최신 상태 지연/).waitFor();

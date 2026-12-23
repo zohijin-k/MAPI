@@ -169,32 +169,40 @@ public class Observer {
         return new Plan(route,ticket,test==null ? history.reserve(id,auto,ticket) : 0);
     }
 
+    // Keep the dashboard and the scheduler on the same per-kind latency targets.
+    private static final String LATENCY_TARGET = """
+            case when e.kind in ('WEB','JSON') then 500
+                 when e.kind in ('HEALTH','API_JSON') then 1000 end
+            """;
+
     // Regular reservations always advance due. A confirmation keeps it and links
     // to the slow success via previous_id, even across restarts or two schedulers.
     static final String CONFIRMED = """
             o.automatic and o.run_state='COMPLETED' and o.failure is null and o.complete
               and prev.automatic and prev.run_state='COMPLETED' and prev.complete
               and prev.endpoint_id=e.id and prev.next_due=o.next_due
-              and e.kind in ('WEB','HEALTH')
-              and prev.duration_ms>case when e.kind='WEB' then 500 else 1000 end
-            """;
+              and prev.duration_ms>%s
+            """.formatted(LATENCY_TARGET);
     static final String CANDIDATE = """
             s.state='ACTIVE' and s.automatic and e.verified and e.minutes>0
-              and e.kind in ('WEB','HEALTH') and e.due>now()+interval '1 minute' and e.due=o.next_due
+              and e.due>now()+interval '1 minute' and e.due=o.next_due
               and o.run_state='COMPLETED' and o.automatic and o.complete and o.attempts=1
               and o.failure is null and o.status between 200 and 299
-              and o.duration_ms>case when e.kind='WEB' then 500 else 1000 end
-              and o.requested_at>now()-interval '4 minutes'
+              and o.duration_ms>%s
+              and o.requested_at>now()-e.minutes*interval '1 minute'
               and not (select paused from monitor_control)
-              and not coalesce(
-            """ + CONFIRMED + ",false)";
+              and not coalesce((%s),false)
+            """.formatted(LATENCY_TARGET, CONFIRMED);
     // Re-evaluate this query under the endpoint lock before charging either budget.
     private static final String SLOW = """
             select e.id, o.id as observation_id from monitored_endpoint e
             join monitored_service s on s.id=e.service_id
             join lateral (select * from observation where endpoint_id=e.id order by id desc limit 1) o on true
             left join observation prev on prev.id=o.previous_id
-            where o.requested_at<=now()-interval '10 seconds' and
+            left join provider_budget b on b.provider='ops:'||s.origin
+            where (b.blocked_until is null or b.blocked_until<=now())
+              and (b.lease_until is null or b.lease_until<=now())
+              and o.requested_at<=now()-interval '10 seconds' and
             """ + CANDIDATE;
 
     // Preview on the dashboard with one proposed charge. Repeat under the
