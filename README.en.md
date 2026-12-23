@@ -18,7 +18,7 @@ A page can return 200 while its data API times out or changes shape. MAPI checks
 | **Rechecks** | Checks a new connection error or timeout once more after 30 seconds. If the route is back, the failure is recorded as momentary and no alert is sent. |
 | **Likely cause** | Compares the error type and whether other projects failed at the same time to narrow down the cause. |
 | **Incident history** | Stores the start, end, likely cause, rechecks and repairs of each incident in the database. |
-| **Briefing** | Summarizes the current state and the incidents, recoveries and monitoring gaps of the last 24 hours. It opens once a day and collapses to one line. |
+| **Briefing** | Summarizes the current state and the incidents, recoveries and monitoring gaps of the last 24 hours. It opens once a day and collapses to one line. When an optional local probe gets an error response from an outside provider, the briefing names it at the top as a provider outage that needs no action from you. |
 | **Alerts** | Shows status in the macOS menu bar and notifies you of failures and recoveries. |
 | **Compare and test** | Compares timing and field changes between two records of a route, and sends saved GET requests on demand. |
 
