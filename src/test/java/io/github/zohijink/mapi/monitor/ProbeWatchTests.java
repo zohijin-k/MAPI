@@ -46,6 +46,12 @@ class ProbeWatchTests {
             Files.writeString(file,saved);
             assertThat(watch.fault(gov24)).as(saved.strip()).isEmpty();
         }
+        // Manual results stay valid for a day.
+        var ksure = Files.createDirectory(dir.resolve("eaai")).resolve("ksure.json");
+        Files.writeString(ksure,"[%d, false, 158, \"HTTP\"]".formatted(now-4000));
+        assertThat(watch.fault("http://127.0.0.1:18713")).contains("HTTP");
+        Files.writeString(ksure,"[%d, false, 158, \"HTTP\"]".formatted(now-90000));
+        assertThat(watch.fault("http://127.0.0.1:18713")).isEmpty();
         var other = dir.resolve("other.json");
         Files.writeString(other,"[%d, false, 0, \"CONFIG\"]".formatted(now));
         Files.delete(file);

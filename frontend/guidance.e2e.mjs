@@ -418,6 +418,22 @@ try {
   data.sourceFaults = {};
   await show(/점검기는 켜져 있습니다/);
   assert.doesNotMatch(await guide.innerText(), /Docker/);
+  // EAAI has no schedule: explain the cause and keep the single check.
+  const [eaai] = sources;
+  const agency = "http://127.0.0.1:18713";
+  data.services = [eaai];
+  eaai.automatic = false;
+  eaai.project.origin = data.routes[0].origin = agency;
+  data.sourceFaults = { [agency]: "HTTP" };
+  await show(/기관 장애로 보여요/, true);
+  await guide.getByText(/시간을 두고 한 번 확인하세요/).waitFor();
+  await modal.screenshot({ path: dir + "/agency.png" });
+  data.sourceFaults = { [agency]: "CONFIG" };
+  await show(/EAAI 폴더와 \.env/, true);
+  eaai.automatic = true;
+  eaai.project.origin = data.routes[0].origin = origins[0];
+  data.services = sources;
+  data.sourceFaults = {};
   data.watches[0].state = "UNKNOWN";
   await show(/Docker Desktop에서 공통 점검기가/);
   assert.deepEqual(refreshCalls, [1, 2, 3, 2]);

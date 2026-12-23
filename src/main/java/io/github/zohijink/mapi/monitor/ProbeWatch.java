@@ -17,8 +17,13 @@ public class ProbeWatch {
     private static final JsonMapper JSON = new JsonMapper();
     // Fixed names. Nothing in a request or a file chooses the path to read.
     private static final Map<String,String> SOURCES = Map.of(
-            "http://127.0.0.1:18701","gov24","http://127.0.0.1:18702","central",
-            "http://127.0.0.1:18703","local","http://127.0.0.1:18704","youth");
+            "http://127.0.0.1:18701","stepnav/gov24","http://127.0.0.1:18702","stepnav/central",
+            "http://127.0.0.1:18703","stepnav/local","http://127.0.0.1:18704","stepnav/youth",
+            "http://127.0.0.1:18711","eaai/customs","http://127.0.0.1:18712","eaai/comtrade",
+            "http://127.0.0.1:18713","eaai/ksure","http://127.0.0.1:18714","eaai/recommend",
+            "http://127.0.0.1:18715","eaai/product");
+    // EAAI has no schedule. Its result stays current as long as a manual check does.
+    private static final int MANUAL_SECONDS = 24*60*60;
 
     public ProbeWatch(@Value("${mapi.watch.dir:}") String directory) {
         root=directory.isBlank() ? null : Path.of(directory);
@@ -35,12 +40,12 @@ public class ProbeWatch {
         String name=SOURCES.get(origin);
         if (root==null || name==null) return Optional.empty();
         try {
-            var saved=JSON.readTree(bytes(root.resolve("stepnav").resolve(name+".json")));
+            var saved=JSON.readTree(bytes(root.resolve(name+".json")));
             if (!saved.isArray() || saved.size()!=4 || !saved.get(0).isNumber()
                     || !saved.get(1).isBoolean() || !saved.get(3).isString()) return Optional.empty();
             double age=System.currentTimeMillis()/1000.0-saved.get(0).asDouble();
             String reason=saved.get(3).asString();
-            if (saved.get(1).asBoolean() || !(age>=-5 && age<=SourceResult.FRESH_SECONDS)
+            if (saved.get(1).asBoolean() || !(age>=-5 && age<=(name.startsWith("eaai/") ? MANUAL_SECONDS : SourceResult.FRESH_SECONDS))
                     || !SourceResult.REASONS.contains(reason) || Set.of("OK","STALE","UNKNOWN").contains(reason))
                 return Optional.empty();
             return Optional.of(reason);

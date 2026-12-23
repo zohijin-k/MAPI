@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { request, time } from "../model";
 import { checkPolicy } from "./guidance";
+import { explain, misconfigured } from "./outage";
 import type { Data, Endpoint, Entry } from "./types";
 
 type Target = { name: string; id: number; observation: number };
@@ -13,17 +14,6 @@ type Receipt = {
 };
 type Row = Target & { result?: Receipt; error?: string };
 
-export const explanations: Record<string, string> = {
-  AUTH: "인증이 거부됐어요. 기관 API 키와 사용 승인을 확인하세요.",
-  CONFIG:
-    "기관 장애가 아니에요. 점검기가 설정 파일(.env)이나 API 키를 찾지 못했어요. StepNav 폴더와 .env가 그대로 있는지, 키가 채워져 있는지 확인하세요.",
-  LIMIT: "기관 호출 제한 중입니다. 다음 갱신을 기다리세요.",
-  NETWORK: "기관 서버와 연결되지 않았습니다.",
-  FORMAT: "기관 응답의 필수 항목을 확인하지 못했습니다.",
-  HTTP: "기관이 오류를 반환했습니다.",
-  STALE: "점검 기록의 유효 시간이 지났습니다.",
-};
-
 // Only the server advertises compatible companions. See docs/API_SPEC.md
 // (로컬 기관 점검기 연결) before enabling this for a new local installation.
 export function isSource(d: Data, s: Entry, e: Endpoint) {
@@ -34,11 +24,6 @@ export function isSource(d: Data, s: Entry, e: Endpoint) {
     d.sourceProbes?.includes(s.project.origin) === true
   );
 }
-// A configuration problem stops the companion before it contacts the provider.
-export const misconfigured = (d: Data, s: Entry, e: Endpoint) =>
-  isSource(d, s, e) &&
-  e.latest?.failure === "UNHEALTHY" &&
-  d.sourceFaults?.[s.project.origin] === "CONFIG";
 function targets(d: Data): Target[] {
   if (d.paused) return [];
   return d.services.flatMap((s) =>
@@ -147,7 +132,7 @@ export function SourceRecovery({
                 </small>
                 {r.failure && (
                   <span>
-                    {explanations[r.reason] ??
+                    {explain(r.reason) ??
                       "상태 검사를 통과하지 못했습니다. 최신 기록을 확인하세요."}
                   </span>
                 )}
