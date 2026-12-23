@@ -337,6 +337,75 @@ class IncidentTests {
     }
 
     @Test
+    void briefingGroupsSharedFailuresAndSeparatesRepairs() throws Exception {
+        long first=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,100,1);
+        past("B","Production","https://b.example.org","WEB","NETWORK_ERROR",null,97,1);
+        past("E","Local","http://127.0.0.1:18701","HEALTH","UNHEALTHY",200,60,2);
+        past("Old","Production","https://old.example.org","WEB","HTTP_ERROR",500,1445,1);
+        db.update("insert into probe_event values('eaai',now()-interval '30 minutes','RECOVERED')");
+        db.update("insert into probe_event values('eaai',now()-interval '2 days','RECOVERED')");
+        db.update("insert into probe_event values('stepnav',now()-interval '20 minutes','FAILED')");
+        incidents.reconcile();
+        hits.set(0);
+        var report=http.get("monitor/briefing",200);
+        assertThat(hits).hasValue(0);
+        assertThat(report.get("incidents").asInt()).isEqualTo(3)
+                .isEqualTo(http.get("monitor/report",200).get("incidents").asInt());
+        assertThat(report.get("carried").asInt()).isOne();
+        assertThat(report.get("unassisted").asInt()).isEqualTo(2);
+        assertThat(report.get("repaired").asInt()).isEqualTo(2);
+        assertThat(report.get("repairs").findValuesAsString("result")).containsExactly("FAILED","OK","OK");
+        assertThat(report.get("events").size()).isEqualTo(3);
+        var together=report.at("/events/1");
+        assertThat(together.get("names").toString()).isEqualTo("[\"A\",\"B\"]");
+        assertThat(together.get("cause").asString()).isEqualTo("SHARED_NETWORK");
+        assertThat(together.get("resolution").asString()).isEqualTo("UNASSISTED");
+        assertThat(together.get("run").asLong())
+                .isEqualTo(db.queryForObject("select opened_run from incident where id=?",Long.class,first));
+        assertThat(report.at("/events/0/resolution").asString()).isEqualTo("SOURCE_REFRESH");
+
+        // One member still down keeps the whole event open and first in line.
+        db.update("update incident set closed_run=null,closed_at=null,resolution=null where id=?",first);
+        assertThat(http.get("monitor/briefing",200).at("/events/0/names/0").asString()).isEqualTo("A");
+        assertThat(http.get("monitor/briefing",200).at("/events/0/end").isNull()).isTrue();
+    }
+
+    private void run(int minutesAgo,long ms,int attempts) {
+        db.update("""
+                insert into observation(endpoint_id,requested_at,automatic,status,duration_ms,bytes_read,complete,
+                    attempts,first_status,scope_changed)
+                values(?,now()-?*interval '1 minute',true,200,?,1,true,?,503,false)
+                """,endpoint,minutesAgo,ms,attempts);
+    }
+
+    @Test
+    void briefingShowsSlowResponsesAndTimeWithoutChecks() throws Exception {
+        assertThat(http.get("monitor/briefing",200).get("gaps").size()).isZero();
+        run(200,1500,1);
+        run(195,1000,1);
+        run(188,2500,1);
+        run(100,3000,2);
+        run(5,20,1);
+        var report=http.get("monitor/briefing",200);
+        assertThat(report.at("/slow/0/count").asInt()).isEqualTo(2);
+        assertThat(report.at("/slow/0/worstMs").asInt()).isEqualTo(2500);
+        assertThat(report.get("incidents").asInt()).isZero();
+        // Five-minute checks: only silences longer than ten minutes count.
+        assertThat(report.get("gapMinutes").asInt()).isEqualTo(10);
+        assertThat(minutes(report)).containsExactly(88L,95L);
+        // A run before the period shows that MAPI was already in use.
+        run(1500,20,1);
+        assertThat(minutes(http.get("monitor/briefing",200))).containsExactly(1240L,88L,95L);
+        db.update("delete from observation where requested_at>now()-interval '90 minutes' and automatic");
+        assertThat(minutes(http.get("monitor/briefing",200))).containsExactly(1240L,88L,100L);
+    }
+
+    private static List<Long> minutes(JsonNode report) {
+        return report.get("gaps").valueStream().map(g -> Math.round(java.time.Duration.between(
+                Instant.parse(g.get("from").asString()),Instant.parse(g.get("to").asString())).toSeconds()/60.0)).toList();
+    }
+
+    @Test
     void invalidRequestsAreRefused() throws Exception {
         http.get("monitor/incidents?days=0",400);
         http.get("monitor/incidents?days=91",400);

@@ -13,6 +13,7 @@ import { request, time } from "./model";
 import { PageHeader, Wait, useCapacity } from "./shared";
 import { History, Explorer } from "./monitor/History";
 import { ReportButton } from "./monitor/Report";
+import { Briefing } from "./monitor/Briefing";
 import { Diagnosis } from "./monitor/Diagnosis";
 import { Overview } from "./monitor/Overview";
 import { categories, stale, policyFor } from "./monitor/guidance";
@@ -461,6 +462,9 @@ function Index({
       {actionError}
       {loadAlert}
       {enabled.length > 0 && <Schedule entries={enabled} paused={d.paused} />}
+      {!all && enabled.length > 0 && (
+        <Briefing d={d} paths={enabled} offline={!!loadAlert} />
+      )}
       {!list.length ? (
         <Empty>
           <h2>표시할 프로젝트가 없습니다</h2>

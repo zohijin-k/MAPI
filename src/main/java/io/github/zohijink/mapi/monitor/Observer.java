@@ -170,7 +170,7 @@ public class Observer {
     }
 
     // Keep the dashboard and the scheduler on the same per-kind latency targets.
-    private static final String LATENCY_TARGET = """
+    static final String LATENCY_TARGET = """
             case when e.kind in ('WEB','JSON') then 500
                  when e.kind in ('HEALTH','API_JSON') then 1000 end
             """;

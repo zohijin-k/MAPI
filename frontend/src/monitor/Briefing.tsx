@@ -1,0 +1,360 @@
+import { useState } from "react";
+import { time, useData } from "../model";
+import { attention, duration, title } from "./Report";
+import { categories, stale, verdict } from "./guidance";
+import { short, targets } from "./shared";
+import type { Data } from "./types";
+import "./briefing.css";
+
+type Event = {
+  names: string[];
+  paths: number;
+  kind: string;
+  failure: string;
+  status: number | null;
+  cause: string;
+  start: string;
+  end: string | null;
+  resolution: string | null;
+  momentary: boolean;
+  interrupted: boolean;
+  run: number;
+};
+type Summary = {
+  since: string;
+  until: string;
+  incidents: number;
+  unassisted: number;
+  momentary: number;
+  carried: number;
+  repaired: number;
+  events: Event[];
+  slow: {
+    endpoint: number;
+    name: string;
+    kind: string;
+    count: number;
+    worstMs: number;
+    at: string;
+    run: number;
+  }[];
+  repairs: {
+    at: string;
+    type: string;
+    name: string;
+    result: string;
+    run: number | null;
+  }[];
+  gapMinutes: number | null;
+  gaps: { from: string; to: string }[];
+};
+type Tone = "ok" | "warn" | "bad" | "off";
+type Row = {
+  name: string;
+  text: string;
+  outcome: string;
+  tone: Tone;
+  at: string;
+  run: number | null;
+};
+
+const label: Record<string, string> = {
+  WEB: "웹",
+  HEALTH: "상태 API",
+  JSON: "공개 데이터",
+  API_JSON: "JSON API",
+};
+const seconds = (from: string, to: string) =>
+  Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+const today = () =>
+  new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+
+type Paths = ReturnType<typeof targets>;
+type Now = "failed" | "resuming" | "waiting" | "slow" | "ok";
+function current({ s, e }: Paths[number]): Now {
+  const r = e.latest;
+  // After sleep every reading is old and already due. That is not an outage.
+  if (!r || stale(e, s))
+    return e.due && Date.parse(e.due) <= Date.now() ? "resuming" : "waiting";
+  if (e.failureCheckPending || e.awaitingAutomatic) return "waiting";
+  const goal = categories.find((c) => c.kind === e.kind)!.goal;
+  const state = verdict(r, goal);
+  if (state === "실패") return "failed";
+  if (state === "지연") return "slow";
+  return state === "정상" ? "ok" : "waiting";
+}
+
+function headline(d: Data, paths: Paths, offline: boolean) {
+  const count = (state: Now) =>
+    paths.filter((path) => current(path) === state).length;
+  if (offline)
+    return {
+      tone: "off" as Tone,
+      text: "지금 상태를 불러오지 못했어요",
+      action: "MAPI 연결을 확인한 뒤 새로고침하세요.",
+    };
+  if (d.paused)
+    return {
+      tone: "off" as Tone,
+      text: "자동 관측이 멈춰 있어요",
+      action: "전체 재개를 누르면 다시 점검해요.",
+    };
+  const probes = (d.watches ?? []).filter(
+    (w) => attention(w.state) && !["SUSPECT", "RESTARTING"].includes(w.state),
+  );
+  const failed = count("failed");
+  if (failed || probes.length) {
+    const parts = [
+      failed && "경로 " + failed + "개",
+      probes.length && probes.map((w) => title(w.name)).join("·") + " 점검기",
+    ].filter(Boolean);
+    return {
+      tone: "bad" as Tone,
+      text: parts.join("와 ") + " 확인이 필요해요",
+      action: failed
+        ? "아래 빨간 신호등을 눌러 다음 조치를 확인하세요."
+        : "운영 보고서에서 점검기 상태를 확인하세요.",
+    };
+  }
+  const resuming = count("resuming");
+  if (resuming)
+    return {
+      tone: "warn" as Tone,
+      text: "멈췄던 점검을 다시 하고 있어요 · " + resuming + "개 남음",
+      action: "끝나면 결과를 자동으로 보여 드려요.",
+    };
+  const waiting = count("waiting");
+  if (waiting)
+    return {
+      tone: "warn" as Tone,
+      text: "경로 " + waiting + "개는 결과를 기다리고 있어요",
+      action: "다음 자동 점검에서 다시 확인해요.",
+    };
+  const slow = count("slow");
+  if (slow)
+    return {
+      tone: "warn" as Tone,
+      text: "경로 " + slow + "개의 응답이 느려요",
+      action: "지금 직접 조치할 항목은 없어요.",
+    };
+  return {
+    tone: "ok" as Tone,
+    text: "지금 모든 자동 점검이 정상이에요",
+    action: "직접 조치할 항목이 없어요.",
+  };
+}
+
+const shared: Record<string, string> = {
+  SHARED_NETWORK: "동시에 연결 실패 · 인터넷 연결 문제로 추정",
+  SHARED_PROBE: "동시에 상태 이상 · 공통 점검기 문제로 추정",
+  LOCAL_RUNTIME: "동시에 연결 실패 · 로컬 환경 문제로 추정",
+};
+function outcome(e: Event) {
+  if (!e.end) return "진행 중";
+  if (e.momentary) return "다시 확인하니 정상";
+  const took = e.interrupted ? "" : duration(seconds(e.start, e.end)) + " 뒤 ";
+  return (
+    took +
+    ({
+      UNASSISTED: "스스로 정상화",
+      SOURCE_REFRESH: "기관 재점검으로 복구",
+      PROBE_RESTART: "점검기 재시작으로 복구",
+    }[e.resolution!] ?? "정상화")
+  );
+}
+
+function rows(b: Summary, paths: Paths): Row[] {
+  const events = b.events.map((e): Row => {
+    const [first, ...others] = e.names;
+    return {
+      name:
+        others.length > 1
+          ? first + " 외 " + others.length + "곳"
+          : e.names.join(", "),
+      text:
+        (others.length && shared[e.cause]) ||
+        label[e.kind] +
+          " " +
+          (e.failure === "HTTP_ERROR" && e.status
+            ? "HTTP " + e.status
+            : (short[e.failure] ?? "실패")),
+      outcome: outcome(e),
+      tone: e.end ? "ok" : "bad",
+      at: e.start,
+      run: e.run,
+    };
+  });
+  const repairs = b.repairs.map((r): Row => {
+    const ok = r.result === "OK";
+    return r.type === "PROBE_RESTART"
+      ? {
+          name: title(r.name) + " 점검기",
+          text: "응답 없음",
+          outcome: ok ? "자동 재시작 후 검증 통과" : "재시작 후에도 응답 없음",
+          tone: ok ? "ok" : "bad",
+          at: r.at,
+          run: null,
+        }
+      : {
+          name: r.name,
+          text: "오래된 기관 정보",
+          outcome: ok ? "자동 갱신 후 정상" : "자동 갱신 후에도 실패",
+          tone: ok ? "ok" : "warn",
+          at: r.at,
+          run: r.run,
+        };
+  });
+  const slow = b.slow.map((r): Row => {
+    const path = paths.find(({ e }) => e.id === r.endpoint);
+    const now = path && current(path);
+    return {
+      name: r.name,
+      text:
+        label[r.kind] +
+        " 응답 지연 " +
+        r.count +
+        "회 · 최대 " +
+        r.worstMs.toLocaleString("ko-KR") +
+        " ms",
+      outcome:
+        now === "ok"
+          ? "지금은 정상"
+          : now === "slow"
+            ? "지금도 느림"
+            : now === "failed"
+              ? "지금은 실패"
+              : "다시 확인 중",
+      tone: now === "ok" ? "ok" : now === "failed" ? "bad" : "warn",
+      at: r.at,
+      run: r.run,
+    };
+  });
+  // Unresolved first, then outages and repairs, then slow responses.
+  const rank = (r: Row) => Number(r.outcome !== "진행 중");
+  return [
+    ...[...events, ...repairs].sort(
+      (a, b) => rank(a) - rank(b) || Date.parse(b.at) - Date.parse(a.at),
+    ),
+    ...slow,
+  ];
+}
+
+// Opens by itself once a day until it is closed.
+const key = "mapiBriefingClosed";
+function closedOn() {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+const visible = 5;
+export function Briefing({
+  d,
+  paths,
+  offline,
+}: {
+  d: Data;
+  paths: Paths;
+  offline: boolean;
+}) {
+  // Refetch only when an automatic result arrives. The server ignores this value.
+  const latest = Math.max(0, ...paths.map(({ e }) => e.latest?.id ?? 0));
+  const { data, error, previous } = useData<Summary>(
+    "monitor/briefing?after=" + latest,
+  );
+  const b = data ?? previous;
+  const [closed, close] = useState(closedOn);
+  const now = headline(d, paths, offline);
+  const items = b ? rows(b, paths) : [];
+  const gap = b?.gaps.reduce((sum, g) => sum + seconds(g.from, g.to), 0) ?? 0;
+  const more = items.length > 0 || gap > 0;
+  const open = more && closed !== today();
+  function toggle() {
+    close(open ? today() : null);
+    try {
+      if (open) localStorage.setItem(key, today());
+      else localStorage.removeItem(key);
+    } catch {
+      // The choice still holds until the page is closed.
+    }
+  }
+  const facts = b && [
+    b.incidents ? "새 장애 " + b.incidents + "건" : "새 장애 없음",
+    b.incidents > 0 && "스스로 정상화 " + b.unassisted + "건",
+    b.incidents + b.repairs.length > 0 && "MAPI가 복구 " + b.repaired + "건",
+    b.carried > 0 && "이전부터 이어진 장애 " + b.carried + "건",
+    gap > 0 && "점검 공백 " + duration(gap),
+  ];
+  return (
+    <section
+      className="briefing"
+      aria-label="지난 24시간 브리핑"
+      data-tone={now.tone}
+      data-open={open}
+    >
+      <header>
+        <div>
+          <h2>{now.text}</h2>
+          <p>
+            {facts
+              ? "지난 24시간 · " + facts.filter(Boolean).join(" · ")
+              : error
+                ? "지난 24시간 기록을 불러오지 못했어요."
+                : "지난 24시간 기록을 정리하고 있어요."}
+          </p>
+        </div>
+        {more && (
+          <button type="button" aria-expanded={open} onClick={toggle}>
+            {open ? "접기" : "자세히"}
+          </button>
+        )}
+      </header>
+      {open && b && (
+        <>
+          {items.length > 0 && (
+            <ul>
+              {items.slice(0, visible).map((r, i) => {
+                const line = (
+                  <>
+                    <b>{r.name}</b>
+                    <span>{r.text}</span>
+                    <strong data-tone={r.tone}>{r.outcome}</strong>
+                    <time dateTime={r.at}>{time(r.at).slice(0, -3)}</time>
+                  </>
+                );
+                return (
+                  <li key={i}>
+                    {r.run ? (
+                      <a href={"#observation/" + r.run}>{line}</a>
+                    ) : (
+                      <div>{line}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {gap > 0 && (
+            <p className="briefingGap">
+              {b.gapMinutes}분 넘게 점검하지 못한 구간이 {b.gaps.length}번
+              있었어요. 맥이 잠들었거나 MAPI가 멈춘 시간일 수 있고, 그사이의
+              장애는 알 수 없어요.
+            </p>
+          )}
+          <footer>
+            <strong>{now.action}</strong>
+            {items.length > visible && (
+              <span>
+                외 {items.length - visible}건은 관측 기록에서 볼 수 있어요.
+              </span>
+            )}
+            {b.unassisted > 0 && (
+              <small>스스로 정상화에는 직접 고친 경우도 포함돼요.</small>
+            )}
+          </footer>
+        </>
+      )}
+    </section>
+  );
+}
