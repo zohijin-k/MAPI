@@ -36,7 +36,35 @@ Each request is judged on three things: HTTP status, response time and body.
 | **Beacon** | Returned HTTP 200 with a body that is not valid HTML. The status code alone would miss this. |
 | **Harbor** | Passed, but took 620 ms against a 500 ms target for web pages. |
 
-Select a signal to see the record and the suggested next step.
+### What each light means
+
+The three lights split one request from top to bottom.
+
+| Light | 🟢 Green | 🟡 Yellow | 🔴 Red | ⚪ Gray |
+| --- | --- | --- | --- | --- |
+| **Top · HTTP status**<br>Did the server accept it? | A 2xx response | Not used | An error such as 404 or 503, or no connection | Timed out before a status code arrived |
+| **Middle · Response time**<br>Was it fast enough? | Within the target | Answered, but slower than the target | Did not finish within the time limit | Connection lost, so not measured |
+| **Bottom · Body**<br>Was the content right? | Expected format and status value | Too large, so only part was checked | Wrong format, bad status value, or cut off midway | Not checked because an earlier step failed |
+
+- Targets are 500 ms for web pages and public JSON, and 1,000 ms for health and JSON APIs.
+- Web pages must return non-empty HTML and APIs valid JSON. A health API must also report `up`, `ok` or `healthy` as its `status`.
+- **Three gray lights** mean there is no record yet, the last one is old, a check was interrupted, or the route is paused. They do not mean an outage.
+
+### What to do
+
+| Label on the card | Meaning | What to do |
+| --- | --- | --- |
+| **정상** · **재확인 정상** (healthy, healthy after recheck) | All three checks passed | Nothing |
+| **자동 재확인 대기** (recheck pending) | Slow or cut off, and MAPI will check again shortly | Wait |
+| **응답 지연** · **지연 지속** (slow, still slow) | Correct response, slower than the target | If 3 of the last 5 were slow, read the server logs for that time |
+| **부분 수신** (partial) | Too large, so only the start was checked | Open the original page if you need all of it |
+| **재확인 대기** (awaiting automatic check) | A manual check passed. The next automatic one has to confirm it | Wait |
+| **HTTP 오류** (HTTP error) | The server returned an error code | Check the address for 404, or server logs and deployment for 5xx |
+| **연결 오류** · **시간 초과** (connection error, timeout) | Could not reach the server, or it never finished | If other services failed too, check your internet connection. Otherwise check that server |
+| **본문 오류** · **상태 이상** (bad body, unhealthy) | Returned 200 with the wrong content | Look for an empty or error page, and check services it depends on, such as the database |
+| **미확인** · **일시중지** (unknown, paused) | The current state is not known | Check the last check time and the automatic check setting |
+
+Select a signal to see its record and advice for that case. A project with several routes shows the one that needs the most attention.
 
 ## Checking whether it was only a blip
 
@@ -50,7 +78,7 @@ If the recheck also fails, you get an alert. Errors the server returned itself, 
 
 ## In the macOS menu bar
 
-The menu app shows status while the browser is closed. The number beside the red dot counts failed routes.
+The menu app shows status while the browser is closed. Green means everything passed, yellow means something needs a look, such as a slow or unknown route, and red means a failure. The number beside the red dot counts failed routes. Gray means loading, paused or no automatic checks.
 
 [![A green dot when everything passes, and a red dot with the number 1 when Atlas fails and Harbor is slow](docs/screenshots/macos-menu.png)](docs/screenshots/macos-menu.png)
 
