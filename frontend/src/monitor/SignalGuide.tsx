@@ -31,7 +31,9 @@ export function SignalGuide({
         aria-describedby="signal-order signal-colors"
         onClick={() => dialog.current?.showModal()}
       >
-        <span id="signal-order">위부터 HTTP · 응답 시간(ms) · 본문</span>
+        <span className="visuallyHidden" id="signal-order">
+          위부터 HTTP · 응답 시간(ms) · 본문
+        </span>
         <span id="signal-colors">
           <ColorKey />
           <b>목표 {goal} ms</b>
@@ -54,31 +56,32 @@ export function SignalGuide({
         <ColorKey />
         <div className="signalExample">
           <div className="housing" aria-hidden="true">
-            <span data-tone="ok">200</span>
-            <span
-              data-tone="warn"
-              className={example > 999 ? "long" : undefined}
-            >
-              {example}
-            </span>
-            <span data-tone="ok">정상</span>
+            <span data-tone="ok" />
+            <span data-tone="warn" />
+            <span data-tone="ok" />
           </div>
           <dl>
             <div>
-              <dt>위 · HTTP 상태</dt>
+              <dt>
+                위 · HTTP 상태 <b>200</b>
+              </dt>
               <dd>
                 200은 성공, 404는 경로 없음, 503은 서비스 이용 불가입니다.
               </dd>
             </div>
             <div>
-              <dt>가운데 · 응답 시간</dt>
+              <dt>
+                가운데 · 응답 시간 <b data-delayed>{example} ms</b>
+              </dt>
               <dd>
                 {title} 목표는 {goal} ms입니다. 예시는 {example} ms로 목표를
                 120 ms 넘겼습니다.
               </dd>
             </div>
             <div>
-              <dt>아래 · 본문 검사</dt>
+              <dt>
+                아래 · 본문 검사 <b>정상</b>
+              </dt>
               <dd>
                 응답 내용이 예상한 형식과 상태인지 확인합니다. HTTP 200이어도
                 본문은 실패할 수 있습니다.
@@ -89,8 +92,8 @@ export function SignalGuide({
         <h3>노란불이면 기다려도 되나요?</h3>
         <ul>
           <li>
-            <b>응답 지연</b> 한 번 느렸다면 다음 관측을 기다리세요. 최근 5회 중
-            3회 이상 느리면 해당 시간대의 서버 로그를 확인하세요.
+            <b>응답 지연</b> 자동 재확인 대기 중엔 직접 누르지 않아도 돼요. 최근
+            5회 중 3회 이상 느리면 해당 시간대의 서버 로그를 확인하세요.
           </li>
           <li>
             <b>부분 수신</b> 응답의 일부만 받았습니다. 전체 내용이 필요하면 원본
@@ -101,6 +104,10 @@ export function SignalGuide({
             기다리세요.
           </li>
         </ul>
+        <p>
+          <b>결과 미확인</b> 점검이 중단돼 응답을 확인하지 못한 경우예요. 자동
+          관측 중이면 직접 다시 보낼 필요 없이 다음 예약을 기다리세요.
+        </p>
         <p>
           자동 관측이 꺼져 있다면 필요할 때만 직접 확인하세요. 빨간불은 해당
           신호등을 눌러 원인과 가능한 조치를 확인하세요.

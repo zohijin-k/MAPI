@@ -16,6 +16,8 @@ public class MonitorCatalog {
                         int timeoutMs, int dailyLimit) {}
     @Value("${mapi.stepnav.recheck:false}")
     private boolean localRecheck;
+    @Value("${mapi.stepnav.auto.recheck:false}")
+    private boolean autoRecheck;
 
     private final List<Route> routes = new ArrayList<>();
     private final Map<Integer,ExternalApiClient> clients = new HashMap<>();
@@ -92,13 +94,17 @@ public class MonitorCatalog {
         return new IllegalArgumentException("Check MAPI monitor route policy");
     }
 
-    static boolean sourceProbe(Route r) {
+    public static boolean sourceProbe(Route r) {
         return r.environment.equals("Local") && r.kind.equals("HEALTH") && r.automatic
                 && r.origin.matches("http://127[.]0[.]0[.]1:1870[1-4]") && r.path.equals("/api/health");
     }
 
     public boolean canRecheck(Route route) {
         return localRecheck && routes.contains(route) && sourceProbe(route);
+    }
+
+    public boolean canAutoRecheck(Route route) {
+        return autoRecheck && canRecheck(route);
     }
 
     public ExternalApiClient.Result recheck(Route route) {

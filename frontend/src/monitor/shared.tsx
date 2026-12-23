@@ -1,3 +1,4 @@
+import { Selection } from "../Selection";
 import type { ReactNode } from "react";
 import { explain } from "../model";
 import type { Data, Endpoint, Entry, Run } from "./types";
@@ -36,6 +37,7 @@ export function StatusTabs({ history = false }: { history?: boolean }) {
       <a href="#observations" aria-current={history ? "page" : undefined}>
         관측 기록
       </a>
+      <Selection />
     </nav>
   );
 }
@@ -51,7 +53,7 @@ export function find(d: Data, r: Run) {
 // History describes a single run. The dashboard also checks freshness and
 // whether a manual success is still waiting for automatic confirmation.
 export function result(r: Run | null) {
-  if (!r) return "미확인";
+  if (!r || r.runState === "UNKNOWN") return "미확인";
   if (r.failure) return r.failure === "BODY_TOO_LARGE" ? "주의" : "실패";
   return r.changed || r.scopeChanged || r.attempts > 1 ? "주의" : "정상";
 }
@@ -59,6 +61,7 @@ export function state(s: Entry, e?: Endpoint) {
   if (s.state !== "ACTIVE") return s.state === "ARCHIVED" ? "보관" : "일시중지";
   if (!e) return "미확인";
   if (e.latest?.failure) return result(e.latest);
+  if (e.latest?.runState === "UNKNOWN") return "미확인";
   return e.awaitingAutomatic || stale(e, s) ? "주의" : result(e.latest);
 }
 export function Dot({ text }: { text: string }) {
@@ -69,6 +72,8 @@ export function Dot({ text }: { text: string }) {
   );
 }
 export function outcome(r: Run) {
+  if (r.runState === "UNKNOWN")
+    return "결과 미확인 · 재시도 예약 " + (r.attempts - 1) + "회";
   return [
     r.status && "HTTP " + r.status,
     r.failure && (short[r.failure] || r.failure),

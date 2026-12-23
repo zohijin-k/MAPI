@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { switchView } from "./transition";
+import { saveRouteScroll, useRouteScroll } from "./navigation";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import "./explorer.css";
@@ -9,6 +9,7 @@ import "./operations.css";
 import "./management.css";
 import { Workspace } from "./Workspace";
 import "./workspace.css";
+import "./glass.css";
 function App() {
   function read() {
     const hash = location.hash.slice(1);
@@ -25,23 +26,24 @@ function App() {
       : "overview";
   }
   const [route, change] = useState(read);
+  useRouteScroll(route);
   useEffect(() => {
+    history.scrollRestoration = "manual";
     function navigate() {
       const next = read();
-      switchView(() => {
-        if (next !== read()) return;
-        change(next);
-        scrollTo(0, 0);
-      });
+      if (next === route) return;
+      saveRouteScroll(route);
+      // Keep the navigation live while the new page loads.
+      change(next);
     }
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
-  }, []);
+  }, [route]);
   const operations =
     /^(overview|services?|register|observations?|difference)(\/|$)/.test(route);
   return (
     <div className="shell">
-      <Rail page={route.split("/")[0]} />
+      <Rail current={route} />
       {operations ? (
         <Operations route={route} key={route} />
       ) : (

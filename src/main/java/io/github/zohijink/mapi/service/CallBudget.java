@@ -78,10 +78,13 @@ public class CallBudget {
         Instant until = now.plusSeconds(delay);
         var midnight = ticket.date().plusDays(1).atStartOfDay(KST).toInstant();
         if (daily && midnight.isAfter(until)) until = midnight;
-        db.update("""
+        int released = db.update("""
                 update provider_budget set owner=null, lease_until=null, finished_at=clock_timestamp(),
                     blocked_until=? where provider=? and owner=?
+                    and (provider not like 'ops:%' or lease_until>clock_timestamp())
                 """, java.sql.Timestamp.from(until), ticket.provider(), ticket.owner());
+        if (released!=1 && ticket.provider().startsWith("ops:"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "호출 예약이 만료되었습니다.");
         return until.isAfter(now) ? until : null;
     }
 }

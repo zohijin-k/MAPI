@@ -1,8 +1,12 @@
+import { usePanelMotion } from "./usePanelMotion";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 const icons: Record<string, string> = {
-  Overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
-  Services: "M3 4h18v6H3z M3 14h18v6H3z M6 7h1M6 17h1",
-  Test: "M4 5h16v14H4z M8 9l3 3-3 3M13 15h3",
+  WEB: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18",
+  HEALTH: "M2 12h5l3-8 4 16 3-8h5",
+  JSON: "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",
+  API_JSON:
+    "M9 3C5 3 6 6 6 9q0 3-3 3 3 0 3 3c0 3-1 6 3 6M15 3c4 0 3 3 3 6q0 3 3 3-3 0-3 3c0 3 1 6-3 6",
+  Test: "M6 4h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V7q0-3 3-3ZM7 9l3 3-3 3M13 15h4",
   dark: "M20 14a8 8 0 0 1-10-10 8.5 8.5 0 1 0 10 10",
   light:
     "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
@@ -17,6 +21,8 @@ const icons: Record<string, string> = {
     "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4M17 3v4M3 10h18",
   filter:
     "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+  report: "M3 19h18M5 15v-4m7 4V4m7 11V8",
+  done: "M5 12l4 4L19 6",
   refresh: "M20 10a8 8 0 1 0-1 7 M20 4v6h-6",
 };
 export function Icon({ name }: { name: string }) {
@@ -123,42 +129,58 @@ export function RecordDrawer({
   title: string;
   subtitle: ReactNode;
   status: number | null;
-  ms: number;
+  ms: number | null;
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const el = panel.current!;
     const wide = window.matchMedia("(min-width: 1024px)");
+    const opener = document.activeElement;
     function display() {
+      // Switching between side panel and modal must not reset the reading position.
+      const focused = document.activeElement;
+      const top = el.scrollTop;
       if (el.open) el.close();
       if (wide.matches) el.show();
       else el.showModal();
-      el.focus({ preventScroll: true });
+      const target =
+        focused instanceof HTMLElement && el.contains(focused) ? focused : el;
+      target.focus({ preventScroll: true });
+      el.scrollTop = top;
     }
     function escape(ev: KeyboardEvent) {
       if (
         wide.matches &&
         ev.key === "Escape" &&
         !document.querySelector(":popover-open")
-      )
-        dismiss();
+      ) {
+        ev.preventDefault();
+        close();
+      }
     }
     display();
     wide.addEventListener("change", display);
     document.addEventListener("keydown", escape);
     return () => {
+      const returnFocus = el.contains(document.activeElement);
       el.close();
+      if (returnFocus && opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
       wide.removeEventListener("change", display);
       document.removeEventListener("keydown", escape);
     };
   }, []);
+  const close = usePanelMotion(panel, dismiss);
   return (
     <dialog
       className="recordPanel"
       aria-label={label}
       ref={panel}
-      onCancel={dismiss}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
     >
       <header>
         <div className="opSplit">
@@ -166,7 +188,7 @@ export function RecordDrawer({
           <button
             className="closeButton"
             aria-label={label + " 닫기"}
-            onClick={dismiss}
+            onClick={close}
           >
             <Icon name="close" />
           </button>
@@ -177,12 +199,21 @@ export function RecordDrawer({
       <div className="recordMetrics">
         <div>
           HTTP 상태
-          <strong data-http={status ? Math.floor(status / 100) : 0}>
-            {status === 200 ? "200 OK" : status || "응답 없음"}
+          <strong
+            data-http={
+              ms === null ? undefined : status ? Math.floor(status / 100) : 0
+            }
+          >
+            {ms === null
+              ? "미확인"
+              : status === 200
+                ? "200 OK"
+                : status || "응답 없음"}
           </strong>
         </div>
         <div>
-          응답 시간<strong>{ms.toLocaleString()} ms</strong>
+          응답 시간
+          <strong>{ms === null ? "—" : ms.toLocaleString() + " ms"}</strong>
         </div>
       </div>
       {children}

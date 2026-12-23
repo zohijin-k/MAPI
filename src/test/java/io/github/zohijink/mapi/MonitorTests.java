@@ -71,6 +71,8 @@ class MonitorTests {
         if (app!=null) app.close();
         String routes="Local,HEALTH,auto,"+origin+"/health,127.0.0.1;Local,JSON,manual,"+origin+"/other,127.0.0.1;"
                 +"Local,API_JSON,manual,"+origin+"/items,127.0.0.1;"
+                +"Local,JSON,auto,"+origin+"/public.json,127.0.0.1;"
+                +"Local,API_JSON,auto,"+origin+"/catalog,127.0.0.1;"
                 +"Local,WEB,auto,"+origin+"/,127.0.0.1,650,1;"
                 +"Mock,HEALTH,auto,"+origin+"/health,127.0.0.1";
         app=new SpringApplicationBuilder(MapiApplication.class).run("--server.port=0",
@@ -130,6 +132,162 @@ class MonitorTests {
         due();
     }
 
+    private void slowSample() throws Exception {
+        run(endpoint);
+        enable();
+        db.update("update monitored_endpoint set minutes=1440,due=now()+interval '10 minutes' where id=?",endpoint);
+        db.update("""
+                update observation set automatic=true, duration_ms=1250, requested_at=now()-interval '2 minutes',
+                next_due=(select due from monitored_endpoint where id=?)
+                """,endpoint);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints={200,503})
+    void isolatedLagGetsOneAutomaticReadWithoutMovingDue(int code) throws Exception {
+        slowSample();
+        var due = db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class);
+        status=code;
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class)).isEqualTo(due);
+        assertThat(db.queryForObject("select count(*) from observation where automatic and attempts=1 and status=?",
+                Integer.class,code)).isEqualTo(code==200 ? 2 : 1);
+        // Even a second slow result must not start a confirmation loop.
+        db.update("update observation set duration_ms=1250,requested_at=now()-interval '2 minutes'");
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+    }
+
+    @Test
+    void repeatedLagGetsOneConfirmationPerScheduleEvenWithOtherDueWork() throws Exception {
+        slowSample();
+        // Same route was slow on its previous cycle, just like the next one.
+        var first=db.queryForObject("select id from observation",Long.class);
+        db.update("update observation set requested_at=now()-interval '15 minutes', next_due=now()-interval '15 seconds'");
+        db.update("""
+                insert into observation(endpoint_id,requested_at,automatic,status,duration_ms,bytes_read,
+                    complete,attempts,first_status,scope_changed,previous_id,next_due)
+                select id,now()-interval '15 seconds',true,200,1218,20,true,1,200,false,?,due
+                from monitored_endpoint where id=?
+                """,first,endpoint);
+        assertThat(registry.dashboard().services().getFirst().endpoints().getFirst().latencyCheckPending()).isTrue();
+        var due=db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class);
+        // Another overdue route is blocked by its path budget and must not starve this one.
+        long sibling=add(service,"/","WEB");
+        db.update("""
+                update monitored_endpoint set verified=true,minutes=1440,due=now(),spent_on=(now() at time zone 'Asia/Seoul')::date,
+                    spent=1 where id=?
+                """,sibling);
+        db.update("update provider_budget set used=0 where provider like 'ops:%'");
+        observer.tick();
+        var result=registry.dashboard().services().getFirst().endpoints().getFirst();
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(result.latest().automatic()).isTrue();
+        assertThat(result.recheckedFromMs()).isEqualTo(1218L);
+        assertThat(result.latencyCheckPending()).isFalse();
+        assertThat(result.due()).isEqualTo(due.toInstant());
+        db.update("update observation set duration_ms=1200,requested_at=now()-interval '25 seconds' where id=?",result.latest().id());
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+        assertThat(registry.dashboard().services().getFirst().endpoints().getFirst().latencyCheckPending()).isFalse();
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"JSON","API_JSON"})
+    void jsonConfirmationUsesItsOwnTargetAndSurvivesALateTick(String kind) throws Exception {
+        endpoint=add(service,kind.equals("JSON") ? "/public.json" : "/catalog",kind);
+        int goal=kind.equals("JSON") ? 500 : 1000;
+        slowSample();
+        var due=db.queryForObject("select due from monitored_endpoint where id=?",java.sql.Timestamp.class,endpoint);
+        db.update("update observation set duration_ms=?,requested_at=now()-interval '43 minutes'",goal);
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(1);
+        db.update("update observation set duration_ms=?",goal+1);
+        assertThat(registry.dashboard().services().getFirst().endpoints().getLast().latencyCheckPending()).isTrue();
+        observer.tick();
+        var result=registry.dashboard().services().getFirst().endpoints().getLast();
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(result.recheckedFromMs()).isEqualTo((long)goal+1);
+        assertThat(result.latest().automatic()).isTrue();
+        assertThat(result.latest().failure()).isNull();
+        assertThat(result.due()).isEqualTo(due.toInstant());
+        db.update("update observation set duration_ms=2541,requested_at=now()-interval '20 seconds' where id=?",result.latest().id());
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+    }
+
+    @Test
+    void twoTicksAndAnOldButtonCannotRepeatAConfirmation() throws Exception {
+        slowSample();
+        long slow=db.queryForObject("select id from observation", Long.class);
+        gate=new CountDownLatch(1);
+        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+            var first=workers.submit(observer::tick);
+            try {
+                for (int i=0; i<100 && hits.get()<2; i++) Thread.sleep(10);
+                assertThat(hits.get()).isEqualTo(2);
+                observer.tick();
+                conflict(() -> observer.diagnose(endpoint,slow));
+            } finally { gate.countDown(); }
+            first.get(3,TimeUnit.SECONDS);
+        }
+        conflict(() -> observer.diagnose(endpoint,slow));
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(db.queryForObject("select spent from monitored_endpoint",Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void confirmationLeavesRoomForSiblingOnSharedOrigin() throws Exception {
+        slowSample();
+        long sibling = add(service,"/","WEB");
+        db.update("update monitored_endpoint set verified=true,minutes=1440,due=now()+interval '20 minutes' where id=?",sibling);
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(1);
+        assertThat(db.queryForObject("select used from provider_budget where provider like 'ops:%'",Integer.class)).isEqualTo(1);
+        db.update("update monitored_endpoint set due=now() where id=?",sibling);
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(db.queryForObject("select endpoint_id from observation order by id desc limit 1",Long.class))
+                .isEqualTo(sibling);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"origin","path","paused","manual","disabled","early","partial","retry","blocked","unknown","outdated","rescheduled","imminent"})
+    void optionalConfirmationRespectsScheduleAndPolicy(String mode) throws Exception {
+        slowSample();
+        switch (mode) {
+            case "origin" -> db.update("update provider_budget set used=2 where provider like 'ops:%'");
+            case "path" -> db.update("update monitored_endpoint set spent=99");
+            case "paused" -> registry.pause(true);
+            case "manual" -> db.update("update observation set automatic=false");
+            case "disabled" -> db.update("update monitored_service set automatic=false");
+            case "early" -> db.update("update observation set requested_at=now()");
+            case "outdated" -> db.update("update observation set requested_at=now()-interval '25 hours'");
+            case "rescheduled" -> db.update("update monitored_endpoint set due=due+interval '1 minute'");
+            case "imminent" -> {
+                db.update("update monitored_endpoint set due=now()+interval '45 seconds'");
+                db.update("update observation set next_due=(select due from monitored_endpoint)");
+            }
+            case "partial" -> db.update("update observation set complete=false");
+            case "retry" -> db.update("update observation set attempts=2");
+            case "blocked" -> db.update("update provider_budget set blocked_until=now()+interval '1 hour' where provider like 'ops:%'");
+            case "unknown" -> db.update("update observation set status=null,complete=false,run_state='UNKNOWN'");
+        }
+        try {
+            if (!mode.equals("early"))
+                assertThat(registry.dashboard().services().getFirst().endpoints().getFirst().latencyCheckPending()).isFalse();
+            observer.tick();
+        } finally { registry.pause(false); }
+        assertThat(hits.get()).isEqualTo(1);
+        assertThat(db.queryForObject("select spent from monitored_endpoint",Integer.class)).isEqualTo(mode.equals("path") ? 99 : 1);
+        assertThat(db.queryForObject("select used from provider_budget where provider like 'ops:%'",Integer.class))
+                .isEqualTo(mode.equals("origin") ? 2 : 1);
+    }
+
     @Test
     void recheckRequiresOptInAndLatestFailureWithoutChargingRefusedActions() throws Exception {
         response="{\"status\":\"down\"}";
@@ -137,6 +295,46 @@ class MonitorTests {
         http.request("monitor/endpoints/"+endpoint+"/recheck-source","{\"observation\":"+old+"}",403);
         assertThat(hits.get()).isEqualTo(1);
         assertThat(registry.dashboard().sourceProbes()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"recovered","still-down","recent","malformed","off","manual","limit","bad-receipt","stale-success"})
+    void automaticSourceRefreshIsBoundedAndVerified(String mode) throws Exception {
+        run(endpoint);
+        enable();
+        var catalog=org.mockito.Mockito.spy(app.getBean(MonitorCatalog.class));
+        var route=catalog.require("Local",origin,"/health","HEALTH");
+        org.mockito.Mockito.doReturn(!mode.equals("off")).when(catalog).canAutoRecheck(route);
+        var companion=new Observer(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),
+                app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
+                app.getBean(ResponseAnalyzer.class),app.getBean(Observations.class));
+        String now=java.time.Instant.now().toString();
+        String old=java.time.Instant.now().minusSeconds(4200).toString();
+        String checked=switch (mode) {
+            case "recent" -> now;
+            case "malformed" -> "not-a-time";
+            default -> old;
+        };
+        response="{\"status\":\"down\",\"checkedAt\":\""+checked+"\"}";
+        if (mode.equals("limit")) db.update("update monitored_endpoint set spent=? where id=?",route.dailyLimit()-1,endpoint);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            String timestamp=mode.equals("stale-success") ? old : now;
+            if (!mode.equals("still-down")) response="{\"status\":\"ok\",\"checkedAt\":\""+timestamp+"\"}";
+            String body=mode.equals("bad-receipt") ? "{}" :
+                    "{\"refreshed\":true,\"reason\":\"OK\",\"checkedAt\":\""+now+"\"}";
+            return new io.github.zohijink.mapi.client.ExternalApiClient.Result(
+                    null,null,12,200,java.util.Map.of(),body.getBytes(StandardCharsets.UTF_8),null);
+        }).when(catalog).recheck(route);
+        long id=companion.check(endpoint,!mode.equals("manual"));
+        var after=registry.dashboard().services().getFirst().endpoints().getFirst();
+        boolean retried=java.util.Set.of("recovered","still-down","bad-receipt","stale-success").contains(mode);
+        org.mockito.Mockito.verify(catalog,org.mockito.Mockito.times(retried?1:0)).recheck(route);
+        assertThat(after.latest().id()).isEqualTo(id);
+        assertThat(after.latest().failure()).isEqualTo(mode.equals("recovered") ? null : "UNHEALTHY");
+        assertThat(hits.get()).isEqualTo(retried && !mode.equals("bad-receipt") ? 3 : 2);
+        assertThat(after.used()).isEqualTo(mode.equals("limit") ? route.dailyLimit() : retried ? 3 : 2);
+        assertThat(after.latest().attempts()).isEqualTo(retried ? 2 : 1);
+        assertThat(after.due()).isAfter(java.time.Instant.now());
     }
 
     @Test
@@ -595,6 +793,55 @@ class MonitorTests {
     }
 
     @Test
+    void expiredReservationCannotFinishOrInflateRecovery() throws Exception {
+        run(endpoint);
+        enable();
+        gate=new CountDownLatch(1);
+        var old=CompletableFuture.supplyAsync(()->observer.check(endpoint,true));
+        try {
+            for (int i=0;i<70 && hits.get()<2;i++) Thread.sleep(5);
+            assertThat(hits.get()).isEqualTo(2);
+            assertThat(http.get("monitor/history",200).size()).isOne();
+            db.update("update observation set lease_until=now() where run_state='RUNNING'");
+            db.update("update provider_budget set lease_until=now() where provider like 'ops:%'");
+            observer.reconcile();
+            observer.reconcile();
+        } finally {
+            gate.countDown();
+        }
+        assertThatThrownBy(old::join).hasRootCauseInstanceOf(ResponseStatusException.class);
+        var gap=http.get("monitor/history?result=unknown",200);
+        assertThat(gap.size()).isOne();
+        assertThat(gap.at("/0/lastConfirmedAt").isNull()).isFalse();
+        assertThat(gap.at("/0/runState").asText()).isEqualTo("UNKNOWN");
+        assertThat(http.get("monitor/history?result=success",200).size()).isOne();
+        assertThat(http.get("monitor/history?result=failure",200).size()).isZero();
+        assertThat(http.get("monitor/report",200).get("checks").asInt()).isZero();
+        assertThat(http.get("monitor/report",200).get("unknown").asInt()).isOne();
+        conflict(()->observer.diagnose(endpoint,gap.at("/0/id").asLong()));
+        assertThat(hits.get()).isEqualTo(2);
+        due();
+        observer.tick();
+        assertThat(http.get("monitor/history?result=unknown",200)).isEqualTo(gap);
+        assertThat(http.get("monitor/report",200).get("recovered").asInt()).isZero();
+    }
+
+    @Test
+    void diagnosisUsesSnapshotAndKeepsSchedule() throws Exception {
+        long first=observer.check(endpoint,false);
+        enable();
+        db.update("update monitored_endpoint set due=now()+interval '4 minutes'");
+        var due=db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class);
+        conflict(()->observer.diagnose(endpoint,first));
+        db.update("update observation set duration_ms=1250");
+        long verified=observer.diagnose(endpoint,first);
+        assertThat(verified).isGreaterThan(first);
+        conflict(()->observer.diagnose(endpoint,first));
+        assertThat(db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class)).isEqualTo(due);
+        assertThat(hits.get()).isEqualTo(2);
+    }
+
+    @Test
     void runningManualCheckBlocksSchedulerAndDuplicates() throws Exception {
         run(endpoint);enable();
         gate=new CountDownLatch(1);
@@ -843,5 +1090,61 @@ class MonitorTests {
         assertThat(api.at("/run/observationType").asString()).isEqualTo("API");
         assertThat(run(endpoint).at("/run/failure").asString()).isEqualTo("UNHEALTHY");
         assertThat(http.get("monitor/history?type=API",200).size()).isEqualTo(2);
+    }
+
+    private void sample(long id,int minutes,boolean auto,String failure,int attempts) {
+        db.update("""
+                insert into observation(endpoint_id, requested_at, automatic, failure, duration_ms,
+                    bytes_read, complete, attempts, first_status, scope_changed)
+                values (?,now()-?*interval '1 minute',?,?,12,0,true,?,503,false)
+                """, id,minutes,auto,failure,attempts);
+    }
+
+    @Test
+    void timeAcrossAGapIsNotARecoveryDuration() throws Exception {
+        sample(endpoint,10,true,"TIMEOUT",1);
+        db.update("""
+            insert into observation(endpoint_id,requested_at,automatic,duration_ms,bytes_read,complete,attempts,
+                 scope_changed,run_state,reserved_at,lease_owner,lease_until)
+            values(?,now()-interval '8 minutes',true,0,0,false,2,false,'UNKNOWN',
+                 now()-interval '8 minutes',gen_random_uuid(),now()-interval '5 minutes')
+            """,endpoint);
+        sample(endpoint,3,true,null,1);
+        var report=http.get("monitor/report",200);
+        assertThat(report.get("unknown").asInt()).isOne();
+        assertThat(report.get("checks").asInt()).isEqualTo(2);
+        assertThat(report.get("incidents").asInt()).isOne();
+        assertThat(report.get("recovered").asInt()).isOne();
+        assertThat(report.get("meanRecoverySeconds").isNull()).isTrue();
+        assertThat(report.at("/recent/0/interrupted").asBoolean()).isTrue();
+        assertThat(report.get("actions").size()).isZero();
+    }
+
+    @Test
+    void reportCountsRunsPerEndpointAndIgnoresManualAndCarryOver() throws Exception {
+        http.get("monitor/report?days=2",400);
+        assertThat(http.get("monitor/report",200).get("meanRecoverySeconds").isNull()).isTrue();
+        sample(endpoint,1500,true,"TIMEOUT",1);
+        sample(endpoint,90,true,"TIMEOUT",1);
+        sample(endpoint,80,true,null,1);
+        sample(endpoint,60,true,"TIMEOUT",1);
+        sample(endpoint,58,false,null,1);
+        sample(endpoint,56,true,"HTTP_ERROR",2);
+        sample(endpoint,55,true,"BODY_TOO_LARGE",1);
+        sample(endpoint,50,true,null,2);
+        sample(add(service,"/","WEB"),45,true,"TIMEOUT",1);
+        var report=http.get("monitor/report?days=1",200);
+        assertThat(report.get("checks").asInt()).isEqualTo(7);
+        assertThat(report.get("passed").asInt()).isEqualTo(2);
+        assertThat(report.get("partial").asInt()).isEqualTo(1);
+        assertThat(report.get("incidents").asInt()).isEqualTo(2);
+        assertThat(report.get("recovered").asInt()).isEqualTo(1);
+        assertThat(report.get("meanRecoverySeconds").asInt()).isEqualTo(600);
+        assertThat(report.at("/recent/0/end").isNull()).isTrue();
+        assertThat(report.at("/actions/0/result").asString()).isEqualTo("OK");
+        assertThat(report.at("/actions/1/result").asString()).isEqualTo("FAILED");
+        assertThat(http.get("monitor/report?days=7",200).get("incidents").asInt()).isEqualTo(3);
+        assertThat(http.get("monitor",200).get("watches").size()).isZero();
+        assertThat(hits.get()).isZero();
     }
 }

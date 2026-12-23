@@ -1,3 +1,4 @@
+import { useViewState } from "./navigation";
 import { useState } from "react";
 import {
   type Api,
@@ -270,8 +271,8 @@ export function Library({
   catalog: Catalog;
   removed: (api: Api) => void;
 }) {
-  const [term, search] = useState(""),
-    [index, set] = useState(0);
+  const [term, search] = useViewState("library:search", ""),
+    [index, set] = useViewState("library:page", 0);
   const [deleting, remove] = useState<Api>(),
     [busy, wait] = useState(false),
     [error, fail] = useState("");
@@ -360,7 +361,22 @@ export function Library({
         })}
         {!filtered.length && (
           <Empty>
-            {term ? "검색 결과가 없습니다." : "등록한 API가 없습니다."}
+            {term ? (
+              <>
+                검색 결과가 없습니다.{" "}
+                <button
+                  className="plain"
+                  onClick={() => {
+                    search("");
+                    set(0);
+                  }}
+                >
+                  검색어 지우기
+                </button>
+              </>
+            ) : (
+              "등록한 API가 없습니다."
+            )}
           </Empty>
         )}
         {pages > 1 && (

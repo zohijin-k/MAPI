@@ -24,6 +24,7 @@ export const stale = (e: Endpoint, s: Entry) =>
     (s.automatic && e.minutes ? 2 * e.minutes : 1440) * 60000;
 
 export function verdict(run: Run, goal: number) {
+  if (run.runState === "UNKNOWN") return "미확인";
   if (
     run.failure === "BODY_TOO_LARGE" ||
     (!run.failure && run.complete === false)
@@ -174,6 +175,21 @@ export function advice(
       title: "아직 확인한 기록이 없습니다",
       action: "경로를 확인하고 한 번 점검하면 결과가 여기에 표시됩니다.",
     };
+  if (r.runState === "UNKNOWN")
+    return {
+      title: "점검 결과를 확인하지 못했어요",
+      action:
+        (r.lastConfirmedAt
+          ? "마지막 정상 응답은 " + time(r.lastConfirmedAt) + " KST예요. "
+          : "이전 정상 기록이 없어요. ") +
+        "요청이 전달됐을 수 있어 다시 보내지 않았어요. " +
+        (policy.auto
+          ? "지금은 조치할 필요가 없어요. 다음 예약에서 확인할게요."
+          : d.paused && s.automatic && e.minutes
+            ? "전체 일시중지를 해제하면 예약에 따라 다시 확인해요."
+            : "수동 점검 경로예요. 필요할 때만 프로젝트에서 확인하세요."),
+      wait: true,
+    };
   if (stale(e, s))
     return {
       title: "마지막 기록이 오래됐습니다",
@@ -242,6 +258,29 @@ export function advice(
         : "자동 점검이 멈춰 있습니다. 자동 복구 확인이 필요하면 모니터에서 예약 상태를 확인하세요.",
       wait: true,
     };
+  if (e.latencyCheckPending && policy.auto && r.ms > goal)
+    return {
+      title: "MAPI가 응답 시간을 다시 확인할 예정이에요",
+      action:
+        "직접 누를 필요 없어요. 정기 점검 한도가 충분하면 한 번 더 측정하고 결과를 자동으로 보여 드려요.",
+      wait: true,
+    };
+  if (e.recheckedFromMs != null) {
+    const change = e.recheckedFromMs + " ms → " + r.ms + " ms";
+    return r.ms <= goal
+      ? {
+          title: "자동 재확인 결과 정상이에요",
+          action: change + ". 지금은 조치가 필요 없어요.",
+          wait: true,
+        }
+      : {
+          title: "다시 확인해도 응답이 느려요",
+          action:
+            change +
+            ". 추가 호출은 멈췄어요. 지연이 계속되면 해당 시각의 서버 로그를 확인하세요.",
+          wait: true,
+        };
+  }
   if (r.ms > goal) {
     const count = recent.filter((x) => verdict(x, goal) === "지연").length;
     const delta = (r.ms - goal).toLocaleString("ko-KR");
@@ -267,7 +306,7 @@ export function advice(
     return {
       title,
       action: policy.auto
-        ? "지금은 다음 자동 관측을 기다려도 됩니다. 지연이 반복되면 같은 시각의 서버 로그를 확인하세요."
+        ? "지금은 다음 자동 관측을 기다려도 됩니다."
         : "자동 관측이 진행되지 않습니다. 한 번 더 측정해 비슷하게 느리면 서버 로그에서 처리 시간을 확인하세요.",
       wait: policy.auto,
     };

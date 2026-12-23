@@ -2,24 +2,29 @@
 :root {
   color-scheme: light;
   --page: #ffffff;
-  --card: #f6f7f9;
-  --subtle: #f5f6f8;
-  --line: #e3e6eb;
-  --line-strong: #d3d8e0;
-  --ink: #181b22;
-  --muted: #5e6675;
-  --hover: #f1f3f6;
-  --brand-solid: #303237;
-  --brand: var(--brand-solid);
-  --action: #34363b;
-  --action-hover: #232529;
-  --active: #e9eaed;
-  --ok: #087453;
+  --card: #f5f5f7;
+  --subtle: #f5f5f7;
+  --line: #e6e6eb;
+  --line-strong: #d2d2d7;
+  --ink: #1d1d1f;
+  --body: #424245;
+  --muted: #636366;
+  --input-edge: #6e6e73;
+  --radius-control: 12px;
+  --radius-panel: 18px;
+  --radius-dialog: 26px;
+  --hover: #f0f0f2;
+  --brand-solid: #0071e3;
+  --brand: #0066cc;
+  --action: var(--brand-solid);
+  --action-hover: #0066cc;
+  --active: #eaf3ff;
+  --ok: #0f6a30;
   --ok-dot: #09966c;
   --ok-bg: #e6f7ef;
   --amber: #945306;
   --amber-bg: #fff3d8;
-  --error: #bd3346;
+  --error: #c42820;
   --error-bg: #ffedef;
   --gap: clamp(12px, 2.2dvh, 24px);
   --bar: 60px;
@@ -28,7 +33,10 @@
   color: var(--ink);
   background: var(--card);
   font:
-    14px/1.5 -apple-system,
+    100%/1.6 "Pretendard Variable",
+    Pretendard,
+    system-ui,
+    -apple-system,
     BlinkMacSystemFont,
     "Apple SD Gothic Neo",
     "Malgun Gothic",
@@ -39,19 +47,21 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #1a1c21;
-  --card: #101114;
-  --subtle: #22252c;
-  --line: #30333b;
-  --line-strong: #414650;
-  --ink: #f1f3f6;
-  --muted: #aab1bf;
-  --hover: #282c34;
-  --brand-solid: #494c52;
-  --brand: #f4f4f5;
-  --action: #494c52;
-  --action-hover: #5d6066;
-  --active: #34373d;
+  --page: #1c1c1e;
+  --card: #101011;
+  --subtle: #252527;
+  --line: #353538;
+  --line-strong: #48484a;
+  --ink: #f5f5f7;
+  --body: #dedee2;
+  --muted: #b2b2b7;
+  --input-edge: #838388;
+  --hover: #2c2c2e;
+  --brand-solid: #0066cc;
+  --brand: #78baff;
+  --action: var(--brand-solid);
+  --action-hover: #005bb8;
+  --active: #183451;
   --ok: #54d9ab;
   --ok-dot: #37c997;
   --ok-bg: #15362e;
@@ -76,21 +86,30 @@ ol {
 h1,
 h2,
 h3 {
+  word-break: keep-all;
+  text-wrap: balance;
   line-height: 1.28;
-  letter-spacing: 0.005em;
+  letter-spacing: -0.02em;
 }
 h1 {
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 700;
 }
 h2 {
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 600;
 }
 h3 {
   font-size: 15px;
 }
-p,
+p {
+  color: var(--body);
+}
+p a[href] {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
 small,
 dt,
 .muted {
@@ -144,7 +163,7 @@ select,
   font: inherit;
   color: inherit;
   min-width: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   background: var(--page);
   border: 1px solid var(--line);
   padding: 8px 13px;
@@ -206,6 +225,13 @@ button:disabled {
   cursor: default;
   opacity: 0.4;
 }
+button:enabled:active,
+a[href]:active {
+  filter: brightness(0.92);
+}
+:where(input, select, textarea):not([type="checkbox"], [type="radio"]) {
+  border-color: var(--input-edge);
+}
 input::placeholder {
   color: var(--muted);
 }
@@ -219,6 +245,7 @@ input[type="checkbox"] {
 }
 button.primary,
 .button.primary {
+  border-radius: 999px;
   color: #fff;
   background: var(--action);
   border-color: transparent;
@@ -534,14 +561,7 @@ dd {
       box-shadow 150ms,
       opacity 120ms;
   }
-  .ops
-    :is(
-      dialog[open],
-      .recordBody > *,
-      .responseTabs + *,
-      .trafficGrid,
-      .projectPage section
-    ) {
+  .ops :is(.recordBody > *, .responseTabs + *, .projectPage section) {
     animation: settle 160ms ease-out;
   }
   @keyframes settle {
@@ -558,5 +578,108 @@ dd {
   }
   .shell :is(button, .button, .statusTabs a) {
     transition: none;
+  }
+}
+
+.quantity {
+  white-space: nowrap;
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+dialog[data-closing] {
+  pointer-events: none;
+}
+.shell
+  :is(.readingDetail, .recordPanel, .apiDialog, .guide, .opEndpoint, .opsReport)
+  :is(button, .button):not(.closeButton) {
+  max-inline-size: 100%;
+  white-space: normal;
+  line-height: 1.35;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.shell
+  :is(.opHead h1, .readingHeader h2, .recordPanel h2, .apiDialog h2):lang(ko) {
+  letter-spacing: -0.02em;
+}
+.shell :is(button, .button):active:not(:disabled) {
+  filter: brightness(0.93);
+}
+.refreshButton[data-phase="loading"] {
+  cursor: progress;
+  color: var(--brand);
+}
+.refreshButton[data-phase="done"] {
+  color: var(--ok);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .refreshButton[data-phase="loading"] svg {
+    animation: refreshRead 800ms linear 5;
+  }
+  .refreshButton[data-phase="done"] svg {
+    animation: confirmRead 180ms ease-out;
+  }
+  @keyframes refreshRead {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @keyframes confirmRead {
+    from {
+      transform: scale(0.8);
+      opacity: 0.6;
+    }
+  }
+  .ops .trafficBoard button.traffic .housing {
+    transition: transform 150ms ease-out;
+  }
+  .ops .trafficBoard button.traffic:active .housing {
+    transform: scale(0.96);
+  }
+  .ops dialog[open]:not(.readingDetail, .recordPanel),
+  .ops [popover]:popover-open {
+    animation: revealTool 260ms cubic-bezier(0.2, 0.8, 0.22, 1);
+  }
+  @keyframes revealTool {
+    from {
+      opacity: 0;
+      transform: translateY(7px) scale(0.985);
+    }
+  }
+  .ops :is(dialog[open], [popover]:popover-open)::backdrop {
+    animation: dimBackground 220ms ease-out;
+  }
+  @keyframes dimBackground {
+    from {
+      opacity: 0;
+    }
+  }
+  .ops .trafficGrid > button > *,
+  .ops .targetMore {
+    animation: revealChecks 180ms ease-out;
+  }
+  @keyframes revealChecks {
+    from {
+      opacity: 0.56;
+      transform: translateY(3px);
+    }
+  }
+  .ops .trafficGrid .housing span::before {
+    transition: background-color 180ms ease-out;
+  }
+  .scheduleToggle svg {
+    transition: transform 180ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refreshButton[data-phase="loading"] {
+    background: var(--active);
   }
 }

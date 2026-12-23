@@ -1,3 +1,5 @@
+import { Selection } from "./Selection";
+import { useViewState } from "./navigation";
 import { useState, useEffect } from "react";
 import {
   type Api,
@@ -73,7 +75,10 @@ function Test({
   prior?: Run;
   update: (api: Api) => void;
 }) {
-  const [config, set] = useState(() => initial(api, prior));
+  const [config, set] = useViewState(
+    "request:" + JSON.stringify([api?.id, prior?.id, initial(api, prior)]),
+    () => initial(api, prior),
+  );
   const [result, show] = useState<Submitted>(),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
@@ -182,7 +187,24 @@ function Test({
         )}
         {error && <div role="alert">{error}</div>}
       </form>
-      <Response key={result?.run.id || 0} result={result} busy={busy} />
+      <Response
+        key={result?.run.id || 0}
+        result={result}
+        busy={busy}
+        hint={
+          !Object.keys(catalog.targets).length
+            ? "허용된 엔드포인트가 없어요"
+            : !address
+              ? "등록 API를 불러오거나 엔드포인트를 선택하세요"
+              : api && api.method !== "GET"
+                ? "GET 방식의 API를 선택하세요"
+                : !allowed
+                  ? api
+                    ? "변경 사항을 먼저 저장하세요"
+                    : "선택한 API를 먼저 등록하세요"
+                  : undefined
+        }
+      />
       {editing && (
         <Editor
           api={api}
@@ -231,6 +253,7 @@ export function Workspace({ route }: { route: string }) {
                   {title}
                 </a>
               ))}
+              <Selection />
             </nav>
           }
         >

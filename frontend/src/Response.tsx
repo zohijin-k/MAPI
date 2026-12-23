@@ -1,3 +1,5 @@
+import { Icon } from "./Records";
+import { Selection } from "./Selection";
 import { useState } from "react";
 import { type Run, explain, size, time } from "./model";
 import { Tree } from "./Explorer";
@@ -79,9 +81,11 @@ export function Structure({ run }: { run: Run }) {
 export function Response({
   result,
   busy,
+  hint,
 }: {
   result?: Submitted;
   busy: boolean;
+  hint?: string;
 }) {
   const [tab, choose] = useState("본문"),
     [copied, copy] = useState("");
@@ -137,6 +141,7 @@ export function Response({
               </button>
             ),
           )}
+          <Selection />
         </div>
         <button
           className="plain copyButton"
@@ -154,9 +159,17 @@ export function Response({
         </button>
       </div>
       {!r ? (
-        <p className="empty">
-          {busy ? "응답 대기 중…" : "요청을 전송하면 응답이 표시됩니다."}
-        </p>
+        <div className="empty responseHint" role="status">
+          <Icon name="Test" />
+          {busy ? (
+            "응답 대기 중…"
+          ) : (
+            <>
+              <strong>{hint || "요청을 전송하세요"}</strong>
+              응답 본문과 헤더, 데이터 구조를 여기서 확인할 수 있어요.
+            </>
+          )}
+        </div>
       ) : tab === "본문" ? (
         body ? (
           <>

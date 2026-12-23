@@ -1,0 +1,153 @@
+.ops .opHead .boardControl .reportToggle {
+  color: var(--brand);
+  font-weight: 650;
+}
+.ops .opHead .boardControl .reportToggle[data-alert="true"],
+.probeHealth [data-alert="true"] {
+  color: var(--error);
+}
+.reportToggle span {
+  background: currentColor;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+}
+.ops .opsReport.overviewDetail {
+  width: min(570px, 100vw - 24px);
+  font-size: 14px;
+  text-align: left;
+  line-height: 1.55;
+  white-space: normal;
+  font-weight: 400;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.opsReport h3 {
+  font-size: 15px;
+  margin: 20px 0 6px;
+}
+.ops .opsReport p,
+.opsReport time,
+.opsReport dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.opsReport summary {
+  color: var(--brand);
+  cursor: pointer;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.probeHealth,
+.reportAlert {
+  background: var(--card);
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin-top: 12px;
+}
+.reportAlert {
+  background: var(--error-bg);
+  color: var(--error);
+}
+.probeHealth h3 {
+  margin-top: 0;
+}
+.probeHealth div,
+.reportLine {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+.probeHealth span {
+  text-align: right;
+}
+.opsReport .reportLine {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink);
+}
+.opsReport a.reportLine:hover {
+  color: var(--brand);
+}
+.reportLine b {
+  display: block;
+  font-size: 14px;
+}
+.reportLine time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reportRange {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 100%;
+  margin: 20px 0 10px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--page);
+}
+.reportRange::before {
+  content: "";
+  position: absolute;
+  inset: 3px 50% 3px 3px;
+  border-radius: inherit;
+  background: var(--active);
+  pointer-events: none;
+}
+.reportRange:has(button:last-child[aria-pressed="true"])::before {
+  transform: translateX(100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reportRange::before {
+    transition: transform 180ms ease-out;
+  }
+}
+.ops .opHead .boardControl .opsReport .reportRange button {
+  position: relative;
+  border: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  min-height: 36px;
+  border-radius: inherit;
+  color: var(--muted);
+  text-decoration: none;
+}
+.ops .opHead .boardControl .opsReport .reportRange button[aria-pressed="true"] {
+  color: var(--brand);
+}
+.reportStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+.reportStats div {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+.reportStats dd {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+@media (max-width: 490px) {
+  .ops .opsReport.overviewDetail {
+    padding: 16px;
+  }
+  .reportLine {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .reportStats dd {
+    font-size: 17px;
+  }
+}
+.probeHealth b {
+  flex-shrink: 0;
+}

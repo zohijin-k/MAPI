@@ -13,6 +13,7 @@
 |PUT /api/monitor/services/{id}|204. state는 ACTIVE, PAUSED, ARCHIVED. automatic은 boolean|
 |PUT /api/monitor/endpoints/{id}|204. minutes는 0 또는 5~1440 정수. enable은 기본 false로 주소의 자동 설정을 유지한다. 양수와 enable=true를 보내면 필요 시 주소도 활성화한다|
 |POST /api/monitor/endpoints/{id}/check|200. 본문은 필요 없다. 관측을 시도하고 저장한 숫자 ID를 반환한다. 대상 HTTP 상태와 구별한다|
+|POST /api/monitor/endpoints/{id}/diagnose|JSON `{"observation":123}`으로 화면에서 본 최신 관측 ID를 보낸다. 승인된 자동 관측 경로의 지연 또는 일시 오류만 한 번 확인한다. 200과 새 수동 관측 ID, 상태 변경·일시중지 409, 한도·대기 429. 한도와 대기 규칙을 제외하면 다음 예약을 유지한다|
 |POST /api/monitor/endpoints/{id}/recheck-source|JSON `{"observation":123}`으로 최신 실패 ID를 보낸다. [StepNav 연동](SECURITY_POLICY.md#stepnav-로컬-갱신)을 켠 경로만 허용한다. 성공 시 새 관측 ID observation, 원본 갱신 여부 refreshed, 기관 결과 분류 reason, 원본 조회 시각 checkedAt, 후속 GET의 failure를 반환한다. 미승인 403, 상태 변경·일시중지·갱신 미확인 409, 호출 제한 429|
 |GET /api/monitor/history|200. 요약 배열. 기본 30건. 다음 페이지가 있으면 판정용 1건을 추가로 반환. withTotal=true이면 {items, total} 반환|
 |GET /api/monitor/history/{id}|200. run과 shape 반환. 미분석 시 shape는 null|
@@ -34,7 +35,9 @@
 {"path":"/api/health","kind":"HEALTH"}
 ```
 
-- 관측 기록의 선택 조건은 project(프로젝트 숫자 ID), environment, type(Deployment 또는 API), kind(WEB·JSON·HEALTH·API_JSON), service, endpoint, result(all·success·failure·change), from(포함), until(제외), ascending(기본 false), page(0부터), size(1~30, 기본 30), maxId(포함, 생략 가능), withTotal(기본 false)이다. withTotal=true이면 items에는 현재 페이지의 요약만 최대 size건 담고 total에는 같은 필터와 ID 상한을 적용한 전체 건수를 담는다. 같은 조건으로 페이지를 넘길 때는 최초 조회 시점의 최대 관측 ID를 maxId로 유지한다. 시간은 ISO 8601 Instant다. 예를 들어 /api/monitor/history?result=failure&from=2026-12-15T15:00:00Z 로 조회한다.
+- 관측 기록의 선택 조건은 project(프로젝트 숫자 ID), environment, type(Deployment 또는 API), kind(WEB·JSON·HEALTH·API_JSON), service, endpoint, result(all·success·failure·change·unknown), from(포함), until(제외), ascending(기본 false), page(0부터), size(1~30, 기본 30), maxId(포함, 생략 가능), withTotal(기본 false)이다. withTotal=true이면 items에는 현재 페이지의 요약만 최대 size건 담고 total에는 같은 필터와 ID 상한을 적용한 전체 건수를 담는다. 같은 조건으로 페이지를 넘길 때는 최초 조회 시점의 최대 관측 ID를 maxId로 유지한다. 시간은 ISO 8601 Instant다. 예를 들어 /api/monitor/history?result=failure&from=2026-12-15T15:00:00Z 로 조회한다.
+- V8에서 run에 runState(COMPLETED 또는 UNKNOWN), reservedAt, leaseUntil, lastConfirmedAt을 추가했다. 진행 중인 실행은 노출하지 않는다. UNKNOWN에서는 at이 예약 시각이며 attempts는 예약한 시도 수다. status와 failure는 null이며 ms와 bytes의 0은 측정값으로 해석하지 않는다. lastConfirmedAt은 이전에 전체 정상 수신한 시각으로 기록이 없으면 null이다. 미확인 행은 성공·실패 필터와 비교에서 제외하고 result=unknown으로 조회한다. 과거 마이그레이션 이전 기록은 예약과 만료 시각이 null이다.
+- 운영 보고서 unknown은 자동 미확인 건수다. checks와 passed에 포함하지 않는다. recent의 interrupted가 true이면 중간에 미확인 실행이 있어 해당 복구 시간을 평균에 포함하지 않는다.
 - run은 id, endpoint, at, automatic, status, failure, ms, bytes, complete, attempts, firstStatus, previous, changed, scopeChanged, projectId, environment, observationType, kind, nextDue를 담는다. 실패 사유는 TIMEOUT, NETWORK_ERROR, HTTP_ERROR, BODY_TOO_LARGE, INVALID_JSON, INVALID_HTML, UNHEALTHY 중 하나다. status는 응답을 못 받으면 null이다. nextDue는 관측 완료 시의 예정 시각으로 예약이 없거나 중지됐거나 과거 기록이면 null이다. WEB의 2xx HTML은 크기 상한을 넘겨도 접근 성공과 complete=false를 함께 기록하고 shape는 null로 둔다.
 - diff.coverage는 COMPLETE, PARTIAL, UNAVAILABLE이다. changes의 ADDED, REMOVED, TYPE은 각각 추가 관찰, 미관찰, 타입 변화다. changed가 null이면 변화 여부를 확정할 수 없다.
 - 400은 형식·요청 조건, 403은 경로 또는 출처 제한, 404는 없는 항목, 409는 중복·일시중지·예약 불가, 429는 예산·대기다. 5xx라면 즉시 반복하기 전에 이력을 확인한다. [예약 규칙](MONITORING_POLICY.md)

@@ -68,7 +68,8 @@ try {
     posts = 0,
     reject = false,
     historyDown = false;
-  const refreshCalls = [];
+  const refreshCalls = [],
+    diagnoses = [];
   const failure = { ...run(1), status: 503, failure: "HTTP_ERROR" };
   await page.route("**/*", async (r) => {
     const url = new URL(r.request().url());
@@ -103,6 +104,13 @@ try {
           },
         });
       }
+      if (path.endsWith("/diagnose")) {
+        assert.equal(path, "/api/monitor/endpoints/1/diagnose");
+        assert.equal(r.request().postDataJSON().observation, e.latest.id);
+        diagnoses.push(e.latest.id);
+        e.latest = { ...run(11), automatic: false };
+        return r.fulfill({ json: 11 });
+      }
       posts++;
       assert.equal(path, "/api/monitor/endpoints/1/check");
       if (reject)
@@ -136,7 +144,9 @@ try {
     return r.abort();
   });
   const guide = page.locator(".guide");
-  const button = guide.getByRole("button", { name: "지금 한 번 확인" });
+  const button = guide.getByRole("button", {
+    name: /^지금 (한 번 확인|자동 진단)$/,
+  });
   const modal = page.getByRole("dialog");
   async function show(message, canCheck = false) {
     await page.goto(base + "#overview");
@@ -146,12 +156,75 @@ try {
     assert.equal(await button.count(), Number(canCheck), String(message));
     assert.ok(await modal.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
   }
+  route.kind = e.kind = "JSON";
+  e.minutes = 60;
+  e.due = stamp(-17);
+  e.latest = { ...run(10, 2541), at: stamp(43) };
+  e.latencyCheckPending = true;
+  await show(/직접 누를 필요 없어요/);
+  assert.equal(
+    await page.getByRole("button", { name: "모두 자동 점검" }).count(),
+    0,
+  );
+  e.latencyCheckPending = false;
+  e.recheckedFromMs = 2541;
+  e.latest = run(11, 111);
+  await guide.getByText(/2541 ms → 111 ms/).waitFor({ timeout: 9000 });
+  assert.equal(await button.count(), 0);
+  assert.deepEqual(diagnoses, []);
+  assert.equal(posts, 0);
+  e.latest = run(11, 622);
+  await show(/다시 확인해도 응답이 느려요/);
+  delete e.recheckedFromMs;
+  e.latest = run(10, 588);
+  await show(/다음 자동 관측을 기다려/);
+  route.kind = e.kind = "WEB";
+  e.minutes = 15;
+  e.due = stamp(-14);
+  e.latest = { ...run(10, 588), automatic: false };
+  console.log(
+    "PASS no click or POST needed for automatic latency confirmation",
+  );
+  await show(/목표보다 88 ms/, true);
+  await guide.getByRole("button", { name: "지금 자동 진단" }).click();
+  await guide.getByText(/점검 결과를 저장/).waitFor();
+  assert.deepEqual(diagnoses, [10]);
+  const gap = {
+    ...run(10, 0),
+    runState: "UNKNOWN",
+    lastConfirmedAt: stamp(15),
+    status: null,
+    complete: false,
+  };
+  e.latest = gap;
+  await show(/마지막 정상 응답/);
+  assert.doesNotMatch(await modal.innerText(), /부분 수신|\b0 ms/);
+  await page.goto(base + "#observation/10");
+  await page.getByText("결과 미확인", { exact: true }).waitFor();
+  await page.getByText("마지막 정상 응답", { exact: true }).waitFor();
+  e.latest = { ...run(10, 588), automatic: false };
+  data.services.push({
+    ...service,
+    id: 2,
+    project: { ...service.project, name: "Gap", projectId: 2 },
+    endpoints: [{ ...e, id: 2, latest: { ...gap, endpoint: 2 } }],
+  });
+  await page.goto(base + "#overview");
+  await page.reload();
+  await page.getByRole("button", { name: "모두 자동 점검" }).click();
+  await modal.getByText(/재전송 보류/).waitFor();
+  await modal.getByRole("button", { name: "1개 점검 시작" }).click();
+  await modal.getByText(/정상 확인 1개 · 대기 또는 확인 필요 1개/).waitFor();
+  await modal.screenshot({ path: dir + "/diagnosis.png" });
+  assert.deepEqual(diagnoses, [10, 10]);
+  data.services.pop();
+  e.latest = run(10, 588);
   await show(/목표보다 88 ms/);
   await guide.getByText(/최근 5회/).waitFor();
   assert.match(await guide.innerText(), /다음 자동 관측을 기다려/);
   await modal.screenshot({ path: dir + "/wait.png" });
   rows = [run(9, 640), run(8, 730), run(7), run(6)];
-  await show(/5회 중 3회/, true);
+  await show(/5회 중 3회/);
   await modal.screenshot({ path: dir + "/slow.png" });
   await page.goto(base + "#observation/1");
   await guide.getByText(/최신 상태 지연/).waitFor();
@@ -272,6 +345,18 @@ try {
   await show(/자동 관측을 재개/);
   assert.equal(await guide.getByRole("button").count(), 0);
   data.paused = false;
+  const first = sources[0].endpoints[0];
+  const original = first.latest;
+  first.latest = { ...original, attempts: 2, firstStatus: 200 };
+  await show(/자동으로 다시 확인했지만/);
+  const allSources = data.services;
+  data.services = [sources[0]];
+  first.latest = { ...first.latest, failure: null, ms: 2010 };
+  await show(/오래된 기관 정보를 자동으로/);
+  await guide.getByText(/원본 확인 시간/).waitFor();
+  assert.equal(await guide.getByRole("button").count(), 0);
+  first.latest = original;
+  data.services = allSources;
   await show(/실패 3곳 갱신/);
   await modal.screenshot({ path: dir + "/recovery.png" });
   assert.equal(refreshCalls.length, 0);

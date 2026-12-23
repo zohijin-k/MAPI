@@ -1,3 +1,6 @@
+import { usePanelMotion } from "../usePanelMotion";
+import { Selection } from "../Selection";
+import { useViewState } from "../navigation";
 import {
   useLayoutEffect,
   useRef,
@@ -30,7 +33,7 @@ function evaluate(check: Check, category: (typeof categories)[number]) {
     run = e.latest;
   let status: keyof typeof priority;
   if (s.state === "PAUSED") status = "일시중지";
-  else if (!run || stale) status = "미확인";
+  else if (!run || run.runState === "UNKNOWN" || stale) status = "미확인";
   else if (
     e.awaitingAutomatic ||
     run.failure === "BODY_TOO_LARGE" ||
@@ -116,58 +119,123 @@ function signals({ e, status, category: { goal } }: Reading) {
   } else {
     body = { tone: "ok", value: "정상" };
     if (e.awaitingAutomatic) label = "재확인 대기";
-    else if (status === "지연") label = "응답 지연";
+    else if (status === "지연")
+      label = e.latencyCheckPending
+        ? "자동 재확인 대기"
+        : e.recheckedFromMs != null
+          ? "지연 지속"
+          : "응답 지연";
+    else if (status === "정상" && e.recheckedFromMs != null)
+      label = "재확인 정상";
   }
   return { http, latency, body, label };
 }
 function duration(lamp: Lamp) {
   return /^\d+$/.test(lamp.value) ? lamp.value + " ms" : lamp.value;
 }
-function LampValue({ lamp }: { lamp: Lamp }) {
+function LampValue({
+  lamp,
+  label,
+}: {
+  lamp: Lamp;
+  label: "HTTP" | "응답" | "본문";
+}) {
   return (
-    <span
-      data-tone={lamp.tone}
-      className={
-        lamp.value.length >= 5
-          ? "longest"
-          : lamp.value.length === 4
-            ? "long"
-            : undefined
-      }
-    >
-      {lamp.value}
+    <>
+      <b>{label}</b>
+      <span
+        data-tone={lamp.tone}
+        data-unit={
+          label === "응답" && /^\d+$/.test(lamp.value) ? " ms" : undefined
+        }
+      >
+        {lamp.value}
+      </span>
+    </>
+  );
+}
+
+function StatusCount({ items }: { items: Reading[] }) {
+  const counts = new Map<Reading["status"], number>();
+  for (const { status } of items)
+    counts.set(status, (counts.get(status) ?? 0) + 1);
+  return (
+    <span className="statusCount" aria-label="현재 탭 상태 요약">
+      {[...counts].map(([status, count]) => (
+        <span data-state={status} key={status}>
+          {status} <b>{count}</b>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// Keep a provider acronym with the family when it precedes a Korean product name.
+function ProjectName({ name, compact }: { name: string; compact: boolean }) {
+  const parts =
+    !compact && /^(.+?) · (?:([A-Z]{2,8}) (?=[가-힣]))?(.+)$/.exec(name);
+  return (
+    <span className="projectLabel">
+      <strong lang={/[가-힣]/.test(name) ? "ko" : "en"}>
+        {parts ? (
+          <>
+            <span className="family">
+              {parts[1]}
+              {parts[2] ? " · " + parts[2] : ""}
+            </span>
+            {parts[3]}
+          </>
+        ) : (
+          name
+        )}
+      </strong>
     </span>
   );
 }
 
 function useBoardLayout() {
   const slot = useRef<HTMLDivElement>(null);
-  const [layout, set] = useState({ cols: 6, rows: 1, height: 320 });
+  const [layout, set] = useState({
+    cols: 4,
+    scale: 1,
+    rows: 1,
+    height: 320,
+    wide: false,
+  });
   useLayoutEffect(() => {
     const el = slot.current!;
     const header = el.querySelector<HTMLElement>(".trafficNav")!;
+    const footer = el.querySelector<HTMLElement>(".trafficBoard footer")!;
     function measure() {
       const width = el.clientWidth;
-      const strip = parseFloat(
-        getComputedStyle(el).getPropertyValue("--strip"),
+      // Two 8px gaps separate the grid from its controls.
+      const height =
+        el.clientHeight - header.offsetHeight - footer.offsetHeight - 16;
+      // Fit complete labelled readings, including at larger text sizes.
+      const scale = Math.max(
+        1,
+        parseFloat(getComputedStyle(document.documentElement).fontSize) / 16,
       );
-      const height = el.clientHeight - header.offsetHeight - strip - 3;
       const cols =
-        width >= 954
-          ? 6
-          : width >= 775
-            ? 5
-            : width >= 590
-              ? 4
-              : width >= 408
-                ? 3
-                : 2;
-      const rows = height >= (width < 590 ? 360 : 420) ? 2 : 1;
-      set({ cols, rows, height });
+        width / scale < 275
+          ? 1
+          : Math.max(2, Math.min(4, Math.floor(width / (195 * scale))));
+      const rows = Math.max(
+        1,
+        Math.min(
+          3,
+          Math.floor((height + 8) / ((width < 650 ? 144 : 154) * scale + 8)),
+        ),
+      );
+      set({ cols, rows, height, scale, wide: width >= 1090 * scale });
     }
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     observer.observe(header);
+    observer.observe(footer);
+    // A text-only zoom may leave the slot and its toolbar unchanged.
+    const title = el.closest(".boardPage")?.querySelector("h1");
+    if (title) observer.observe(title);
     measure();
     return () => observer.disconnect();
   }, []);
@@ -194,31 +262,48 @@ function ReadingDialog({
   const { s, e, summary, status, stale } = reading;
   const kind = reading.category;
   const { http, latency, body } = signals(reading);
+  const dismiss = usePanelMotion(ref, () => ref.current?.close(), e.id);
   return (
     <dialog
       ref={ref}
-      className="overviewDetail"
+      className="overviewDetail readingDetail"
       onClose={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
       aria-label={s.project.name}
     >
-      <form method="dialog">
-        <button className="closeButton" aria-label="닫기">
+      <header className="readingHeader">
+        <span className="miniSignal" aria-hidden="true">
+          {[http, latency, body].map((lamp, i) => (
+            <i key={i} data-tone={lamp.tone} />
+          ))}
+        </span>
+        <div>
+          <p>
+            {s.project.environment} · {kind.title}
+          </p>
+          <h2>{s.project.name}</h2>
+        </div>
+        <button className="closeButton" aria-label="닫기" onClick={dismiss}>
           <Icon name="close" />
         </button>
-      </form>
-      <h2>{s.project.name}</h2>
-      <p>
-        {s.project.environment} · {kind.title}
-      </p>
+      </header>
       <code>
         {s.project.origin}
         {e.path}
       </code>
       {loadAlert}
-      <b aria-live="polite">
-        {status}
-        {stale && " · 오래된 관측"}
-      </b>
+      <div className="readingState" aria-live="polite">
+        <b data-state={status}>{status}</b>
+        {stale && <span>오래된 관측</span>}
+        {e.latest && (
+          <time dateTime={e.latest.at}>
+            {time(e.latest.at)} · {e.latest.automatic ? "자동" : "수동"}
+          </time>
+        )}
+      </div>
       {loadAlert ? (
         <button onClick={reload}>다시 불러오기</button>
       ) : (
@@ -226,17 +311,17 @@ function ReadingDialog({
       )}
       {(stale || status === "실패" || loadAlert) && <p>{summary}</p>}
       <dl className="checkFacts">
-        <div>
+        <div data-tone={http.tone}>
           <dt>HTTP 상태</dt>
           <dd>{http.value}</dd>
         </div>
-        <div>
+        <div data-tone={latency.tone}>
           <dt>응답 시간</dt>
           <dd>
-            {duration(latency)} · 목표 {kind.goal} ms
+            <span>{duration(latency)}</span> · <span>목표 {kind.goal} ms</span>
           </dd>
         </div>
-        <div>
+        <div data-tone={body.tone}>
           <dt>응답 본문</dt>
           <dd>
             {body.tone === "ok"
@@ -247,11 +332,6 @@ function ReadingDialog({
           </dd>
         </div>
       </dl>
-      {e.latest && (
-        <p>
-          {time(e.latest.at)} · {e.latest.automatic ? "자동" : "수동"}
-        </p>
-      )}
       {status === "실패" && e.failureSince && (
         <p>실패 시작 {time(e.failureSince)}</p>
       )}
@@ -280,7 +360,8 @@ export function Overview({
   changes: ReactNode;
 }) {
   const groups = sections(checks);
-  const [choice, choose] = useState(
+  const [choice, choose] = useViewState(
+    "board:group",
     () =>
       groups
         .slice()
@@ -292,9 +373,14 @@ export function Overview({
   );
   const active = groups.find((g) => g.kind === choice) ?? groups[0];
   const { items } = active;
-  const { slot, cols, rows, height } = useBoardLayout();
+  const { slot, cols: capacity, rows, height, scale, wide } = useBoardLayout();
+  // Use a fifth column only when it avoids a second page.
+  const cols =
+    wide && items.length > capacity * rows && items.length <= 5 * rows
+      ? 5
+      : capacity;
   const size = rows * cols;
-  const [offset, move] = useState(0);
+  const [offset, move] = useViewState("board:offset", 0);
   const [selectedId, select] = useState<number>();
   // A different endpoint may become the project representative on refresh.
   const selected = checks.find(({ e }) => e.id === selectedId);
@@ -303,16 +389,17 @@ export function Overview({
   const start = page * size;
   const visible = items.slice(start, start + size);
   const selectedCategory = categories.find((c) => c.kind === selected?.e.kind);
-  // Desktop tabs share a grid, even when only one project has this kind of check.
-  const desktop = cols >= 5;
-  const largestTab = desktop
-    ? Math.max(...groups.map((group) => group.items.length))
-    : items.length;
-  const sizingRows = Math.min(rows, Math.ceil(largestTab / cols));
-  const cell = Math.min(
-    sizingRows === 1 ? 366 : 316,
-    Math.floor(height / sizingRows),
+  // Reserve the same column positions even when the final row is short.
+  const sizingRows = Math.ceil(visible.length / cols);
+  const cell = Math.max(
+    84 * scale,
+    Math.min(
+      222 * scale,
+      Math.floor((height - 8 * (sizingRows - 1)) / sizingRows),
+    ),
   );
+  const compact = cell < 178 * scale;
+  const short = cell < 142 * scale;
   const failures = items.filter((item) => item.status === "실패").length;
   const hiddenFailures =
     failures - visible.filter((item) => item.status === "실패").length;
@@ -325,11 +412,11 @@ export function Overview({
   );
   const newest = items[0].since;
   // Return to the front on a new incident, never on a repeat of the same failure.
-  const previous = useRef(newest);
+  const [previous, rememberIncident] = useViewState("board:incident", newest);
   useLayoutEffect(() => {
-    if (newest > previous.current) move(0);
-    previous.current = newest;
-  }, [newest]);
+    if (newest > previous) move(0);
+    rememberIncident(newest);
+  }, [newest, previous, move, rememberIncident]);
   return (
     <div className="overviewSlot" ref={slot}>
       <section className="trafficBoard">
@@ -353,6 +440,7 @@ export function Overview({
                     alert ? "hasFailure" : warn ? "hasWarning" : undefined
                   }
                   onClick={() => {
+                    if (g === active) return;
                     choose(g.kind);
                     move(0);
                   }}
@@ -362,16 +450,18 @@ export function Overview({
                 </button>
               );
             })}
+            <Selection />
           </div>
           <SignalGuide category={active} />
         </div>
         <div
           key={active.kind + "/" + page}
           className="trafficGrid"
+          data-compact={compact}
+          data-short={short}
           style={
             {
-              "--columns": desktop ? cols : Math.min(items.length, cols),
-              "--occupied": Math.min(visible.length, cols),
+              "--columns": cols,
               "--cell": cell + "px",
             } as CSSProperties
           }
@@ -396,29 +486,34 @@ export function Overview({
               <button
                 key={s.project.projectId}
                 className="traffic"
+                data-endpoint={e.id}
                 data-state={status}
                 title={label}
                 aria-label={label}
                 aria-haspopup="dialog"
                 onClick={() => select(e.id)}
               >
-                <strong lang={/[가-힣]/.test(s.project.name) ? "ko" : "en"}>
-                  {s.project.name}
-                </strong>
-                <span className="housing" aria-hidden="true">
-                  <LampValue lamp={http} />
-                  <LampValue lamp={latency} />
-                  <LampValue lamp={body} />
+                <ProjectName name={s.project.name} compact={compact} />
+                <span className="reading">
+                  {reason}
+                  <small> · {s.project.environment}</small>
                 </span>
-                <span className="reading">{reason}</span>
+                <span className="housing" aria-hidden="true">
+                  <LampValue lamp={http} label="HTTP" />
+                  <LampValue lamp={latency} label="응답" />
+                  <LampValue lamp={body} label="본문" />
+                </span>
               </button>
             );
           })}
         </div>
         <footer>
-          <span className="boardRange">
-            {start + 1}–{start + visible.length} / {items.length}개
-          </span>
+          <StatusCount items={items} />
+          {pages > 1 && (
+            <span className="boardRange">
+              {start + 1}–{start + visible.length} / {items.length}개
+            </span>
+          )}
           {pages > 1 && (
             <nav aria-label="프로젝트 페이지">
               <RecordPager
@@ -456,7 +551,18 @@ export function Overview({
           reload={reload}
           reading={evaluate(selected, selectedCategory)}
           loadAlert={loadAlert}
-          close={() => select(undefined)}
+          close={() => {
+            select(undefined);
+            const original = slot.current?.querySelector<HTMLElement>(
+              `.traffic[data-endpoint="${selected.e.id}"]`,
+            );
+            (
+              original ??
+              slot.current?.querySelector<HTMLElement>(
+                '.trafficTabs [aria-pressed="true"]',
+              )
+            )?.focus({ preventScroll: true });
+          }}
         />
       )}
     </div>

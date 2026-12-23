@@ -43,6 +43,14 @@ await check(
     await page.reload();
     await page.getByLabel("API 검색").fill(title);
     assert.equal(await page.locator(".apiName").count(), 1);
+    await link("모니터");
+    await page.locator(".boardPage").waitFor();
+    await link("API 테스트");
+    assert.equal(await page.getByLabel("API 검색").inputValue(), title);
+    await page.getByLabel("API 검색").fill("해당 항목 없음");
+    await button("검색어 지우기");
+    assert.equal(await page.getByLabel("API 검색").inputValue(), "");
+    await page.getByLabel("API 검색").fill(title);
     await button(title + " 관리");
     await link("수정");
     await page.getByLabel("설명 (선택)").fill("관측값 조회");

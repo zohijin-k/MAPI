@@ -2,6 +2,55 @@ import AppKit
 import UserNotifications
 import ServiceManagement
 
+// Two lines keep route counts separate from names, even without the glass material.
+@MainActor
+private func summaryView(_ item: NSMenuItem, detail: String, color: NSColor) -> NSView {
+    let title = NSTextField(labelWithString: item.title)
+    title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+    let subtitle = NSTextField(labelWithString: detail)
+    subtitle.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    subtitle.textColor = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        ? .labelColor : NSColor.labelColor.withAlphaComponent(0.70)
+    let frame = NSRect(x: 0, y: 0, width: 254, height: 62)
+    let wrapper = NSView(frame: frame)
+    let inset = frame.insetBy(dx: 5, dy: 4)
+    let body = NSView(frame: NSRect(origin: .zero, size: inset.size))
+    body.autoresizingMask = [.width, .height]
+    let dot = NSImageView(frame: NSRect(x: 13, y: 29, width: 12, height: 12))
+    dot.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(paletteColors: [color]))
+    dot.setAccessibilityElement(false)
+    body.addSubview(dot)
+    for label in [title, subtitle] {
+        label.lineBreakMode = .byTruncatingTail
+        label.maximumNumberOfLines = 1
+        label.frame = NSRect(x: 33, y: label === title ? 25 : 9,
+                             width: inset.width - 46, height: label === title ? 19 : 16)
+        label.autoresizingMask = [.width]
+        body.addSubview(label)
+    }
+    wrapper.toolTip = item.title + " · " + detail
+    // Keep the same content and geometry on older SDKs and in high contrast.
+    if #available(macOS 26, *),
+       !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+       !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast,
+       let type = NSClassFromString("NSGlassEffectView") as? NSView.Type {
+        let glass = type.init()
+        if glass.responds(to: NSSelectorFromString("setContentView:")),
+           glass.responds(to: NSSelectorFromString("setCornerRadius:")) {
+            glass.frame = inset
+            glass.autoresizingMask = [.width, .height]
+            glass.setValue(inset.height / 2, forKey: "cornerRadius")
+            glass.setValue(body, forKey: "contentView")
+            wrapper.addSubview(glass)
+            return wrapper
+        }
+    }
+    body.frame = inset
+    wrapper.addSubview(body)
+    return wrapper
+}
+
 // Keep native menu tracking, keyboard navigation and highlighting.
 private struct ReadingColumns {
     private let style = NSMutableParagraphStyle()
@@ -83,6 +132,61 @@ enum StatusSignal {
     }
 }
 
+// The menu bar badge counts failed routes. The summary groups affected projects
+// so one service with multiple checks isn't presented as several outages.
+struct MenuStatus {
+    let title, detail, label: String
+    let signal: StatusSignal
+    let issues: [Reading]
+
+    init(_ dashboard: Dashboard?, _ readings: [Reading], starting: Bool) {
+        guard let dashboard else {
+            signal = .attention
+            label = "MAPI ?"
+            title = starting ? "로컬 서버 연결 중" : "로컬 서버 연결 안 됨"
+            detail = starting ? "모니터를 열면 Docker도 준비해요" : "서비스 상태를 확인할 수 없어요"
+            issues = []
+            return
+        }
+        guard !dashboard.paused, !readings.isEmpty else {
+            signal = .inactive
+            label = dashboard.paused ? "MAPI" : "MAPI –"
+            title = dashboard.paused ? "자동 관측 일시중지 중" : "자동 관측 경로 없음"
+            detail = dashboard.paused ? "더 보기에서 재개할 수 있어요" : "자동 관측 관리에서 설정하세요"
+            issues = []
+            return
+        }
+        let checking = readings.filter { $0.checkingLatency }
+        issues = readings.filter { $0.state != .healthy && !$0.checkingLatency }
+        let failures = issues.filter { $0.state == .failed }.count
+        label = failures > 0 ? "MAPI \(failures)" : "MAPI"
+        if issues.isEmpty, let first = checking.first {
+            signal = .attention
+            title = "자동 재확인 대기"
+            detail = (checking.count == 1 ? first.projectName : "\(checking.count)개 경로") + " · 직접 조치 불필요"
+        } else if issues.isEmpty {
+            signal = .healthy
+            title = "모든 서비스 정상"
+            detail = "\(readings.count)개 경로 자동 관측 중"
+        } else {
+            signal = failures > 0 ? .failed : .attention
+            var seen = Set<String>()
+            let names = issues.compactMap { reading -> String? in
+                let key = reading.projectID.map { "id:\($0)" } ?? "name:" + reading.projectName
+                return seen.insert(key).inserted ? reading.projectName : nil
+            }
+            title = "\(names.count)개 서비스 확인 필요"
+            if issues.count == 1, let one = issues.first {
+                detail = one.projectName + " · " + one.detail
+            } else if names.count == 1 {
+                detail = names[0] + " · \(issues.count)개 경로"
+            } else {
+                detail = names.prefix(2).joined(separator: " · ") + (names.count > 2 ? " 외 \(names.count - 2)개" : "")
+            }
+        }
+    }
+}
+
 enum LoginAction { case register, unregister, settings }
 
 @available(macOS 13.0, *)
@@ -97,6 +201,48 @@ func loginAction(_ status: SMAppService.Status) -> LoginAction {
 @MainActor
 final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let api: LocalAPI
+    private(set) var dashboard: DashboardWindow?
+
+    private func present(_ url: URL, report: Bool = false) {
+        if dashboard == nil {
+            let window = DashboardWindow(base: api.base, startup: .local(api))
+            window.onServerReady = { [weak self] in
+                guard let self, self.timer != nil else { return }
+                self.refresh()
+            }
+            dashboard = window
+        }
+        dashboard?.show(url, report: report)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        reconnect()
+        return false
+    }
+
+    // An accessory app has no default Edit menu. Send the usual shortcuts
+    // through the responder chain so the API editor supports copy and paste.
+    private func installCommands() {
+        let bar = NSMenu()
+        let commands = NSMenu()
+        bar.addItem(withTitle: "MAPI", action: nil, keyEquivalent: "").submenu = commands
+        commands.addItem(withTitle: "다시 불러오기", action: #selector(reloadDashboard), keyEquivalent: "r").target = self
+        commands.addItem(withTitle: "창 닫기", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        commands.addItem(withTitle: "MAPI 종료", action: #selector(quit), keyEquivalent: "q").target = self
+        let edit = NSMenu(title: "편집")
+        bar.addItem(withTitle: "편집", action: nil, keyEquivalent: "").submenu = edit
+        for (name, action, key) in [("실행 취소","undo:","z"), ("오려두기","cut:","x"),
+                                    ("복사","copy:","c"), ("붙여넣기","paste:","v"), ("전체 선택","selectAll:","a")] {
+            edit.addItem(withTitle: name, action: NSSelectorFromString(action), keyEquivalent: key)
+        }
+        edit.addItem(withTitle: "실행 복귀", action: NSSelectorFromString("redo:"), keyEquivalent: "Z")
+        NSApp.mainMenu = bar
+    }
+
+    @objc private func reloadDashboard() { dashboard?.reload() }
+
     private let key: String
     private var incidents: Incidents
     private var failures = 0
@@ -111,6 +257,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
             elapsed: ProcessInfo.processInfo.systemUptime - launchTime)
     }
     private var busy = false
+    private var refreshPending = false
     private var historyUnavailable = false
     private var testResult: String?
     static func diagnostic(allowed: Bool, alerts: Bool, submitted: Bool, listed: Bool) -> String {
@@ -132,6 +279,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         center.delegate = self
+        installCommands()
         if let button = item.button {
             StatusSignal.inactive.display(on: button, label: "MAPI …", summary: "관측 결과 불러오는 중")
         }
@@ -146,7 +294,15 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
         refresh()
         if CommandLine.arguments.contains("--setup") {
             Task { await setupNotifications() }
+        } else if dashboard == nil && !backgroundLaunch {
+            openMonitor()
         }
+    }
+
+    private var backgroundLaunch: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let launch = event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+        return CommandLine.arguments.contains("--background") || launch == OSType(keyAELaunchedAsLogInItem)
     }
 
     // Explicit setup only. Normal starts never ask again or send a test.
@@ -181,10 +337,19 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
     @objc private func woke(_ note: Notification) { refresh() }
 
     @objc private func refresh() {
-        guard !busy else { return }
+        guard !busy else {
+            refreshPending = true
+            return
+        }
         busy = true
         Task {
-            defer { busy = false }
+            defer {
+                busy = false
+                if refreshPending {
+                    refreshPending = false
+                    refresh()
+                }
+            }
             let snapshot = try? await api.read()
             let now = Date()
             var readings = snapshot?.readings(at: now, pending: Set(incidents.open.keys)) ?? []
@@ -245,9 +410,13 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
                     incidents = next
                 }
             }
+            if readings.contains(where: { $0.checkingLatency }) {
+                // Only poll MAPI's saved readings. The server owns all external checks.
+                timer?.fireDate = Date(timeIntervalSinceNow: 5)
+            }
             let (title, menu, signal) = makeMenu(snapshot, readings, permission, sendFailed)
             if let button = item.button {
-                signal.display(on: button, label: title, summary: menu.items.first?.title ?? "")
+                signal.display(on: button, label: title, summary: menu.items.first?.toolTip ?? "")
             }
             item.menu = menu
         }
@@ -264,86 +433,123 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
     }
 
     func makeMenu(_ snapshot: Dashboard?, _ readings: [Reading],
-                        _ permission: UNAuthorizationStatus, _ failed: Bool) -> (String, NSMenu, StatusSignal) {
+                  _ permission: UNAuthorizationStatus, _ failed: Bool) -> (String, NSMenu, StatusSignal) {
         let menu = NSMenu()
         @discardableResult
-        func add(_ title: String, _ action: Selector? = nil, icon: String? = nil) -> NSMenuItem {
-            let row = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        func add(_ parent: NSMenu, _ title: String, _ action: Selector?) -> NSMenuItem {
+            let row = parent.addItem(withTitle: title, action: action, keyEquivalent: "")
             row.target = self
-            if let icon { row.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
             return row
         }
-        let count = readings.filter { $0.state == .failed }.count
-        let suffix: String
-        let signal: StatusSignal
-        if snapshot == nil {
-            signal = .attention
-            suffix = " ?"
-            add(starting ? "로컬 서버 시작 대기 · Docker 확인" : "로컬 서버 연결 안 됨 · 서비스 상태 미확인")
-        } else if snapshot?.paused == true {
-            signal = .inactive
-            suffix = " Ⅱ"
-            add("자동 관측 일시중지 중")
-        } else if readings.isEmpty {
-            signal = .inactive
-            suffix = " –"
-            add("자동 관측 중인 경로 없음")
-        } else {
-            let normal = readings.filter { $0.state == .healthy }.count
-            let other = readings.count - normal - count
-            signal = count > 0 ? .failed : other > 0 ? .attention : .healthy
-            suffix = count > 0 ? " \(count)" : ""
-            add("자동 관측 \(readings.count)개  ·  실패 \(count)  ·  확인 필요 \(other)")
-            menu.addItem(.separator())
-            let columns = ReadingColumns(readings)
-            for reading in readings {
+        func group(_ parent: NSMenu, _ title: String) -> NSMenu {
+            let child = NSMenu(title: title)
+            add(parent, title, nil).submenu = child
+            return child
+        }
+        func routes(_ parent: NSMenu, _ entries: [Reading]) {
+            let columns = ReadingColumns(entries)
+            for reading in entries {
                 let record = reading.endpoint.latest?.id
-                let row = add("\(reading.name) · \(reading.detail)", record == nil ? nil : #selector(openRecord(_:)))
+                let row = add(parent, reading.name + " · " + reading.detail,
+                              record == nil ? #selector(manage) : #selector(openRecord(_:)))
                 row.attributedTitle = columns.title(reading)
                 row.representedObject = record
                 row.toolTip = reading.name + "   " + reading.endpoint.path
-                let symbol: String
-                switch reading.state {
-                case .failed: symbol = "exclamationmark.octagon.fill"
-                case .pending: symbol = "clock.arrow.circlepath"
-                case .unknown: symbol = "questionmark.circle"
-                case .partial: symbol = "exclamationmark.circle"
-                case .slow: symbol = "clock"
-                case .healthy: symbol = "checkmark.circle"
-                }
-                row.image = NSImage(systemSymbolName: symbol, accessibilityDescription: reading.detail)
             }
         }
-        menu.items.first?.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(paletteColors: [signal.color]))
+
+        let status = MenuStatus(snapshot, readings, starting: starting)
+        let summary = menu.addItem(withTitle: status.title, action: nil, keyEquivalent: "")
+        summary.toolTip = status.title + " · " + status.detail
+        summary.setAccessibilityLabel(status.title + ", " + status.detail)
+        summary.view = summaryView(summary, detail: status.detail, color: status.signal.color)
         menu.addItem(.separator())
+
+        if snapshot == nil {
+            add(menu, "다시 연결", #selector(reconnect))
+        } else if !status.issues.isEmpty {
+            let label = status.signal == .failed ? "문제 확인 및 해결" : "주의 항목 확인"
+            if status.issues.count == 1, let reading = status.issues.first {
+                let id = reading.endpoint.latest?.id
+                let row = add(menu, label, id == nil ? #selector(manage) : #selector(openRecord(_:)))
+                row.representedObject = id
+                row.toolTip = reading.name + " · " + reading.detail
+            } else {
+                routes(group(menu, label), status.issues)
+            }
+        }
+        add(menu, "모니터 열기", #selector(openMonitor))
+        add(menu, "자동 관측 관리", #selector(manage))
+        let more = group(menu, "더 보기")
+        add(more, "운영 보고서", #selector(openReport))
+        add(more, "관측 기록", #selector(showHistory))
+        if !readings.isEmpty {
+            routes(group(more, "경로별 상태"), readings)
+        }
+        add(more, "기록 새로고침", #selector(refresh))
         if historyUnavailable {
-            add("이전 기록 조회 실패 · 다음 조회 때 재시도", icon: "clock")
+            add(more, "이전 기록 조회 실패 · 다음 조회 때 재시도", nil)
         } else if let note = incidents.gapNote {
-            add(note, #selector(openHistory), icon: "clock")
+            add(more, note, #selector(openHistory))
         }
-        if failed { add("알림 전송 실패 · 다음 조회 시 재시도", icon: "bell.slash") }
+        more.addItem(.separator())
+        let settingsMenu = group(more, "설정")
+        if failed { add(settingsMenu, "알림 전송 실패 · 다음 조회 시 재시도", nil) }
         switch permission {
-        case .notDetermined: add("알림 켜기…", #selector(enable), icon: "bell")
-        case .denied: add("알림 꺼짐 · 시스템 설정 열기", #selector(settings), icon: "bell.slash")
-        default: add("테스트 알림 보내기", #selector(test), icon: "bell")
+        case .notDetermined: add(settingsMenu, "알림 켜기…", #selector(enable))
+        case .denied: add(settingsMenu, "알림 꺼짐 · 시스템 설정 열기", #selector(settings))
+        default:
+            add(settingsMenu, "테스트 알림 보내기", #selector(test))
+            add(settingsMenu, "알림 설정…", #selector(settings))
         }
-        if let testResult { add(testResult, #selector(helpNotifications), icon: "info.circle") }
-        add("모니터 열기", #selector(openMonitor), icon: "rectangle.3.group")
-        add("프로젝트 관리", #selector(manage), icon: "folder")
-        add("기록 새로고침", #selector(refresh), icon: "arrow.clockwise")
-        menu.addItem(.separator())
+        if let testResult { add(settingsMenu, testResult, #selector(helpNotifications)) }
         if #available(macOS 13.0, *) {
             let action = loginAction(SMAppService.mainApp.status)
             let title = action == .settings ? "로그인 항목 설정 확인…" : "로그인 시 MAPI 실행"
-            let login = add(title, #selector(toggleLogin), icon: "power.circle")
+            let login = add(settingsMenu, title, #selector(toggleLogin))
             login.state = action == .unregister ? .on : .off
         }
-        add("MAPI 메뉴 종료", #selector(quit), icon: "power")
-        // Keep the failure count compact. Notification warnings remain in the menu.
-        if signal == .failed { return ("MAPI" + suffix, menu, signal) }
+        if let snapshot, snapshot.paused || !readings.isEmpty {
+            let pause = !snapshot.paused
+            let row = add(more, pause ? "자동 관측 일시중지…" : "자동 관측 재개…",
+                          #selector(confirmAutomation(_:)))
+            row.representedObject = pause
+        }
+        more.addItem(.separator())
+        add(more, "MAPI 메뉴 종료", #selector(quit))
         let muted = permission == .denied || permission == .notDetermined
-        return ("MAPI" + suffix + (muted ? " 알림 꺼짐" : failed ? " 알림 오류" : ""), menu, signal)
+        let warning = muted ? " 알림 꺼짐" : failed ? " 알림 오류" : ""
+        return (status.label + (status.signal == .failed ? "" : warning), menu, status.signal)
+    }
+
+    private var changingAutomation = false
+
+    @objc private func confirmAutomation(_ sender: NSMenuItem) {
+        guard !changingAutomation, let pause = sender.representedObject as? Bool else { return }
+        let dialog = NSAlert()
+        dialog.messageText = pause ? "자동 관측을 일시중지할까요?" : "자동 관측을 재개할까요?"
+        dialog.informativeText = pause
+            ? "모든 경로의 정기 점검과 새 장애 알림이 멈춰요. 기존 기록과 설정은 유지돼요."
+            : "설정한 주기에 따라 등록한 경로를 다시 점검해요."
+        dialog.addButton(withTitle: "취소")
+        dialog.addButton(withTitle: pause ? "일시중지" : "재개")
+        NSApp.activate(ignoringOtherApps: true)
+        guard dialog.runModal() == .alertSecondButtonReturn else { return }
+        changingAutomation = true
+        Task {
+            defer {
+                changingAutomation = false
+                refresh()
+            }
+            do {
+                try await api.setPaused(pause)
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "자동 관측 상태를 변경하지 못했어요"
+                alert.informativeText = "로컬 서버 연결을 확인한 뒤 다시 시도하세요."
+                alert.runModal()
+            }
+        }
     }
 
     @objc private func toggleLogin() {
@@ -413,15 +619,22 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
     @objc private func settings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
     }
-    @objc private func openMonitor() { NSWorkspace.shared.open(api.link(nil)) }
-    @objc private func openRecord(_ sender: NSMenuItem) { NSWorkspace.shared.open(api.link(sender.representedObject as? Int)) }
+    @objc private func reconnect() {
+        if let dashboard { dashboard.reopen() } else { openMonitor() }
+    }
+    @objc private func openReport() { present(api.link(nil), report: true) }
+    @objc private func openMonitor() { present(api.link(nil)) }
+    @objc private func openRecord(_ sender: NSMenuItem) { present(api.link(sender.representedObject as? Int)) }
+    @objc private func showHistory() {
+        present(URL(string: "#observations", relativeTo: api.base)!.absoluteURL)
+    }
     @objc private func openHistory() {
-        NSWorkspace.shared.open(URL(string: "#observations", relativeTo: api.base)!.absoluteURL)
+        showHistory()
         incidents.gapNote = nil
         if let data = try? JSONEncoder().encode(incidents) { UserDefaults.standard.set(data, forKey: key) }
         refresh()
     }
-    @objc private func manage() { NSWorkspace.shared.open(URL(string: "#services", relativeTo: api.base)!.absoluteURL) }
+    @objc private func manage() { present(URL(string: "#services", relativeTo: api.base)!.absoluteURL) }
     @objc private func quit() { NSApplication.shared.terminate(nil) }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -429,12 +642,17 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
         [.banner, .list, .sound]
     }
 
+    func openNotification(record: Int?, port: Int?) {
+        let valid = port == api.base.port && (record ?? 0) > 0
+        present(api.link(valid ? record : nil))
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
             didReceive response: UNNotificationResponse) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
         let record = response.notification.request.content.userInfo["record"] as? Int
         let port = response.notification.request.content.userInfo["port"] as? Int
-        _ = await MainActor.run { NSWorkspace.shared.open(api.link(port == api.base.port ? record : nil)) }
+        await openNotification(record: record, port: port)
     }
 }
 
@@ -444,6 +662,7 @@ struct Main {
     @MainActor static func main() {
         let port = UInt16(Bundle.main.object(forInfoDictionaryKey: "MAPIPort") as? String ?? "") ?? 8083
         let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
         let delegate = MenuApp(port: port)
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }

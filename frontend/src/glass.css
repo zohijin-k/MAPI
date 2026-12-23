@@ -1,0 +1,109 @@
+/* The rail is the only translucent surface. Its layout is identical with
+   opaque materials, increased contrast and reduced motion. */
+.rail nav {
+  --lift: 0 1px 3px #00000017, 0 0 0 1px #00000006;
+  padding: 3px;
+  isolation: isolate;
+  border-radius: 999px;
+  background: var(--subtle);
+}
+.rail nav a:active,
+.statusTabs a:active,
+.trafficTabs button:active,
+.recordKinds button:active {
+  opacity: 0.72;
+}
+.rail nav a,
+.rail > button {
+  border-radius: 999px;
+}
+.rail > button:hover:enabled {
+  background: var(--subtle);
+}
+.lens,
+.viewLine {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  width: 0;
+}
+.lens {
+  inset-block: 4px;
+  border-radius: inherit;
+  background: var(--page);
+  box-shadow: var(--lift);
+  z-index: -1;
+}
+[data-theme="dark"] .rail nav {
+  --lift: 0 1px 3px #0004, 0 0 0 1px #ffffff0c;
+  background: #303033;
+}
+[data-theme="dark"] .lens {
+  background: #444447;
+}
+[data-theme="dark"] .rail nav a[aria-current] {
+  color: #fff;
+}
+@supports (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  @media (not (prefers-reduced-transparency: reduce)) and (not (prefers-contrast: more)) and (not (forced-colors: active)) {
+    .rail {
+      background: color-mix(in srgb, var(--page) 83%, transparent);
+      -webkit-backdrop-filter: blur(22px) saturate(90%);
+      backdrop-filter: blur(22px) saturate(90%);
+    }
+    .rail nav {
+      background: color-mix(in srgb, var(--line) 72%, transparent);
+      --shine: inset 0 2px 1px #fff, 0 2px 6px #0002, 0 0 0 1px #fff9;
+    }
+    [data-theme="dark"] .rail nav {
+      --shine: inset 0 1px 1px #fff8, 0 2px 6px #0004, 0 0 0 1px #fff2;
+    }
+  }
+}
+/* Keep the dark header continuous with the window and dashboard. */
+[data-theme="dark"] .rail {
+  background: var(--card);
+  border-bottom-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.statusTabs,
+.projectTabs,
+.trafficTabs,
+.recordKinds {
+  position: relative;
+}
+.viewLine {
+  bottom: 0;
+  height: 2px;
+  background: var(--brand);
+  border-radius: 2px;
+}
+.statusTabs .viewLine {
+  height: 3px;
+  bottom: 2px;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .lens {
+    outline: 2px solid var(--ink);
+    box-shadow: none;
+  }
+  .viewLine {
+    border-bottom: 3px solid currentColor;
+  }
+}
+@media (max-height: 495px) {
+  .rail nav {
+    padding-block: 2px;
+  }
+}
+@media (max-width: 340px) {
+  .rail {
+    padding-inline: 6px;
+  }
+  .rail nav a {
+    padding-inline: 6px;
+  }
+}

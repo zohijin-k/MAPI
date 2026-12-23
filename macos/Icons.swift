@@ -14,14 +14,8 @@ func render(_ url: URL, pixels: Int) throws {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)!
     appearance.performAsCurrentDrawingAppearance {
-        let frame = rect.insetBy(dx: size * 0.095, dy: size * 0.095)
-        NSColor(white: 0.98, alpha: 1).setFill()
-        let path = NSBezierPath(roundedRect: frame, xRadius: size * 0.18, yRadius: size * 0.18)
-        path.fill()
-        NSColor(white: 0.82, alpha: 1).setStroke()
-        path.lineWidth = max(0.5, size / 256)
-        path.stroke()
-        let padding = round(size * 0.17)
+        // The SVG includes its own tile. Leave only the macOS safe margin around it.
+        let padding = round(size * 0.06)
         mark.draw(in: rect.insetBy(dx: padding, dy: padding))
     }
     NSGraphicsContext.restoreGraphicsState()
