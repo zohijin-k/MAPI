@@ -30,7 +30,8 @@ public class Registry {
                            int used, String lastFailure, Instant failedAt, Instant failureSince, boolean awaitingAutomatic, Instant automaticFailureSince,
                            boolean latencyCheckPending, Long recheckedFromMs,
                            boolean failureCheckPending, String recheckedFromFailure) {}
-    public record Dashboard(boolean paused, int originLimit, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes, List<String> sourceProbes, List<ProbeWatch.Status> watches) {}
+    public record Dashboard(boolean paused, int originLimit, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes, List<String> sourceProbes,
+                            Map<String,String> sourceFaults, List<ProbeWatch.Status> watches) {}
     private final ProbeWatch watch;
     private final JdbcTemplate db;
     private final MonitorCatalog catalog;
@@ -288,7 +289,10 @@ public class Registry {
                 where s.state<>'DELETED' and (h.changed or h.scope_changed) order by h.id desc limit 5
                 """,
                 Observations::summary);
+        var sources = catalog.routes().stream().filter(catalog::canRecheck).map(MonitorCatalog.Route::origin).toList();
+        var faults = new HashMap<String,String>();
+        for (String origin : sources) watch.fault(origin).ifPresent(reason -> faults.put(origin,reason));
         return new Dashboard(db.queryForObject("select paused from monitor_control",Boolean.class),budget.originLimit(),catalog.routes(),services,changes,
-                catalog.routes().stream().filter(catalog::canRecheck).map(MonitorCatalog.Route::origin).toList(),watch.statuses());
+                sources,faults,watch.statuses());
     }
 }

@@ -7,9 +7,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 // Restrict the receipt to known, non-sensitive fields. No raw upstream data is stored.
 record SourceResult(boolean refreshed, String reason, Instant checkedAt) {
-    private static final int FRESH_SECONDS = 65 * 60;
+    static final int FRESH_SECONDS = 65 * 60;
     private static final JsonMapper JSON = new JsonMapper();
-    private static final Set<String> REASONS = Set.of("OK", "CONFIG", "NETWORK", "FORMAT",
+    static final Set<String> REASONS = Set.of("OK", "CONFIG", "NETWORK", "FORMAT",
             "HTTP", "AUTH", "LIMIT", "STALE", "UNKNOWN");
 
     // Match the companion's one-hour interval and five-minute freshness allowance.

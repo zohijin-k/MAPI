@@ -3,6 +3,7 @@ import { time, useData } from "../model";
 import { attention, duration, title } from "./Report";
 import { categories, stale, verdict } from "./guidance";
 import { short, targets } from "./shared";
+import { misconfigured } from "./SourceRecovery";
 import type { Data } from "./types";
 import "./briefing.css";
 
@@ -103,6 +104,16 @@ function headline(d: Data, paths: Paths, offline: boolean) {
     (w) => attention(w.state) && !["SUSPECT", "RESTARTING"].includes(w.state),
   );
   const failed = count("failed");
+  const config = paths.filter(
+    (path) => current(path) === "failed" && misconfigured(d, path.s, path.e),
+  ).length;
+  if (failed && config === failed && !probes.length)
+    return {
+      tone: "bad" as Tone,
+      text: "점검기 설정 확인이 필요해요 · 경로 " + config + "개",
+      action:
+        "기관 장애가 아니에요. 빨간 신호등을 누르면 고칠 곳을 볼 수 있어요.",
+    };
   if (failed || probes.length) {
     const parts = [
       failed && "경로 " + failed + "개",

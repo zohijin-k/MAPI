@@ -391,6 +391,36 @@ try {
   await guide.getByRole("button", { name: "이곳만 확인" }).click();
   await guide.getByText("정상 응답 0 / 1개").waitFor();
   assert.deepEqual(refreshCalls, [1, 2, 3, 2]);
+
+  // A missing key or file is explained on opening, with no button to press.
+  for (const [i, x] of sources.entries()) {
+    x.endpoints[0].used = 4;
+    x.endpoints[0].awaitingAutomatic = false;
+    x.endpoints[0].latest = { ...original, endpoint: i + 1, id: 500 + i };
+  }
+  const origins = data.sourceProbes;
+  data.watches = [{ name: "stepnav", state: "OK", at: 0, events: [] }];
+  data.sourceFaults = Object.fromEntries(origins.map((o) => [o, "CONFIG"]));
+  await show(/점검기 설정을 확인해야 해요/);
+  const told = await guide.innerText();
+  for (const part of [/기관 장애가 아니에요/, /\.env/, /다시 눌러도 바뀌지/])
+    assert.match(told, part);
+  assert.doesNotMatch(told, /Docker/);
+  assert.equal(await guide.getByRole("button").count(), 0);
+  await modal.screenshot({ path: dir + "/config.png" });
+  // One misconfigured source is left out when the others are checked again.
+  data.sourceFaults = { [origins[1]]: "CONFIG", [origins[0]]: "NETWORK" };
+  await show(/기관 서버와 연결되지 않았습니다/);
+  await guide.getByRole("button", { name: /실패 3곳/ }).waitFor();
+  assert.doesNotMatch(await guide.innerText(), /복지로 중앙/);
+  // Without the companion contract, only a probe known to run skips Docker.
+  data.sourceProbes = [];
+  data.sourceFaults = {};
+  await show(/점검기는 켜져 있습니다/);
+  assert.doesNotMatch(await guide.innerText(), /Docker/);
+  data.watches[0].state = "UNKNOWN";
+  await show(/Docker Desktop에서 공통 점검기가/);
+  assert.deepEqual(refreshCalls, [1, 2, 3, 2]);
   assert.deepEqual(errors, []);
   console.log(
     "PASS actionable guidance, scoped trends, correlated checks, stale data, limits, recovery and explicit one-shot checks",

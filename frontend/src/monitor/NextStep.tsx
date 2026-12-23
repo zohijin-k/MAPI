@@ -1,7 +1,12 @@
 import { useRef, useState } from "react";
 import type { Data, Entry, Endpoint, Run } from "./types";
 import { advice, checkPolicy, categories, stale, verdict } from "./guidance";
-import { isSource, SourceRecovery } from "./SourceRecovery";
+import {
+  explanations,
+  isSource,
+  misconfigured,
+  SourceRecovery,
+} from "./SourceRecovery";
 import { plan, execute } from "./Diagnosis";
 import { request, time, useData } from "../model";
 
@@ -82,28 +87,39 @@ export function NextStep({ d, s, e, record, reload }: Props) {
   // Only a stale companion response can trigger an automatic retry after HTTP 200.
   const retriedSource =
     companion && r?.automatic && r.attempts === 2 && r.firstStatus === 200;
+  const cause = explanations[d.sourceFaults?.[s.project.origin] ?? ""];
   const step =
-    retriedSource && active && !r.failure && r.complete
+    active && misconfigured(d, s, e)
       ? {
-          title: "오래된 기관 정보를 자동으로 다시 확인했습니다",
+          title: "점검기 설정을 확인해야 해요",
           action:
-            "새 상태 점검을 통과했습니다. 지금은 직접 갱신할 필요가 없습니다." +
-            (r.ms > goal
-              ? " 표시된 시간에는 원본 확인 시간도 포함됩니다."
-              : ""),
+            cause +
+            " 고치기 전에는 다시 눌러도 바뀌지 않아요. 고친 뒤에는 한 시간 간격의 다음 조회에서 자동으로 확인해요.",
           wait: true,
         }
-      : companion && r?.failure === "UNHEALTHY" && s.state === "ACTIVE"
+      : retriedSource && active && !r.failure && r.complete
         ? {
-            title: retriedSource
-              ? "자동으로 다시 확인했지만 여전히 실패합니다"
-              : "기관의 최신 상태를 확인해야 합니다",
-            action: retriedSource
-              ? "아래에서 기관의 오류 원인을 확인하세요. 한 시간 안에는 원본을 중복 호출하지 않습니다."
-              : "점검기에는 연결됐지만 저장된 결과가 오래됐거나 기관 조회에 실패했습니다.",
+            title: "오래된 기관 정보를 자동으로 다시 확인했습니다",
+            action:
+              "새 상태 점검을 통과했습니다. 지금은 직접 갱신할 필요가 없습니다." +
+              (r.ms > goal
+                ? " 표시된 시간에는 원본 확인 시간도 포함됩니다."
+                : ""),
             wait: true,
           }
-        : advice(d, s, e, recent, goal);
+        : companion && r?.failure === "UNHEALTHY" && s.state === "ACTIVE"
+          ? {
+              title: retriedSource
+                ? "자동으로 다시 확인했지만 여전히 실패합니다"
+                : "기관의 최신 상태를 확인해야 합니다",
+              action: cause
+                ? cause
+                : retriedSource
+                  ? "아래에서 기관의 오류 원인을 확인하세요. 한 시간 안에는 원본을 중복 호출하지 않습니다."
+                  : "점검기에는 연결됐지만 저장된 결과가 오래됐거나 기관 조회에 실패했습니다.",
+              wait: true,
+            }
+          : advice(d, s, e, recent, goal);
   const { route, reason, schedule, auto } = checkPolicy(d, s, e);
   const limited =
     !!reason ||

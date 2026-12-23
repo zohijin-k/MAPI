@@ -232,6 +232,18 @@ Content-Type은 관찰 정보로 남긴다. 실제 분석은 본문 파싱 결�
 
 [Observer](../src/main/java/io/github/zohijink/mapi/monitor/Observer.java)는 최신 실패 ID를 잠금 안에서 확인하고, 위 응답을 받은 뒤 별도 GET으로 상태를 판정한다. 수동 결과를 저장해도 자동 예약 시각은 유지한다.
 
+### 실패 이유를 바로 표시하기 (선택)
+
+점검기가 `/watch/stepnav`에 마지막 조회 결과를 저장하면, MAPI는 재점검 없이 실패 이유를 안내한다. 파일 이름은 `gov24.json`, `central.json`, `local.json`, `youth.json`으로 고정한다. 내용은 조회 시각(epoch 초), 성공 여부, 소요 시간(ms), 이유 순서다.
+
+```json
+[1798018071.16, false, 0, "CONFIG"]
+```
+
+- [ProbeWatch](../src/main/java/io/github/zohijink/mapi/monitor/ProbeWatch.java)는 65분 안에 저장된 실패 중 허용된 이유만 읽는다. 심볼릭 링크, 8 KiB를 넘는 파일, 형식이 다른 파일은 무시한다. 파일이 없어도 관측은 그대로 동작한다.
+- `GET /api/monitor`의 `sourceFaults`가 주소별 이유를 반환한다. 이유는 화면 안내에만 사용하며 정상·실패 판정을 바꾸지 않는다.
+- `CONFIG`는 점검기가 설정 파일이나 키를 찾지 못해 기관에 요청을 보내지 않았다는 뜻으로만 사용한다. 이때 화면은 재점검 버튼 대신 확인할 파일을 안내한다.
+
 ### 외부 요청 없이 검증
 
 - `./gradlew test --tests '*MonitorTests.recheck*'`로 비활성 경로 거부, 오래된 실패 ID 거부, 독립된 GET과 예약 보존을 확인한다.

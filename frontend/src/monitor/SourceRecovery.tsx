@@ -13,9 +13,10 @@ type Receipt = {
 };
 type Row = Target & { result?: Receipt; error?: string };
 
-const explanations: Record<string, string> = {
+export const explanations: Record<string, string> = {
   AUTH: "인증이 거부됐어요. 기관 API 키와 사용 승인을 확인하세요.",
-  CONFIG: "점검기에 기관 인증 설정이 없습니다.",
+  CONFIG:
+    "기관 장애가 아니에요. 점검기가 설정 파일(.env)이나 API 키를 찾지 못했어요. StepNav 폴더와 .env가 그대로 있는지, 키가 채워져 있는지 확인하세요.",
   LIMIT: "기관 호출 제한 중입니다. 다음 갱신을 기다리세요.",
   NETWORK: "기관 서버와 연결되지 않았습니다.",
   FORMAT: "기관 응답의 필수 항목을 확인하지 못했습니다.",
@@ -33,6 +34,11 @@ export function isSource(d: Data, s: Entry, e: Endpoint) {
     d.sourceProbes?.includes(s.project.origin) === true
   );
 }
+// A configuration problem stops the companion before it contacts the provider.
+export const misconfigured = (d: Data, s: Entry, e: Endpoint) =>
+  isSource(d, s, e) &&
+  e.latest?.failure === "UNHEALTHY" &&
+  d.sourceFaults?.[s.project.origin] === "CONFIG";
 function targets(d: Data): Target[] {
   if (d.paused) return [];
   return d.services.flatMap((s) =>
@@ -40,6 +46,8 @@ function targets(d: Data): Target[] {
       isSource(d, s, e) &&
       e.verified &&
       e.latest?.failure === "UNHEALTHY" &&
+      // Asking again cannot repair a missing file or key.
+      !misconfigured(d, s, e) &&
       !checkPolicy(d, s, e).reason
         ? [{ name: s.project.name, id: e.id, observation: e.latest.id }]
         : [],
@@ -70,6 +78,7 @@ export function SourceRecovery({
   }, []);
   const group = targets(d);
   const own = group.find((t) => t.id === e.id);
+  const s = d.services.find((x) => x.endpoints.some((y) => y.id === e.id));
 
   async function start(list: Target[]) {
     if (lock.current) return;
@@ -168,7 +177,7 @@ export function SourceRecovery({
       </section>
     );
   }
-  if (old) return null;
+  if (old || (s && misconfigured(d, s, e))) return null;
   if (!own)
     return !e.verified && e.latest?.failure === "UNHEALTHY" ? (
       <small>프로젝트 상세에서 먼저 경로를 확인하세요.</small>
