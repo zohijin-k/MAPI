@@ -97,6 +97,7 @@ try {
   });
   const data = { services, routes: [], paused: false, changes: [] };
   let unavailable = true;
+  let historySize;
   await p.route("**/*", (r) => {
     const { href, pathname } = new URL(r.request().url());
     if (!href.startsWith(base) || r.request().method() !== "GET")
@@ -109,6 +110,7 @@ try {
       const params = new URL(href).searchParams;
       const size = Number(params.get("size"));
       const start = Number(params.get("page")) * size;
+      historySize = size;
       return r.fulfill({
         json: {
           items: [
@@ -129,7 +131,10 @@ try {
       cards.map((card) => {
         const box = card.getBoundingClientRect();
         const lamp = card.querySelector(".housing").getBoundingClientRect();
-        return [box.width, box.height, lamp.height, lamp.top - box.top];
+        // Subtracting positions leaves tiny floating-point differences.
+        return [box.width, box.height, lamp.height, lamp.top - box.top].map(
+          (n) => Math.round(n * 100) / 100,
+        );
       }),
     );
   const tab = (name) =>
@@ -571,22 +576,37 @@ try {
   }
   assert.equal(await p.locator('a[href="#observation/3"]').count(), 1);
   console.log("PASS deleted project hidden in filters, record link retained");
-  // A resize keeps the previous rows on screen until the new page arrives.
-  // Wait for the loaded rows to fill the space, not for a fixed time.
-  const rowsSettled = () =>
-    p.waitForFunction(() => {
-      const list = document.querySelector(".historyRows");
-      if (list?.getAttribute("aria-busy") !== "false") return false;
-      const css = getComputedStyle(list);
-      const size = (name) => parseFloat(css.getPropertyValue(name)) || 0;
-      const fits = Math.floor(
-        (list.clientHeight - size("--heading") - 2) / size("--row"),
+  // After a resize the page requests as many records as fit, and ignores input
+  // on the previous rows until they arrive. The mock has only three records, so
+  // the row count alone cannot show that the new request was made.
+  const rowsSettled = async () => {
+    const deadline = Date.now() + 3500;
+    for (;;) {
+      const requested = historySize;
+      const list = await p.locator(".historyRows").evaluate((el) => {
+        const css = getComputedStyle(el);
+        const px = (name) => parseFloat(css.getPropertyValue(name)) || 0;
+        const space = el.clientHeight - px("--heading") - 2;
+        return {
+          busy: el.getAttribute("aria-busy") === "true",
+          rows: el.querySelectorAll(".runRow").length,
+          fits: Math.min(30, Math.max(1, Math.floor(space / px("--row")))),
+        };
+      });
+      if (
+        !list.busy &&
+        requested === list.fits &&
+        list.rows === Math.min(3, list.fits)
+      )
+        return;
+      assert.ok(
+        Date.now() < deadline,
+        "history rows did not settle: " +
+          JSON.stringify({ requested, ...list }),
       );
-      return (
-        list.querySelectorAll(".runRow").length ===
-        Math.min(3, Math.max(1, fits))
-      );
-    });
+      await p.waitForTimeout(20);
+    }
+  };
   for (const [width, height] of [
     [1280, 720],
     [390, 844],
