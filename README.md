@@ -178,7 +178,7 @@ sh scripts/backup.sh install
 
 ### 이전 버전에서 업데이트
 
-`main`에는 [v2.1.0](RELEASE.md) 이후에 만든 자동 재확인, 장애 기록, 아침 브리핑, DB 자동 백업이 들어 있습니다. 서버는 2.1.0, 맥 앱은 1.10으로 표시됩니다.
+현재 버전은 [v2.2.0](RELEASE.md)이고 맥 앱은 1.10입니다. v2.1.0에서 올리면 자동 재확인, 장애 기록, 아침 브리핑, DB 자동 백업을 쓸 수 있습니다.
 
 1. [DB를 백업](OPERATIONS.md#백업과-복원-연습)합니다.
 2. 원래 설치 폴더에서 새 코드를 받고 `sh run.sh --build`를 실행합니다. DB 구조는 서버가 시작할 때 자동으로 바뀌고, 기존 점검 기록에서 과거 장애도 정리됩니다.
@@ -204,7 +204,7 @@ cd frontend && npm run examples     # 다른 터미널에서 예시 API와 기�
 
 ## 문서
 
-[시스템 구조](docs/ARCHITECTURE.md) · [데이터베이스](docs/DATABASE_DESIGN.md) · [API 명세](docs/API_SPEC.md) · [관측 정책](docs/MONITORING_POLICY.md) · [보안 정책](docs/SECURITY_POLICY.md) · [v2.1.0 릴리스 노트](RELEASE.md)
+[시스템 구조](docs/ARCHITECTURE.md) · [데이터베이스](docs/DATABASE_DESIGN.md) · [API 명세](docs/API_SPEC.md) · [관측 정책](docs/MONITORING_POLICY.md) · [보안 정책](docs/SECURITY_POLICY.md) · [v2.2.0 릴리스 노트](RELEASE.md)
 
 ## 라이선스
 
