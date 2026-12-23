@@ -1,0 +1,258 @@
+package io.github.zohijink.mapi;
+
+import com.sun.net.httpserver.HttpServer;
+import io.github.zohijink.mapi.monitor.*;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import static io.github.zohijink.mapi.TestDatabase.DB;
+import static org.assertj.core.api.Assertions.*;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class IncidentTests {
+    private HttpServer server;
+    private ConfigurableApplicationContext app;
+    private JdbcTemplate db;
+    private Observer observer;
+    private Incidents incidents;
+    private ApiHttp http;
+    private long endpoint;
+    private String origin;
+    private volatile int status;
+
+    @BeforeAll
+    void start() throws Exception {
+        server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        origin="http://127.0.0.1:"+server.getAddress().getPort();
+        server.createContext("/",exchange -> {
+            try (exchange) {
+                var body="{\"status\":\"ok\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type","application/json");
+                exchange.sendResponseHeaders(status,body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        app=new SpringApplicationBuilder(MapiApplication.class).run("--server.port=0",
+                "--spring.datasource.url="+DB.getJdbcUrl(),"--spring.datasource.username="+DB.getUsername(),
+                "--spring.datasource.password="+DB.getPassword(),
+                "--mapi.monitor.routes=Local,HEALTH,auto,"+origin+"/health,127.0.0.1",
+                "--mapi.timeout-ms=650","--mapi.monitor.tick=600000","--mapi.daily-limit=100");
+        db=app.getBean(JdbcTemplate.class);
+        observer=app.getBean(Observer.class);
+        incidents=app.getBean(Incidents.class);
+        http=new ApiHttp(app.getEnvironment().getRequiredProperty("local.server.port",Integer.class));
+    }
+
+    @AfterAll
+    void stop() {
+        if (app!=null) app.close();
+        if (server!=null) server.stop(0);
+    }
+
+    @BeforeEach
+    void seed() throws Exception {
+        db.update("truncate monitored_service, monitored_endpoint, observation, incident, probe_event");
+        db.update("delete from provider_budget where provider like 'ops:%'");
+        status=200;
+        long service=http.request("monitor/services","""
+                {"environment":"Local","origin":"%s","name":"상태","description":"","project":"","category":"테스트"}
+                """.formatted(origin),201).asLong();
+        endpoint=http.request("monitor/services/"+service+"/endpoints","""
+                {"path":"/health","kind":"HEALTH"}
+                """,201).asLong();
+        check(false);
+        app.getBean(Registry.class).schedule(endpoint,new Registry.Schedule(5));
+        app.getBean(Registry.class).settings(service,new Registry.Settings("ACTIVE",true));
+    }
+
+    private long check(boolean automatic) {
+        db.update("update monitored_endpoint set due=now()-interval '1 minute',spent=0");
+        db.update("""
+                update provider_budget set used=0,blocked_until=null,finished_at=now()-interval '10 seconds'
+                where provider like 'ops:%'
+                """);
+        return observer.check(endpoint,automatic);
+    }
+
+    private JsonNode list() throws Exception { return http.get("monitor/incidents",200); }
+
+    @Test
+    void onlyAutomaticResultsOpenAndCloseAnIncident() throws Exception {
+        status=500;
+        check(false);
+        assertThat(list().size()).isZero();
+        long opened=check(true);
+        check(true);
+        status=200;
+        long manual=check(false);
+        assertThat(list().at("/0/closedAt").isNull()).isTrue();
+        long closed=check(true);
+        check(true);
+
+        var rows=list();
+        assertThat(rows.size()).isOne();
+        var row=rows.get(0);
+        assertThat(row.get("openedRun").asLong()).isEqualTo(opened);
+        assertThat(row.get("closedRun").asLong()).isEqualTo(closed);
+        assertThat(row.get("cause").asString()).isEqualTo("SERVER_ERROR");
+        assertThat(row.get("resolution").asString()).isEqualTo("UNASSISTED");
+        assertThat(row.get("failures").asInt()).isEqualTo(2);
+        var steps=http.get("monitor/incidents/"+row.get("id").asLong(),200).get("steps");
+        assertThat(steps.size()).isOne();
+        assertThat(steps.at("/0/type").asString()).isEqualTo("MANUAL_CHECK");
+        assertThat(steps.at("/0/run").asLong()).isEqualTo(manual);
+
+        var report=http.get("monitor/report",200);
+        assertThat(report.get("incidents").asInt()).isOne();
+        assertThat(report.get("recovered").asInt()).isOne();
+        assertThat(report.at("/recent/0/start")).isEqualTo(row.get("openedAt"));
+        assertThat(report.at("/recent/0/end")).isEqualTo(row.get("closedAt"));
+    }
+
+    @Test
+    void retryIsRecordedButIsNotARepair() throws Exception {
+        status=503;
+        check(true);
+        status=200;
+        long closed=check(true);
+        db.update("update observation set attempts=2,first_status=503 where id=?",closed);
+        db.update("update incident set resolution=null");
+        incidents.reconcile();
+        var row=list().get(0);
+        assertThat(row.get("resolution").asString()).isEqualTo("UNASSISTED");
+        var steps=http.get("monitor/incidents/"+row.get("id").asLong(),200).get("steps");
+        assertThat(steps.findValuesAsString("result")).containsExactly("FAILED","OK");
+        assertThat(steps.findValuesAsString("type")).containsOnly("HTTP_RETRY");
+    }
+
+    @Test
+    void expiredRunMarksTheOpenIncident() throws Exception {
+        status=500;
+        check(true);
+        db.update("""
+                insert into observation(endpoint_id,requested_at,automatic,duration_ms,bytes_read,complete,attempts,
+                    scope_changed,run_state,reserved_at,lease_owner,lease_until)
+                values(?,now(),true,0,0,false,1,false,'RUNNING',now(),gen_random_uuid(),now()-interval '1 second')
+                """,endpoint);
+        observer.reconcile();
+        assertThat(list().at("/0/interrupted").asBoolean()).isTrue();
+        assertThat(list().at("/0/closedAt").isNull()).isTrue();
+    }
+
+    // Insert a finished incident for another registered project without sending requests.
+    private long past(String name,String environment,String address,String kind,String failure,Integer code,
+                      int minutesAgo,int attempts) {
+        long project=db.queryForObject("insert into monitor_project(name,repository) values(?,'') returning id",Long.class,name);
+        long service=db.queryForObject("""
+                insert into monitored_service(name,category,description,project,environment,origin,project_id)
+                values(?,'','','',?,?,?) returning id
+                """,Long.class,name,environment,address,project);
+        long path=db.queryForObject("insert into monitored_endpoint(service_id,path,kind) values(?,'/api/health',?) returning id",
+                Long.class,service,kind);
+        String run="""
+                insert into observation(endpoint_id,requested_at,automatic,status,failure,duration_ms,bytes_read,complete,
+                    attempts,first_status,scope_changed)
+                values(?,now()-?*interval '1 minute',true,?,?,1,0,true,?,200,false) returning id
+                """;
+        long opened=db.queryForObject(run,Long.class,path,minutesAgo,code,failure,1);
+        long closed=db.queryForObject(run,Long.class,path,minutesAgo-10,200,null,attempts);
+        return db.queryForObject("""
+                insert into incident(endpoint_id,opened_run,opened_at,failure,status,closed_run,closed_at)
+                select ?,a.id,a.requested_at,a.failure,a.status,b.id,b.requested_at
+                from observation a, observation b where a.id=? and b.id=? returning id
+                """,Long.class,path,opened,closed);
+    }
+
+    @Test
+    void causesUseNearbyFailuresAndOnlyRealActionsCountAsRepairs() throws Exception {
+        long web=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,100,1);
+        long peer=past("B","Production","https://b.example.org","WEB","NETWORK_ERROR",null,97,1);
+        long alone=past("C","Production","https://c.example.org","WEB","TIMEOUT",null,60,1);
+        long moved=past("C","Production","https://c-new.example.org","WEB","TIMEOUT",null,61,1);
+        long limited=past("D","Production","https://d.example.org","WEB","HTTP_ERROR",429,59,1);
+        long source=past("E","Local","http://127.0.0.1:18701","HEALTH","UNHEALTHY",200,99,2);
+        long stopped=past("F","Local","http://127.0.0.1:18702","HEALTH","NETWORK_ERROR",null,40,1);
+        db.update("insert into probe_event values('stepnav',now()-interval '35 minutes','RECOVERED')");
+        incidents.reconcile();
+
+        assertThat(cause(web)).isEqualTo("SHARED_NETWORK");
+        assertThat(cause(peer)).isEqualTo("SHARED_NETWORK");
+        assertThat(http.get("monitor/incidents/"+web,200).at("/incident/related/0").asString()).isEqualTo("B");
+        assertThat(cause(alone)).isEqualTo("TARGET_SLOW");
+        assertThat(cause(moved)).isEqualTo("TARGET_SLOW");
+        assertThat(cause(limited)).isEqualTo("RATE_LIMITED");
+        assertThat(cause(source)).isEqualTo("SOURCE_STATUS");
+        assertThat(cause(stopped)).isEqualTo("LOCAL_RUNTIME");
+        assertThat(resolution(web)).isEqualTo("UNASSISTED");
+        assertThat(resolution(source)).isEqualTo("SOURCE_REFRESH");
+        assertThat(resolution(stopped)).isEqualTo("PROBE_RESTART");
+        var steps=http.get("monitor/incidents/"+stopped,200).get("steps");
+        assertThat(steps.at("/0/type").asString()).isEqualTo("PROBE_WATCH");
+        assertThat(steps.at("/0/result").asString()).isEqualTo("RECOVERED");
+    }
+
+    private String cause(long id) { return db.queryForObject("select cause from incident where id=?",String.class,id); }
+    private String resolution(long id) { return db.queryForObject("select resolution from incident where id=?",String.class,id); }
+
+    @Test
+    void probeEventsOutliveTheCompanionFile(@TempDir Path dir) throws Exception {
+        var file=Files.createDirectory(dir.resolve("stepnav")).resolve("status.json");
+        long now=Instant.now().getEpochSecond();
+        String template="{\"at\":%d,\"state\":\"OK\",\"events\":[{\"at\":%d,\"state\":\"%s\"}]}";
+        var ledger=new Incidents(db,new ProbeWatch(dir.toString()));
+        Files.writeString(file,template.formatted(now,now-60,"RESTARTING"));
+        ledger.importProbeEvents();
+        ledger.importProbeEvents();
+        Files.writeString(file,template.formatted(now,now-50,"RECOVERED"));
+        ledger.importProbeEvents();
+        assertThat(db.queryForList("select state from probe_event order by at",String.class))
+                .isEqualTo(List.of("RESTARTING","RECOVERED"));
+    }
+
+    @Test
+    void invalidRequestsAreRefused() throws Exception {
+        http.get("monitor/incidents?days=0",400);
+        http.get("monitor/incidents?days=91",400);
+        http.get("monitor/incidents/999999",404);
+    }
+
+    @Test
+    void migrationRebuildsIncidentsFromExistingObservations() {
+        var flyway=org.flywaydb.core.Flyway.configure().dataSource(db.getDataSource()).schemas("upgrade_v8");
+        flyway.target("8").load().migrate();
+        db.update("insert into upgrade_v8.monitor_project(name,repository) values('A','')");
+        db.update("""
+                insert into upgrade_v8.monitored_service(name,category,description,project,environment,origin,project_id)
+                values('A','','','','Production','https://a.example.org',1)
+                """);
+        db.update("insert into upgrade_v8.monitored_endpoint(service_id,path,kind) values(1,'/','WEB')");
+        // Two failures and a partial read, a manual success, recovery; then an unknown gap in a second incident.
+        db.update("""
+                insert into upgrade_v8.observation(endpoint_id,requested_at,automatic,failure,duration_ms,bytes_read,
+                    complete,attempts,scope_changed,run_state,lease_owner,reserved_at,lease_until)
+                select 1,now()-minutes*interval '1 minute',automatic,failure,1,0,complete,1,false,state,
+                    case when state='UNKNOWN' then gen_random_uuid() end,
+                    case when state='UNKNOWN' then now() end,case when state='UNKNOWN' then now() end
+                from (values (100,true,null,true,'COMPLETED'),(90,true,'TIMEOUT',false,'COMPLETED'),
+                    (80,true,'BODY_TOO_LARGE',false,'COMPLETED'),(75,true,'NETWORK_ERROR',false,'COMPLETED'),
+                    (70,false,null,true,'COMPLETED'),(60,true,null,true,'COMPLETED'),
+                    (50,true,'TIMEOUT',false,'COMPLETED'),(40,true,null,false,'UNKNOWN'),
+                    (30,true,null,true,'COMPLETED'),(20,true,'TIMEOUT',false,'COMPLETED'))
+                    v(minutes,automatic,failure,complete,state)
+                """);
+        flyway.target("9").load().migrate();
+        assertThat(db.queryForList("""
+                select opened_run||'-'||coalesce(closed_run::text,'open')||'-'||interrupted
+                from upgrade_v8.incident order by id
+                """,String.class)).containsExactly("2-6-false","7-9-true","10-open-false");
+    }
+}

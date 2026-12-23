@@ -93,7 +93,7 @@ class MonitorTests {
 
     @BeforeEach
     void seed() throws Exception {
-        db.update("truncate monitored_service, monitored_endpoint, observation");
+        db.update("truncate monitored_service, monitored_endpoint, observation, incident, probe_event");
         db.update("delete from provider_budget where provider like 'ops:%'");
         hits.set(0);
         unsafe.set(false);
@@ -547,7 +547,7 @@ class MonitorTests {
                 DB.getUsername(), DB.getPassword());
         var copy = new JdbcTemplate(source);
         assertThat(copy.queryForObject("select count(*) from observation",Long.class)).isEqualTo(count);
-        var comparison = new Observations(copy).compare(first, second);
+        var comparison = new Observations(copy,app.getBean(Incidents.class)).compare(first, second);
         assertThat(comparison.before().run().id()).isEqualTo(first);
         assertThat(comparison.after().run().id()).isEqualTo(second);
         assertThat(comparison.before().run().projectId()).isEqualTo(registry.dashboard().services().getFirst().project().projectId());

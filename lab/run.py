@@ -85,7 +85,7 @@ def wait_for(query, expected, timeout=45):
 
 def seed():
     sql("""
-    truncate monitored_service,monitored_endpoint,monitor_project,observation,provider_budget restart identity;
+    truncate monitored_service,monitored_endpoint,monitor_project,observation,provider_budget restart identity cascade;
     insert into monitor_project(name,repository) values('Lab','');
     insert into monitored_service(name,category,description,project,environment,origin,automatic,project_id)
     values('Lab','Lab','','','Local','http://127.0.0.1:19000',true,1);
@@ -237,7 +237,7 @@ def load():
         for n in (10,100,1000):
             seed()
             sql(f"""
-                truncate monitored_endpoint,observation restart identity;
+                truncate monitored_endpoint,observation restart identity cascade;
                 insert into monitored_service(name,category,description,project,environment,origin,automatic,project_id)
                 select 'Lab','Lab','','','Local','http://127.0.0.1:'||(19000+i),true,1 from generate_series(1,9) i;
                 insert into monitored_endpoint(service_id,path,kind,verified,minutes)

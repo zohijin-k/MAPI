@@ -19,7 +19,12 @@ public class Observations {
     private final JdbcTemplate db;
     private final JsonMapper json = new JsonMapper();
 
-    public Observations(JdbcTemplate db) { this.db = db; }
+    private final Incidents incidents;
+
+    public Observations(JdbcTemplate db, Incidents incidents) {
+        this.db = db;
+        this.incidents = incidents;
+    }
 
     public record Summary(long id, long endpoint, Instant at, boolean automatic, Integer status,
                           String failure, long ms, int bytes, boolean complete, int attempts, Integer firstStatus,
@@ -123,8 +128,13 @@ public class Observations {
 
     public void expire() {
         db.update("""
-                update observation set run_state='UNKNOWN'
-                where run_state='RUNNING' and lease_until<=statement_timestamp()
+                with lost as (
+                    update observation set run_state='UNKNOWN'
+                    where run_state='RUNNING' and lease_until<=statement_timestamp()
+                    returning endpoint_id,automatic
+                )
+                update incident set interrupted=true where closed_at is null
+                  and endpoint_id in (select endpoint_id from lost where automatic)
                 """);
     }
 
@@ -153,6 +163,7 @@ public class Observations {
                 shape == null ? null : json.writeValueAsString(shape),firstStatus,
                 previous == null ? null : previous.run.id,changed,scope,nextDue==null ? null : Timestamp.from(nextDue),
                 run,endpoint,ticket.owner()));
+        incidents.record(run);
         return run;
     }
 }
