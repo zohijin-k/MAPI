@@ -7,8 +7,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,6 +30,7 @@ class IncidentTests {
     private long endpoint;
     private String origin;
     private volatile int status;
+    private final AtomicInteger hits=new AtomicInteger();
 
     @BeforeAll
     void start() throws Exception {
@@ -34,6 +38,8 @@ class IncidentTests {
         origin="http://127.0.0.1:"+server.getAddress().getPort();
         server.createContext("/",exchange -> {
             try (exchange) {
+                hits.incrementAndGet();
+                if (status==598) return; // interrupted transport
                 var body="{\"status\":\"ok\"}".getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type","application/json");
                 exchange.sendResponseHeaders(status,body.length);
@@ -116,6 +122,118 @@ class IncidentTests {
         assertThat(report.get("recovered").asInt()).isOne();
         assertThat(report.at("/recent/0/start")).isEqualTo(row.get("openedAt"));
         assertThat(report.at("/recent/0/end")).isEqualTo(row.get("closedAt"));
+    }
+
+    // The failed run stays due in ten minutes. Move it back past the recheck delay.
+    private java.sql.Timestamp failing(String failure) {
+        status=598;
+        check(true);
+        db.update("update monitored_endpoint set minutes=1440,due=now()+interval '10 minutes'");
+        db.update("""
+                update observation set failure=?,requested_at=requested_at-interval '40 seconds',
+                    next_due=(select due from monitored_endpoint) where id=(select max(id) from observation)
+                """,failure);
+        ready();
+        hits.set(0);
+        return db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class);
+    }
+
+    private void ready() {
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+    }
+
+    private Registry.Endpoint dashboard() {
+        return app.getBean(Registry.class).dashboard().services().getFirst().endpoints().getFirst();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"NETWORK_ERROR","TIMEOUT"})
+    void briefFailureIsRecheckedOnceAndKeepsTheSchedule(String failure) throws Exception {
+        var due=failing(failure);
+        assertThat(dashboard().failureCheckPending()).isTrue();
+        assertThat(dashboard().latencyCheckPending()).isFalse();
+        status=200;
+        observer.tick();
+        assertThat(hits).hasValue(1);
+        var after=dashboard();
+        assertThat(after.latest().failure()).isNull();
+        assertThat(after.failureCheckPending()).isFalse();
+        assertThat(after.recheckedFromFailure()).isEqualTo(failure);
+        assertThat(after.due()).isEqualTo(due.toInstant());
+        var row=list().get(0);
+        assertThat(row.get("momentary").asBoolean()).isTrue();
+        assertThat(row.get("failures").asInt()).isOne();
+        assertThat(row.get("resolution").asString()).isEqualTo("UNASSISTED");
+        var steps=http.get("monitor/incidents/"+row.get("id").asLong(),200).get("steps");
+        assertThat(steps.findValuesAsString("type")).containsExactly("AUTO_RECHECK");
+        assertThat(steps.at("/0/result").asString()).isEqualTo("OK");
+        // A slow answer to the recheck must not earn a third read.
+        db.update("update observation set duration_ms=1500,requested_at=now()-interval '1 minute' where id=?",after.latest().id());
+        ready();
+        observer.tick();
+        assertThat(hits).hasValue(1);
+    }
+
+    @Test
+    void confirmedOutageIsNotRecheckedAgain() throws Exception {
+        failing("TIMEOUT");
+        observer.tick();
+        assertThat(hits).hasValue(1);
+        db.update("update observation set requested_at=requested_at-interval '1 minute'");
+        ready();
+        observer.tick();
+        assertThat(hits).hasValue(1);
+        assertThat(dashboard().recheckedFromFailure()).isEqualTo("TIMEOUT");
+        // The next scheduled failure belongs to the same incident.
+        failing("TIMEOUT");
+        assertThat(dashboard().failureCheckPending()).isFalse();
+        observer.tick();
+        assertThat(hits).hasValue(0);
+        assertThat(list().size()).isOne();
+        assertThat(list().at("/0/momentary").asBoolean()).isFalse();
+        assertThat(list().at("/0/closedAt").isNull()).isTrue();
+    }
+
+    @Test
+    void failedLatencyRecheckDoesNotStartAnother() throws Exception {
+        failing(null);
+        db.update("truncate incident");
+        db.update("update observation set status=200,complete=true,duration_ms=1500 where automatic");
+        observer.tick();
+        assertThat(hits).hasValue(1);
+        assertThat(list().size()).isOne();
+        db.update("update observation set requested_at=requested_at-interval '1 minute'");
+        ready();
+        assertThat(dashboard().failureCheckPending()).isFalse();
+        observer.tick();
+        assertThat(hits).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"early","slow-timeout","http","retried","path","origin","paused","rescheduled","imminent","blocked","outdated"})
+    void recheckWaitsAndRespectsLimits(String mode) {
+        failing("TIMEOUT");
+        switch (mode) {
+            case "early" -> db.update("update observation set requested_at=now()-interval '15 seconds' where automatic");
+            case "slow-timeout" -> db.update("update observation set duration_ms=30000 where automatic");
+            case "http" -> db.update("update observation set failure='HTTP_ERROR',status=500 where automatic");
+            case "retried" -> db.update("update observation set attempts=2 where automatic");
+            case "path" -> db.update("update monitored_endpoint set spent=99");
+            case "origin" -> db.update("update provider_budget set used=99 where provider like 'ops:%'");
+            case "paused" -> app.getBean(Registry.class).pause(true);
+            case "rescheduled" -> db.update("update monitored_endpoint set due=due+interval '1 minute'");
+            case "imminent" -> {
+                db.update("update monitored_endpoint set due=now()+interval '45 seconds'");
+                db.update("update observation set next_due=(select due from monitored_endpoint) where automatic");
+            }
+            case "blocked" -> db.update("update provider_budget set blocked_until=now()+interval '1 hour' where provider like 'ops:%'");
+            case "outdated" -> db.update("update observation set requested_at=now()-interval '25 hours' where automatic");
+        }
+        try {
+            if (!List.of("early","slow-timeout").contains(mode)) assertThat(dashboard().failureCheckPending()).isFalse();
+            observer.tick();
+        } finally { app.getBean(Registry.class).pause(false); }
+        assertThat(hits).hasValue(0);
     }
 
     @Test

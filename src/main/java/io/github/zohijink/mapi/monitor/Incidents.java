@@ -20,7 +20,7 @@ public class Incidents {
     public record Incident(long id, long endpoint, String name, String environment, String path, String kind,
                            String failure, Integer status, String cause, List<String> related,
                            Instant openedAt, long openedRun, Instant closedAt, Long closedRun,
-                           String resolution, boolean interrupted, int failures) {}
+                           String resolution, boolean interrupted, int failures, boolean momentary) {}
     public record Step(Instant at, String type, String result, Long run) {}
     public record Detail(Incident incident, List<Step> steps) {}
 
@@ -93,7 +93,10 @@ public class Incidents {
                     where ri.id=any(i.related) order by rp.name) as related_names,
               (select count(*) from observation f where f.endpoint_id=i.endpoint_id and f.automatic
                  and f.failure is not null and f.failure<>'BODY_TOO_LARGE'
-                 and f.id>=i.opened_run and (i.closed_run is null or f.id<i.closed_run)) as failures
+                 and f.id>=i.opened_run and (i.closed_run is null or f.id<i.closed_run)) as failures,
+              -- Only an automatic recheck keeps the due time of the run that failed.
+              exists(select from observation a join observation c on c.next_due=a.next_due
+                 where a.id=i.opened_run and c.id=i.closed_run) as momentary
             from incident i join monitored_endpoint e on e.id=i.endpoint_id
             join monitored_service s on s.id=e.service_id join monitor_project p on p.id=s.project_id
             """;
@@ -160,7 +163,7 @@ public class Incidents {
                 List.of((String[])rs.getArray("related_names").getArray()),
                 instant(rs,"opened_at"),rs.getLong("opened_run"),instant(rs,"closed_at"),
                 rs.getObject("closed_run",Long.class),rs.getString("resolution"),rs.getBoolean("interrupted"),
-                rs.getInt("failures"));
+                rs.getInt("failures"),rs.getBoolean("momentary"));
     }
 
     /** Incidents still open or closed within the period, newest first. */
@@ -180,13 +183,16 @@ public class Incidents {
         var steps = db.query("""
                 select o.requested_at as at,
                   case when not o.automatic then 'MANUAL_CHECK'
+                       when o.attempts=1 then 'AUTO_RECHECK'
                        when o.first_status=200 then 'SOURCE_REFRESH' else 'HTTP_RETRY' end as type,
                   case when o.run_state='UNKNOWN' then 'UNKNOWN'
                        when o.failure='BODY_TOO_LARGE' or (o.failure is null and not o.complete) then 'PARTIAL'
                        when o.failure is null then 'OK' else 'FAILED' end as result, o.id as run
                 from incident i join observation o on o.endpoint_id=i.endpoint_id
                   and o.id>=i.opened_run and (i.closed_run is null or o.id<=i.closed_run)
-                where i.id=? and o.run_state<>'RUNNING' and (o.attempts=2 or not o.automatic)
+                join observation a on a.id=i.opened_run
+                where i.id=? and o.run_state<>'RUNNING'
+                  and (o.attempts=2 or not o.automatic or (o.id<>a.id and o.next_due=a.next_due))
                 union all
                 select v.at,'PROBE_WATCH',v.state,null from incident i
                 join monitored_endpoint e on e.id=i.endpoint_id join monitored_service s on s.id=e.service_id

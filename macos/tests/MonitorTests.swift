@@ -9,14 +9,14 @@ struct MonitorTests {
 
     static func sample(_ failure: String? = "HTTP_ERROR", automatic: Bool = true, service: String = "ACTIVE",
                        allowed: Bool = true, minutes: Int = 15, id: Int = 101, at: String = start,
-                       since: String = start, ms: Int = 235, runState: String? = nil, checking: Bool = false) -> [Reading] {
+                       since: String = start, ms: Int = 235, runState: String? = nil, checking: Bool = false, rechecking: Bool = false) -> [Reading] {
         let origin = "https://example.org"
         let project = Dashboard.Project(name: "Demo", environment: "Production", origin: origin)
         let route = Dashboard.Route(environment: "Production", origin: origin, path: "/health", kind: "HEALTH", automatic: allowed)
         let run = Dashboard.Run(id: id, ms: ms, at: at, automatic: automatic, failure: failure,
                                 status: failure == "HTTP_ERROR" ? 503 : 200, runState: runState)
         let endpoint = Dashboard.Endpoint(id: 7, minutes: minutes, kind: "HEALTH", path: "/health", verified: true,
-                                          latest: run, failureSince: failure == nil ? nil : since, latencyCheckPending: checking)
+                                          latest: run, failureSince: failure == nil ? nil : since, latencyCheckPending: checking, failureCheckPending: rechecking)
         let entry = Dashboard.Service(project: project, state: service, automatic: true, endpoints: [endpoint])
         return Dashboard(paused: false, services: [entry], routes: [route]).readings(at: now)
     }
@@ -64,6 +64,20 @@ struct MonitorTests {
         precondition(tracker.connection(failures: 4).isEmpty)
         precondition(tracker.connection(failures: 0).count == 1)
         precondition(tracker.connection(failures: 0).isEmpty)
+        var brief = Incidents()
+        let waiting = sample("TIMEOUT", rechecking: true)
+        precondition(waiting[0].state == .failed && waiting[0].checkingFailure)
+        precondition(brief.update(waiting).isEmpty && brief.open.isEmpty)
+        precondition(brief.update(sample(nil, id: 102, at: recovered)).isEmpty)
+        precondition(brief.update(waiting).isEmpty)
+        precondition(brief.update(sample("TIMEOUT", id: 102)).count == 1)
+        precondition(brief.update(sample("TIMEOUT", id: 103, rechecking: true)).isEmpty && brief.open[7] != nil)
+        var woke = Incidents()
+        woke.checkpoint(sample(nil, id: 100), at: Reading.date(start)!)
+        let lone = HistoryWindow(items: [.init(id: 101, endpoint: 7, at: start, automatic: true, failure: "TIMEOUT")])
+        precondition(woke.replay(lone, for: waiting, at: now) == nil && woke.open.isEmpty)
+        precondition(woke.update(sample("TIMEOUT", id: 102)).count == 1)
+        print("PASS brief failure stays quiet, confirmed failure alerts once")
         print("PASS incident, restart, duplicate, stale, recovery, scope, server outage")
         var resume = Incidents()
         let earlier = now.addingTimeInterval(-1800)

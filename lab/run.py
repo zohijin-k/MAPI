@@ -13,7 +13,7 @@ import uuid
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('case', choices=['before', 'crash', 'race', 'load', 'coverage', 'latency', 'json-latency'])
+parser.add_argument('case', choices=['before', 'crash', 'race', 'load', 'coverage', 'latency', 'json-latency', 'failure'])
 parser.add_argument('--jar', type=Path, default=root.parent / 'build/libs/mapi.jar')
 parser.add_argument('--servers', type=int, choices=[1, 2], default=2)
 parser.add_argument('--accelerate-expiry', action='store_true')
@@ -28,7 +28,7 @@ if args.case == 'load':
         for i in range(1000):
             routes.append(f'Local,HEALTH,auto,http://127.0.0.1:{19000+i%ports}/{group}{i},127.0.0.1,3000,3')
 env = dict(os.environ, LAB_JAR=str(args.jar.resolve()), LAB_ROUTES=';'.join(routes),
-           LAB_TICK={'load':'5','latency':'15000','json-latency':'15000'}.get(args.case,'100'))
+           LAB_TICK={'load':'5','latency':'15000','json-latency':'15000','failure':'15000'}.get(args.case,'100'))
 compose = ['docker', 'compose', '-p', name, '-f', str(root / 'compose.yaml')]
 
 
@@ -323,6 +323,29 @@ def json_latency():
           'due preserved',endpoint['due'],'receipts',hits(),flush=True)
 
 
+def failure():
+    if args.servers==2:
+        dc('up','-d','--no-deps','b')
+        ready(18082)
+    seed()
+    mode('drop')
+    due()
+    wait_for("select count(*) from observation where run_state='COMPLETED' and failure='NETWORK_ERROR'",1)
+    planned = sql('select due from monitored_endpoint')
+    mode('ok')
+    wait_for("select count(*) from observation where run_state='COMPLETED'",2,75)
+    # Leave two scheduler intervals for an unwanted third request.
+    time.sleep(32)
+    receipts = hits()
+    delay = (int(receipts[1].split()[0])-int(receipts[0].split()[0]))/1e9
+    incidents = json.loads(api(18081,'/incidents'))
+    assert len(receipts) == 2 and 30 <= delay <= 62, receipts
+    assert sql('select due from monitored_endpoint') == planned
+    assert sql('select used,spent from provider_budget,monitored_endpoint') == '2|2'
+    assert len(incidents) == 1 and incidents[0]['momentary'] and incidents[0]['failures'] == 1
+    print('failure',args.servers,'rechecked after',round(delay,2),'seconds, due preserved, one momentary incident',flush=True)
+
+
 def coverage():
     seed()
     # Synthetic history only. The allowlist contains no Production routes.
@@ -354,6 +377,8 @@ if __name__ == '__main__':
             latency()
         elif args.case == 'json-latency':
             json_latency()
+        elif args.case == 'failure':
+            failure()
         elif args.case == 'coverage':
             coverage()
         elif args.case == 'race':

@@ -249,7 +249,19 @@ export function advice(
       action:
         "등록된 대기 시간이 지났습니다. 서버의 호출 한도를 확인하고 필요한 경우 한 번만 확인하세요.",
     };
-  if (r.failure) return failureAdvice(r, s.project.environment === "Local");
+  if (e.failureCheckPending && policy.auto)
+    return {
+      title: "MAPI가 곧 다시 확인할 예정이에요",
+      action:
+        "잠깐 끊긴 것인지 알아보려고 한 번 더 요청해요. 직접 누를 필요 없이 결과를 자동으로 보여 드려요.",
+      wait: true,
+    };
+  if (r.failure) {
+    const failure = failureAdvice(r, s.project.environment === "Local");
+    return e.recheckedFromFailure
+      ? { ...failure, title: "다시 확인해도 실패했어요 · " + failure.title }
+      : failure;
+  }
   if (e.awaitingAutomatic)
     return {
       title: "수동 점검은 통과했습니다",
@@ -281,6 +293,15 @@ export function advice(
           wait: true,
         };
   }
+  if (e.recheckedFromFailure && r.ms <= goal)
+    return {
+      title: "잠깐 끊겼다가 정상으로 돌아왔어요",
+      action:
+        "직전 점검의 " +
+        (e.recheckedFromFailure === "TIMEOUT" ? "시간 초과" : "연결 오류") +
+        "는 다시 확인했을 때 나타나지 않았어요. 지금은 조치가 필요 없어요.",
+      wait: true,
+    };
   if (r.ms > goal) {
     const count = recent.filter((x) => verdict(x, goal) === "지연").length;
     const delta = (r.ms - goal).toLocaleString("ko-KR");

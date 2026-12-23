@@ -26,6 +26,7 @@ struct Dashboard: Decodable {
         var awaitingAutomatic: Bool? = nil
         var automaticFailureSince: String? = nil
         var latencyCheckPending: Bool? = nil
+        var failureCheckPending: Bool? = nil
     }
     struct Run: Decodable {
         let id, ms: Int
@@ -66,6 +67,7 @@ struct Reading {
     let state: State
     let detail: String
     var checkingLatency: Bool { state == .slow && endpoint.latencyCheckPending == true }
+    var checkingFailure: Bool { state == .failed && endpoint.failureCheckPending == true }
 
     private static let seconds = ISO8601DateFormatter()
     private static let fractional: ISO8601DateFormatter = {
@@ -153,6 +155,8 @@ struct Incidents: Codable {
             guard let run = endpoint.latest, run.automatic else { continue }
             switch reading.state {
             case .failed:
+                // The server clears this flag once it rechecks or can't, so an outage still alerts.
+                if reading.checkingFailure && open[endpoint.id] == nil { continue }
                 let since = endpoint.automaticFailureSince ?? endpoint.failureSince ?? open[endpoint.id] ?? run.at
                 guard open[endpoint.id] != since else { continue }
                 open[endpoint.id] = since
@@ -220,6 +224,7 @@ extension Incidents {
             if event.failure == "BODY_TOO_LARGE" { continue }
             if event.failure != nil {
                 if open[id] == nil {
+                    if endpoint.failureCheckPending == true && event.id == endpoint.latest?.id { continue }
                     open[id] = event.at
                     failed += 1
                     record = event.id

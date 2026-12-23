@@ -410,7 +410,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
                     incidents = next
                 }
             }
-            if readings.contains(where: { $0.checkingLatency }) {
+            if readings.contains(where: { $0.checkingLatency || $0.checkingFailure }) {
                 // Only poll MAPI's saved readings. The server owns all external checks.
                 timer?.fireDate = Date(timeIntervalSinceNow: 5)
             }

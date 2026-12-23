@@ -1572,8 +1572,9 @@ export function Operations({ route }: { route: string }) {
     return true;
   }
   const confirming =
-    d?.services.some((s) => s.endpoints.some((e) => e.latencyCheckPending)) ??
-    false;
+    d?.services.some((s) =>
+      s.endpoints.some((e) => e.latencyCheckPending || e.failureCheckPending),
+    ) ?? false;
   useEffect(() => {
     load();
   }, [page]);
