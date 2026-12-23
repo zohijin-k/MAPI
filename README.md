@@ -145,6 +145,7 @@ flowchart LR
 ./gradlew build                     # 서버 테스트 (Docker 필요)
 python3 scripts/check-monitor.py    # 화면 흐름 (Docker, Chrome 필요)
 sh macos/test.sh                    # 맥 앱 (macOS 필요)
+python3 scripts/test_backup.py      # 자동 백업
 ```
 
 ## 로컬 실행
@@ -165,9 +166,19 @@ sh run.sh --build
 
 중지는 `docker compose -p mapi-v2 stop`, 재개는 `docker compose -p mapi-v2 start`입니다. 맥 메뉴 앱은 [별도로 설치](macos/README.md)합니다.
 
+### 매일 자동 백업 (macOS)
+
+점검 기록은 다시 만들 수 없으므로 자동 백업을 켜 두는 것이 좋습니다. 한 번 실행하면 하루에 한 번 `~/mapi-backups`에 저장하고 최근 30개를 남깁니다.
+
+```bash
+sh scripts/backup.sh install
+```
+
+이틀 넘게 백업하지 못하면 맥 알림을 보냅니다. [상태 확인과 복원 방법](OPERATIONS.md#백업과-복원-연습)
+
 ### 이전 버전에서 업데이트
 
-`main`에는 [v2.1.0](RELEASE.md) 이후에 만든 자동 재확인, 장애 기록, 아침 브리핑이 들어 있습니다. 서버는 2.1.0, 맥 앱은 1.10으로 표시됩니다.
+`main`에는 [v2.1.0](RELEASE.md) 이후에 만든 자동 재확인, 장애 기록, 아침 브리핑, DB 자동 백업이 들어 있습니다. 서버는 2.1.0, 맥 앱은 1.10으로 표시됩니다.
 
 1. [DB를 백업](OPERATIONS.md#백업과-복원-연습)합니다.
 2. 원래 설치 폴더에서 새 코드를 받고 `sh run.sh --build`를 실행합니다. DB 구조는 서버가 시작할 때 자동으로 바뀌고, 기존 점검 기록에서 과거 장애도 정리됩니다.
@@ -187,6 +198,7 @@ cd frontend && npm run examples     # 다른 터미널에서 예시 API와 기�
 ## 한계
 
 - 맥에서 실행하므로 맥이 잠들거나 Docker가 꺼지면 점검도 멈춥니다. 상시 서버에서의 운영은 아직 검증하지 않았습니다.
+- 자동 백업은 같은 맥에 저장됩니다. 맥의 고장이나 분실에 대비하려면 다른 곳에 따로 복사해야 합니다.
 - 원인은 추정입니다. 배포 서버의 로그나 지표는 읽지 않으므로 확정하려면 직접 확인해야 합니다.
 - 인증이 필요한 경로와 여러 단계를 거치는 화면 흐름은 점검하지 않습니다.
 

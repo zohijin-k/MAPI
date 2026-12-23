@@ -103,6 +103,7 @@ These are local Docker measurements, not production performance. [Method and lim
 ./gradlew build                     # server tests, needs Docker
 python3 scripts/check-monitor.py    # browser flows, needs Docker and Chrome
 sh macos/test.sh                    # menu app, needs macOS
+python3 scripts/test_backup.py      # daily backup
 ```
 
 ## Run locally
@@ -125,9 +126,19 @@ Stop with `docker compose -p mapi-v2 stop` and resume with `docker compose -p ma
 
 The optional macOS menu app reads saved results from the local server. Build it with `sh macos/build.sh`. See the [app guide (Korean)](macos/README.md).
 
+### Daily backup (macOS)
+
+Monitoring history cannot be recreated, so turn on the automatic backup. Run this once to save the database to `~/mapi-backups` every day and keep the latest 30 copies.
+
+```sh
+sh scripts/backup.sh install
+```
+
+You get a macOS notification if no backup has succeeded for more than two days. See [status and restore steps (Korean)](OPERATIONS.md#백업과-복원-연습).
+
 ### Upgrading
 
-`main` adds automatic rechecks, incident history and the morning briefing on top of [v2.1.0](RELEASE.md). The server still reports 2.1.0 and the menu app reports 1.10.
+`main` adds automatic rechecks, incident history, the morning briefing and daily database backups on top of [v2.1.0](RELEASE.md). The server still reports 2.1.0 and the menu app reports 1.10.
 
 1. [Back up the database (Korean)](OPERATIONS.md#백업과-복원-연습).
 2. Pull the new code in the original install folder and run `sh run.sh --build`. The server updates the database structure at startup and builds past incidents from existing records.
@@ -138,6 +149,7 @@ To go back, restore the database backup together with the older server.
 ## Limits
 
 - Checks stop while the Mac is asleep or Docker is off. Running on an always-on server has not been tested yet.
+- Automatic backups stay on the same Mac. Copy them elsewhere to survive a lost or broken Mac.
 - Causes are estimates. MAPI does not read your server logs or metrics.
 - Routes that need sign-in and multi-step user flows are not checked.
 
