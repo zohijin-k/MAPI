@@ -1,5 +1,6 @@
 """Runs backup.sh against fake docker and osascript commands in a temporary home."""
 import os
+import plistlib
 import subprocess
 import tempfile
 import time
@@ -82,6 +83,31 @@ class BackupTest(unittest.TestCase):
         self.run_script(OFF="1")
         self.run_script(OFF="1")
         self.assertEqual(self.notified(), 1)
+
+    def test_alerts_through_the_app_and_falls_back_when_it_cannot(self):
+        self.old("mapi-2020-01-01.dump", days=3)
+        self.old(".since", days=3)
+        contents = self.home / "Applications/MAPI.app/Contents"
+        (contents / "MacOS").mkdir(parents=True)
+        app = contents / "MacOS/MAPI"
+        app.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >>"$HOME/app"\nexit ${APP_EXIT:-0}\n')
+        app.chmod(0o755)
+        sent = self.home / "app"
+        plist = contents / "Info.plist"
+        # An older app without the option must not be started.
+        for key, code, by_app, by_script in (("Old", "0", False, 1), ("MAPIBackupAlert", "0", True, 0),
+                                             ("MAPIBackupAlert", "1", True, 1)):
+            with self.subTest(key=key, code=code):
+                plist.write_bytes(plistlib.dumps({key: True}))
+                for path in (sent, self.home / "notified", self.dir / ".notified"):
+                    path.unlink(missing_ok=True)
+                self.run_script(OFF="1", APP_EXIT=code)
+                self.assertEqual(sent.exists(), by_app)
+                self.assertEqual(self.notified(), by_script)
+                if by_app:
+                    option, body = sent.read_text().splitlines()
+                    self.assertEqual(option, "--backup-alert")
+                    self.assertIn("이틀 넘게", body)
 
     def test_keeps_the_newest_thirty_and_never_touches_other_files(self):
         for day in range(1, 32):

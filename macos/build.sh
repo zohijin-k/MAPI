@@ -24,6 +24,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>11</string>
   <key>CFBundleShortVersionString</key><string>1.10</string>
   <key>LSUIElement</key><true/>
+  <key>MAPIBackupAlert</key><true/>
   <key>MAPIPort</key><string>$port</string>
 </dict>
 </plist>

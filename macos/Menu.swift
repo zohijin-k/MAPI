@@ -656,10 +656,32 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
     }
 }
 
+// scripts/backup.sh runs this executable once to alert under MAPI's own name and
+// icon. It must not start the menu, which may already be running.
+func sendBackupAlert(_ body: String) async -> Int32 {
+    let center = UNUserNotificationCenter.current()
+    guard await center.notificationSettings().authorizationStatus == .authorized else { return 1 }
+    let content = UNMutableNotificationContent()
+    content.title = "MAPI 백업"
+    content.body = body
+    content.sound = .default
+    do {
+        try await center.add(UNNotificationRequest(identifier: "mapi-backup", content: content, trigger: nil))
+        return 0
+    } catch {
+        return 1
+    }
+}
+
 #if !MENU_TESTS
 @main
 struct Main {
     @MainActor static func main() {
+        let arguments = CommandLine.arguments
+        if arguments.count == 3, arguments[1] == "--backup-alert" {
+            Task { exit(await sendBackupAlert(arguments[2])) }
+            RunLoop.main.run()
+        }
         let port = UInt16(Bundle.main.object(forInfoDictionaryKey: "MAPIPort") as? String ?? "") ?? 8083
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
