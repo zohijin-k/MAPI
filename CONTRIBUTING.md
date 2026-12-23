@@ -40,3 +40,9 @@ and disposable PostgreSQL 17. It does not use a running MAPI installation or its
 Compare GET p50/p95/p99 and requests per second on the same machine. POST timing includes
 rejected requests and does not measure upstream capacity. The regular build runs the budget
 checks with eight clients and no timing threshold.
+
+`./gradlew measureLocal` measures history reads with a single sequential client. It seeds 50,000
+synthetic observations across ten routes, then reports p50 and p95 for the first and last pages of
+20 records, including the total count. Each page gets ten warmup requests and 50 measured ones over
+loopback. A local run on 20 December 2026 gave 9.4 ms and 10.1 ms for the first page, 29.4 ms and
+31.6 ms for the last page, which skips 49,980 rows.

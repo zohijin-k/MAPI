@@ -68,6 +68,12 @@ SELECT id, observation->>'format', observation->'shape'->'nodes'->0
 FROM api_execution ORDER BY id DESC LIMIT 5;
 ```
 
+## 장애 기록
+
+[V9](../src/main/resources/db/migration/V9__incident_ledger.sql)는 incident와 probe_event를 추가한다. incident는 자동 관측의 연속 실패 한 건을 한 행으로 저장하고 시작·종료 관측을 참조한다. 경로마다 진행 중인 장애는 부분 고유 인덱스로 하나만 허용한다. 관측 결과와 장애 기록은 같은 트랜잭션에서 저장한다. 마이그레이션이 기존 관측에서 과거 장애의 경계를 복원하고, 앱이 시작될 때 [같은 규칙](../src/main/java/io/github/zohijink/mapi/monitor/Incidents.java)으로 추정 원인과 종료 방식을 채운다.
+
+probe_event는 최근 20건만 남는 점검기 상태 파일을 1분마다 읽어 중복 없이 보존한다. MAPI가 꺼진 동안 20건을 넘겨 밀려난 기록은 복원할 수 없다. HTTP 재시도와 기관 재점검은 observation에 이미 있으므로 따로 복사하지 않는다.
+
 ## 프로젝트 삭제와 기록 보존
 
 [V7](../src/main/resources/db/migration/V7__project_removal.sql)에서 monitored_service.state에 DELETED를 추가했다. 프로젝트 전체를 삭제할 때 모든 주소의 automatic을 끄고 소속 경로의 minutes를 0, due를 NULL로 바꾼다. 기존 프로젝트·주소·경로와 observation의 참조는 유지한다. DELETED 주소는 복원 및 편집 대상에서 제외된다. 새로 등록하는 경우에는 별도 ID를 사용하고 같은 환경·주소·경로의 당일 사용 예산을 승계한다.

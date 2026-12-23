@@ -47,10 +47,11 @@ const states: Record<string, string> = {
   COOLDOWN: "재시작 후 1시간 대기 중 · 점검기 로그를 확인하세요.",
   UNKNOWN: "상태 수신 안 됨 · Docker에서 점검기 실행 여부를 확인하세요.",
 };
-const attention = (state: string) =>
+export const attention = (state: string) =>
   !["OK", "STARTING", "RECOVERED"].includes(state);
-const title = (name: string) => (name === "stepnav" ? "StepNav" : "EAAI");
-const duration = (n: number | null) =>
+export const title = (name: string) =>
+  name === "stepnav" ? "StepNav" : "EAAI";
+export const duration = (n: number | null) =>
   n === null
     ? "—"
     : n < 60

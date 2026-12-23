@@ -1,0 +1,151 @@
+.briefing {
+  --tone: var(--muted);
+  flex: none;
+  padding: 10px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--page);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.briefing[data-tone="ok"],
+.briefing [data-tone="ok"] {
+  --tone: var(--ok);
+}
+.briefing[data-tone="warn"],
+.briefing [data-tone="warn"] {
+  --tone: var(--amber);
+}
+.briefing[data-tone="bad"],
+.briefing [data-tone="bad"] {
+  --tone: var(--error);
+}
+.briefing header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.briefing h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 16px;
+}
+.briefing h2::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.briefing p,
+.briefing footer,
+.briefing time {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ops .briefing header button {
+  --control-height: 32px;
+  flex: none;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ops .briefing header button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.briefing ul {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.briefing li {
+  border-top: 1px solid var(--line);
+}
+.briefing li > * {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr) minmax(0, 1.4fr) 84px;
+  gap: 2px 14px;
+  align-items: baseline;
+  padding: 7px 0;
+  color: inherit;
+  text-decoration: none;
+}
+.briefing li a:hover b {
+  color: var(--brand);
+}
+.briefing li span {
+  color: var(--body);
+}
+.briefing li strong {
+  color: var(--tone);
+  font-weight: 600;
+}
+.briefing .briefingGap {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--amber);
+}
+.briefing li time {
+  text-align: right;
+  white-space: nowrap;
+}
+.briefing footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  align-items: baseline;
+  padding-top: 8px;
+}
+.briefing footer strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.briefing footer small {
+  margin-left: auto;
+}
+/* An open briefing extends the page instead of squeezing the signal board. */
+.ops .boardPage:has(.briefing[data-open="true"]) {
+  height: auto;
+  min-height: var(--content-height);
+}
+.boardPage:has(.briefing[data-open="true"]) .overviewSlot {
+  flex: 1 0 400px;
+}
+@media (max-height: 640px) {
+  .ops .boardPage:has(.briefing) {
+    height: auto;
+    min-height: var(--content-height);
+  }
+  .boardPage:has(.briefing) .overviewSlot {
+    flex: 1 0 320px;
+  }
+}
+@media (max-width: 740px) {
+  .briefing {
+    padding: 10px 14px;
+  }
+  .briefing li > * {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .briefing li span {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .briefing li strong {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+  .briefing li time {
+    grid-area: 1 / 2;
+  }
+  .briefing footer small {
+    margin-left: 0;
+  }
+}

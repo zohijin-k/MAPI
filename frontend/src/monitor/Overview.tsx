@@ -125,9 +125,13 @@ function signals({ e, status, category: { goal } }: Reading) {
         : e.recheckedFromMs != null
           ? "지연 지속"
           : "응답 지연";
-    else if (status === "정상" && e.recheckedFromMs != null)
+    else if (
+      status === "정상" &&
+      (e.recheckedFromMs != null || e.recheckedFromFailure)
+    )
       label = "재확인 정상";
   }
+  if (e.failureCheckPending) label = "자동 재확인 대기";
   return { http, latency, body, label };
 }
 function duration(lamp: Lamp) {

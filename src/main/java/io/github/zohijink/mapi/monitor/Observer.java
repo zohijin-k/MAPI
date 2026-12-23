@@ -155,7 +155,7 @@ public class Observer {
         }
         if (auto && diagnosis==null) requireRunning();
         if (auto && diagnosis!=null && (MonitorCatalog.sourceProbe(route) ||
-                !Boolean.TRUE.equals(db.queryForObject("select exists (" + SLOW + " and e.id=? and o.id=?)",
+                !Boolean.TRUE.equals(db.queryForObject("select exists (" + RECHECK + " and e.id=? and o.id=?)",
                         Boolean.class,id,diagnosis))))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"자동 재확인 조건이 바뀌었습니다.");
         var ticket = charge(id,route,null);
@@ -170,7 +170,7 @@ public class Observer {
     }
 
     // Keep the dashboard and the scheduler on the same per-kind latency targets.
-    private static final String LATENCY_TARGET = """
+    static final String LATENCY_TARGET = """
             case when e.kind in ('WEB','JSON') then 500
                  when e.kind in ('HEALTH','API_JSON') then 1000 end
             """;
@@ -183,18 +183,22 @@ public class Observer {
               and prev.endpoint_id=e.id and prev.next_due=o.next_due
               and prev.duration_ms>%s
             """.formatted(LATENCY_TARGET);
+    // One extra read per schedule: a slow success, or the run that opened an incident.
+    // Two automatic runs with the same next_due mean that read was already spent.
     static final String CANDIDATE = """
             s.state='ACTIVE' and s.automatic and e.verified and e.minutes>0
               and e.due>now()+interval '1 minute' and e.due=o.next_due
-              and o.run_state='COMPLETED' and o.automatic and o.complete and o.attempts=1
-              and o.failure is null and o.status between 200 and 299
-              and o.duration_ms>%s
+              and o.run_state='COMPLETED' and o.automatic and o.attempts=1
+              and ((o.failure is null and o.complete and o.status between 200 and 299 and o.duration_ms>%s)
+                or (o.failure in ('NETWORK_ERROR','TIMEOUT')
+                  and exists (select from incident i where i.opened_run=o.id and i.closed_at is null)))
               and o.requested_at>now()-e.minutes*interval '1 minute'
               and not (select paused from monitor_control)
-              and not coalesce((%s),false)
-            """.formatted(LATENCY_TARGET, CONFIRMED);
+              and (select x.next_due from observation x where x.endpoint_id=e.id and x.automatic
+                   and x.id<o.id order by x.id desc limit 1) is distinct from o.next_due
+            """.formatted(LATENCY_TARGET);
     // Re-evaluate this query under the endpoint lock before charging either budget.
-    private static final String SLOW = """
+    private static final String RECHECK = """
             select e.id, o.id as observation_id from monitored_endpoint e
             join monitored_service s on s.id=e.service_id
             join lateral (select * from observation where endpoint_id=e.id order by id desc limit 1) o on true
@@ -202,7 +206,9 @@ public class Observer {
             left join provider_budget b on b.provider='ops:'||s.origin
             where (b.blocked_until is null or b.blocked_until<=now())
               and (b.lease_until is null or b.lease_until<=now())
-              and o.requested_at<=now()-interval '10 seconds' and
+              and o.requested_at<=now()-interval '10 seconds'
+              and (o.failure is null
+                or o.requested_at+o.duration_ms*interval '1 millisecond'<=now()-interval '30 seconds') and
             """ + CANDIDATE;
 
     // Preview on the dashboard with one proposed charge. Repeat under the
@@ -377,7 +383,7 @@ public class Observer {
         }
         // A busy queue must not starve confirmations. Give the regular queue
         // priority, then allow at most one extra read in this tick.
-        for (var row : db.queryForList(SLOW + " order by o.requested_at,e.id")) {
+        for (var row : db.queryForList(RECHECK + " order by o.failure is null,o.requested_at,e.id")) {
             try {
                 check((long)row.get("id"),true,(Long)row.get("observation_id"));
                 return;

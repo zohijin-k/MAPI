@@ -28,7 +28,8 @@ public class Registry {
     public record Endpoint(long id, String path, String kind, boolean verified, int minutes,
                            Instant due, Observations.Summary latest, String observationType,
                            int used, String lastFailure, Instant failedAt, Instant failureSince, boolean awaitingAutomatic, Instant automaticFailureSince,
-                           boolean latencyCheckPending, Long recheckedFromMs) {}
+                           boolean latencyCheckPending, Long recheckedFromMs,
+                           boolean failureCheckPending, String recheckedFromFailure) {}
     public record Dashboard(boolean paused, int originLimit, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes, List<String> sourceProbes, List<ProbeWatch.Status> watches) {}
     private final ProbeWatch watch;
     private final JdbcTemplate db;
@@ -229,8 +230,13 @@ public class Registry {
                   s.environment as route_environment, s.origin as route_origin,
                   (now() at time zone 'Asia/Seoul')::date as today,
                   case when b.budget_date=(now() at time zone 'Asia/Seoul')::date then b.used else 0 end as origin_used,
-                  (%s) and (b.blocked_until is null or b.blocked_until<=now()) as latency_candidate,
+                  (%s) and (b.blocked_until is null or b.blocked_until<=now()) as recheck_candidate,
                   case when %s then prev.duration_ms end as rechecked_from_ms,
+                  case when o.automatic and o.run_state='COMPLETED' then (
+                    select case when x.next_due=o.next_due and x.failure in ('NETWORK_ERROR','TIMEOUT') then x.failure end
+                    from observation x where x.endpoint_id=e.id and x.automatic and x.id<o.id
+                    order by x.id desc limit 1
+                  ) end as rechecked_from_failure,
                   case when o.failure is not null and o.failure <> 'BODY_TOO_LARGE' then (
                     select first.requested_at from observation first
                     where first.endpoint_id=e.id and first.run_state='COMPLETED' and first.id > coalesce((
@@ -249,7 +255,7 @@ public class Registry {
                 where ? or s.state<>'DELETED' order by e.id
                 """.formatted(Observer.CANDIDATE, Observer.CONFIRMED), rs -> {
             boolean pending = false;
-            if (rs.getBoolean("latency_candidate")) {
+            if (rs.getBoolean("recheck_candidate")) {
                 String env=rs.getString("route_environment"), origin=rs.getString("route_origin"),
                         path=rs.getString("path"), kind=rs.getString("ekind");
                 var route = catalog.routes().stream().filter(r -> r.automatic() && !MonitorCatalog.sourceProbe(r)
@@ -258,14 +264,16 @@ public class Registry {
                 pending = route.isPresent() && Observer.hasRoom(db,rs.getLong("eid"),route.get(),
                         rs.getDate("today").toLocalDate(),budget.originLimit()-rs.getInt("origin_used"),1);
             }
+            boolean failed = rs.getString("failure")!=null;
             endpoints.computeIfAbsent(rs.getLong("sid"), k -> new ArrayList<>()).add(new Endpoint(
                     rs.getLong("eid"),rs.getString("path"),rs.getString("ekind"),rs.getBoolean("verified"),
                     rs.getInt("minutes"),rs.getTimestamp("due")==null ? null : instant(rs.getTimestamp("planned")),
                     rs.getObject("id")==null ? null : Observations.summary(rs,0),rs.getString("etype"),
                     rs.getInt("used"),rs.getString("last_failure"),instant(rs.getTimestamp("failed_at")),
                     instant(rs.getTimestamp("failure_since")),rs.getBoolean("awaiting_automatic"),
-                    instant(rs.getTimestamp("automatic_failure_since")),pending,
-                    rs.getObject("rechecked_from_ms",Long.class)));
+                    instant(rs.getTimestamp("automatic_failure_since")),pending && !failed,
+                    rs.getObject("rechecked_from_ms",Long.class),pending && failed,
+                    rs.getString("rechecked_from_failure")));
         },includeDeleted);
         var services = db.query("""
                 select s.*,p.name as project_name,b.blocked_until from monitored_service s
