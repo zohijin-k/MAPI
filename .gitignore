@@ -57,6 +57,7 @@ frontend/dist/
 !/docs/MONITORING_POLICY.md
 !/docs/SECURITY_POLICY.md
 !/docs/architecture.svg
+!/docs/signals/
 !/docs/screenshots/
 /docs/screenshots/*
 !/docs/screenshots/api-test.png

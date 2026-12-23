@@ -30,39 +30,25 @@ Each request is judged on three things: HTTP status, response time and body.
 
 [![Atlas returned HTTP 503, Beacon failed the body check, Harbor was slow and Orchid passed](docs/screenshots/monitor-live.png)](docs/screenshots/monitor-live.png)
 
-| Example | What happened |
-| --- | --- |
-| **Atlas** | Answered in 94 ms, but with HTTP 503. The body was not checked, so that light is gray. |
-| **Beacon** | Returned HTTP 200 with a body that is not valid HTML. The status code alone would miss this. |
-| **Harbor** | Passed, but took 620 ms against a 500 ms target for web pages. |
+### What each signal means
 
-### What each light means
+From top to bottom the lights show **HTTP status**, **response time** and **body**. Green passed, yellow needs attention, red failed, and an unlit one could not be checked. In the screen above, Atlas has an HTTP error, Beacon a bad body and Harbor a slow response.
 
-The three lights split one request from top to bottom.
+| Signal | Label and example | Meaning | What to do |
+| :---: | --- | --- | --- |
+| <img src="docs/signals/healthy.svg" width="30" height="66" alt="Top green, middle green, bottom green"> | **정상 (healthy)**<br>HTTP 200 · 118 ms · body passed | All three checks passed. | Nothing |
+| <img src="docs/signals/slow.svg" width="30" height="66" alt="Top green, middle yellow, bottom green"> | **응답 지연 (slow)**<br>HTTP 200 · 620 ms · body passed | The content is fine but slower than the target. | Wait if it happened once. If 3 of the last 5 were slow, read the server logs for that time. |
+| <img src="docs/signals/partial.svg" width="30" height="66" alt="Top green, middle green, bottom yellow"> | **부분 수신 (partial)**<br>HTTP 200 · 210 ms · part of the body | Too large, so only the start was checked. | Open the original page if you need all of it. |
+| <img src="docs/signals/http-error.svg" width="30" height="66" alt="Top red, middle green, bottom off"> | **HTTP 오류 (HTTP error)**<br>HTTP 503 · 94 ms · body not checked | The server answered quickly, but with an error code. | Check the address for 404, or server logs and deployment for 5xx. |
+| <img src="docs/signals/body-error.svg" width="30" height="66" alt="Top green, middle green, bottom red"> | **본문 오류 · 상태 이상 (bad body, unhealthy)**<br>HTTP 200 · 48 ms · body failed | Returned 200 with the wrong content. The status code alone would miss this. | Look for an empty or error page, and check services it depends on, such as the database. |
+| <img src="docs/signals/connection-error.svg" width="30" height="66" alt="Top red, middle off, bottom off"> | **연결 오류 (connection error)**<br>No response | Could not reach the server. | If other services failed too, check your internet connection. Otherwise check that server. |
+| <img src="docs/signals/interrupted.svg" width="30" height="66" alt="Top green, middle off, bottom red"> | **연결 오류 (cut off midway)**<br>HTTP 200 · body interrupted | The response started, then the connection dropped. | If it repeats, check that the server finishes sending its responses. |
+| <img src="docs/signals/timeout.svg" width="30" height="66" alt="Top off, middle red, bottom off"> | **시간 초과 (timeout)**<br>No complete response in time | The response did not finish within the time limit. | If it repeats, check whether the server is stuck or overloaded. |
+| <img src="docs/signals/unknown.svg" width="30" height="66" alt="Top off, middle off, bottom off"> | **미확인 · 일시중지 (unknown, paused)**<br>No recent result | No record yet, an old one, an interrupted check, or a paused route. It does not mean an outage. | Check the last check time and the automatic check setting. |
 
-| Light | 🟢 Green | 🟡 Yellow | 🔴 Red | ⚪ Gray |
-| --- | --- | --- | --- | --- |
-| **Top · HTTP status**<br>Did the server accept it? | A 2xx response | Not used | An error such as 404 or 503, or no connection | Timed out before a status code arrived |
-| **Middle · Response time**<br>Was it fast enough? | Within the target | Answered, but slower than the target | Did not finish within the time limit | Connection lost, so not measured |
-| **Bottom · Body**<br>Was the content right? | Expected format and status value | Too large, so only part was checked | Wrong format, bad status value, or cut off midway | Not checked because an earlier step failed |
-
-- Targets are 500 ms for web pages and public JSON, and 1,000 ms for health and JSON APIs.
-- Web pages must return non-empty HTML and APIs valid JSON. A health API must also report `up`, `ok` or `healthy` as its `status`.
-- **Three gray lights** mean there is no record yet, the last one is old, a check was interrupted, or the route is paused. They do not mean an outage.
-
-### What to do
-
-| Label on the card | Meaning | What to do |
-| --- | --- | --- |
-| **정상** · **재확인 정상** (healthy, healthy after recheck) | All three checks passed | Nothing |
-| **자동 재확인 대기** (recheck pending) | Slow or cut off, and MAPI will check again shortly | Wait |
-| **응답 지연** · **지연 지속** (slow, still slow) | Correct response, slower than the target | If 3 of the last 5 were slow, read the server logs for that time |
-| **부분 수신** (partial) | Too large, so only the start was checked | Open the original page if you need all of it |
-| **재확인 대기** (awaiting automatic check) | A manual check passed. The next automatic one has to confirm it | Wait |
-| **HTTP 오류** (HTTP error) | The server returned an error code | Check the address for 404, or server logs and deployment for 5xx |
-| **연결 오류** · **시간 초과** (connection error, timeout) | Could not reach the server, or it never finished | If other services failed too, check your internet connection. Otherwise check that server |
-| **본문 오류** · **상태 이상** (bad body, unhealthy) | Returned 200 with the wrong content | Look for an empty or error page, and check services it depends on, such as the database |
-| **미확인** · **일시중지** (unknown, paused) | The current state is not known | Check the last check time and the automatic check setting |
+- **Targets:** 500 ms for web pages and public JSON, and 1,000 ms for health and JSON APIs.
+- **Body check:** Web pages must return non-empty HTML and APIs valid JSON. A health API must also report `up`, `ok` or `healthy` as its `status`.
+- **자동 재확인 대기** (recheck pending) means MAPI will check again shortly, so just wait. **재확인 대기** means a manual check passed and the next automatic one has to confirm it.
 
 Select a signal to see its record and advice for that case. A project with several routes shows the one that needs the most attention.
 
