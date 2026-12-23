@@ -571,6 +571,22 @@ try {
   }
   assert.equal(await p.locator('a[href="#observation/3"]').count(), 1);
   console.log("PASS deleted project hidden in filters, record link retained");
+  // A resize keeps the previous rows on screen until the new page arrives.
+  // Wait for the loaded rows to fill the space, not for a fixed time.
+  const rowsSettled = () =>
+    p.waitForFunction(() => {
+      const list = document.querySelector(".historyRows");
+      if (list?.getAttribute("aria-busy") !== "false") return false;
+      const css = getComputedStyle(list);
+      const size = (name) => parseFloat(css.getPropertyValue(name)) || 0;
+      const fits = Math.floor(
+        (list.clientHeight - size("--heading") - 2) / size("--row"),
+      );
+      return (
+        list.querySelectorAll(".runRow").length ===
+        Math.min(3, Math.max(1, fits))
+      );
+    });
   for (const [width, height] of [
     [1280, 720],
     [390, 844],
@@ -578,12 +594,13 @@ try {
     [568, 320],
   ]) {
     await p.setViewportSize({ width, height });
-    await p.waitForTimeout(120);
+    await rowsSettled();
     const boxes = p.locator(".runRow input");
     assert.equal(await boxes.count(), 0);
     const capacity = await p.locator(".runRow").count();
     await p.getByRole("button", { name: "기록 비교" }).press("Enter");
-    await p.waitForTimeout(220);
+    await boxes.first().waitFor();
+    await rowsSettled();
     assert.equal(await boxes.count(), capacity);
     await boxes.first().press("Space");
     await p.getByText(/1 \/ 2 · 같은 경로/).waitFor();
