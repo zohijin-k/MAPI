@@ -64,9 +64,9 @@ If the recheck also fails, you get an alert. Errors the server returned itself, 
 
 ## In the macOS menu bar
 
-The menu app shows status while the browser is closed. Green means everything passed, yellow means something needs a look, such as a slow or unknown route, and red means a failure. The number beside the red dot counts failed routes. Gray means loading, paused or no automatic checks.
+The menu app shows status while the browser is closed. Green means everything passed, yellow means something needs a look, such as a slow or unknown route, and red means a failure. Open the menu to see what failed. Gray means loading, no connection to the MAPI server, paused or no automatic checks.
 
-[![A green dot when everything passes, and a red dot with the number 1 when Atlas fails and Harbor is slow](docs/screenshots/macos-menu.png)](docs/screenshots/macos-menu.png)
+[![A green dot when everything passes, and a red dot when Atlas fails and Harbor is slow](docs/screenshots/macos-menu.png)](docs/screenshots/macos-menu.png)
 
 <details>
 <summary>Projects, API test and response comparison</summary>
