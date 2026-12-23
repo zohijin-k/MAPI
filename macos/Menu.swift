@@ -98,7 +98,7 @@ enum StatusSignal {
         }
     }
 
-    // Draw in one coordinate space so the badge stays on the corner even with a count.
+    // Draw in one coordinate space so the badge stays on the corner.
     func badgedIcon(_ mark: NSImage) -> NSImage {
         NSImage(size: NSSize(width: 23, height: 20), flipped: false) { bounds in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
@@ -121,18 +121,19 @@ enum StatusSignal {
         }
     }
 
+    // Only the icon and its dot, so the item never widens in the menu bar. Counts
+    // and reasons stay in the menu, the tooltip and the accessibility label.
     @MainActor func display(on button: NSStatusBarButton, label: String, summary: String) {
         let mark = NSImage(named: self == .inactive ? "mapiOffTemplate" : "mapiTemplate")
         button.image = mark.map(badgedIcon)
-        let suffix = mark == nil ? label : String(label.dropFirst("MAPI".count))
-        button.imagePosition = suffix.isEmpty ? .imageOnly : .imageLeading
-        button.title = suffix
+        button.title = mark == nil ? label : ""
+        button.imagePosition = mark == nil ? .noImage : .imageOnly
         button.toolTip = "MAPI · " + summary
         button.setAccessibilityLabel(label + ", " + summary)
     }
 }
 
-// The menu bar badge counts failed routes. The summary groups affected projects
+// The accessibility label counts failed routes. The summary groups affected projects
 // so one service with multiple checks isn't presented as several outages.
 struct MenuStatus {
     let title, detail, label: String
@@ -141,7 +142,7 @@ struct MenuStatus {
 
     init(_ dashboard: Dashboard?, _ readings: [Reading], starting: Bool) {
         guard let dashboard else {
-            signal = .attention
+            signal = .inactive
             label = "MAPI ?"
             title = starting ? "로컬 서버 연결 중" : "로컬 서버 연결 안 됨"
             detail = starting ? "모니터를 열면 Docker도 준비해요" : "서비스 상태를 확인할 수 없어요"

@@ -215,9 +215,17 @@ struct MonitorTests {
         precondition(longRow.toolTip!.contains(longName) && longRow.representedObject as? Int == 201)
         print("PASS shared columns, right-aligned metric, long names, text-only menus")
         let (offline, muted, disconnected) = app.makeMenu(nil, [], .notDetermined, false)
-        precondition(disconnected == .attention && offline.contains("?") && settings(muted).item(withTitle: "알림 켜기…") != nil)
+        precondition(disconnected == .inactive && offline.contains("?") && settings(muted).item(withTitle: "알림 켜기…") != nil)
         precondition(actions(muted) == ["다시 연결"] + standard)
         precondition(more(muted).item(withTitle: "자동 관측 일시중지…") == nil)
+        let button = NSStatusBarButton()
+        disconnected.display(on: button, label: offline, summary: "")
+        precondition(button.title == offline)
+        for name in ["mapiTemplate", "mapiOffTemplate"] { precondition(NSImage(size: NSSize(width: 20, height: 20)).setName(name)) }
+        for (signal, label) in [(StatusSignal.failed, two), (disconnected, offline)] {
+            signal.display(on: button, label: label, summary: "")
+            precondition(button.title.isEmpty && button.image != nil && button.accessibilityLabel()!.hasPrefix(label))
+        }
         print("PASS macOS menu", label, menu.items.filter { !$0.isSeparatorItem }.map { $0.title })
         for _ in 0..<3 {
             let result = try? await mock.read()
