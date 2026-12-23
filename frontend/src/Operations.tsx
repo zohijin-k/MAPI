@@ -59,6 +59,29 @@ const links = [
     compact: "API",
   },
 ];
+const modes = {
+  dark: "다크 모드",
+  light: "라이트 모드",
+  system: "시스템 설정",
+};
+type Mode = keyof typeof modes;
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function preference(): Mode {
+  try {
+    const stored = localStorage.getItem("mapiTheme");
+    if (stored === "light" || stored === "system") return stored;
+  } catch {
+    // Keep the control usable when the web view disallows storage.
+  }
+  return "dark";
+}
+function applyMode(mode: Mode) {
+  document.documentElement.dataset.theme =
+    mode === "system" ? (systemDark.matches ? "dark" : "light") : mode;
+}
+const initialMode = preference();
+applyMode(initialMode);
+
 export function Rail({ current }: { current: string }) {
   const page = current.split("/")[0];
   const section = [
@@ -78,9 +101,26 @@ export function Rail({ current }: { current: string }) {
     if (!["register", "new", "edit"].includes(page))
       paths.current.set(section, current);
   }, [current, page, section]);
-  const [dark, set] = useState(
-    document.documentElement.dataset.theme === "dark",
-  );
+  const [mode, setMode] = useState<Mode>(initialMode);
+  useEffect(() => {
+    if (mode !== "system") return;
+    const sync = () => applyMode("system");
+    sync();
+    systemDark.addEventListener("change", sync);
+    return () => systemDark.removeEventListener("change", sync);
+  }, [mode]);
+  function choose(next: Mode) {
+    if (next === mode) return;
+    try {
+      localStorage.setItem("mapiTheme", next);
+    } catch {
+      // A session-only change still works.
+    }
+    switchTheme(() => {
+      applyMode(next);
+      setMode(next);
+    });
+  }
   return (
     <>
       <header
@@ -145,19 +185,32 @@ export function Rail({ current }: { current: string }) {
           ))}
         </nav>
         <button
-          aria-label={dark ? "라이트 모드" : "다크 모드"}
-          onClick={() => {
-            const t = dark ? "light" : "dark";
-            localStorage.setItem("mapiTheme", t);
-            switchTheme(() => {
-              document.documentElement.dataset.theme = t;
-              set(!dark);
-            });
-          }}
+          aria-label="화면 모드"
+          title={"화면 모드 · " + modes[mode]}
+          popoverTarget="themePicker"
         >
-          <Icon name={dark ? "light" : "dark"} />
+          <Icon name={mode === "dark" ? "dark" : "light"} />
         </button>
       </header>
+      <div
+        id="themePicker"
+        role="group"
+        aria-label="화면 모드 선택"
+        popover="auto"
+      >
+        {(Object.keys(modes) as Mode[]).map((item) => (
+          <button
+            key={item}
+            aria-pressed={item === mode}
+            popoverTarget="themePicker"
+            popoverTargetAction="hide"
+            onClick={() => choose(item)}
+          >
+            {modes[item]}
+            {item === mode && <span aria-hidden="true">✓</span>}
+          </button>
+        ))}
+      </div>
       {leaving && (
         <Dialog
           title="작성 중인 내용을 지울까요?"
@@ -183,8 +236,6 @@ export function Rail({ current }: { current: string }) {
     </>
   );
 }
-document.documentElement.dataset.theme =
-  localStorage.getItem("mapiTheme") || "light";
 function Schedule({
   entries,
   paused,
@@ -290,6 +341,37 @@ function SnapshotRefresh({ reload }: { reload: () => Promise<boolean> }) {
   );
 }
 
+function ManualPaths({ entries }: { entries: ReturnType<typeof targets> }) {
+  const [open, show] = useState(false);
+  return (
+    <>
+      <button aria-haspopup="dialog" onClick={() => show(true)}>
+        수동 점검 {entries.length}개
+      </button>
+      {open && (
+        <Dialog title="수동 점검" busy={false} close={() => show(false)}>
+          <p>
+            필요할 때 프로젝트에서 확인하세요. 이 경로는 자동 관측과 알림에서
+            제외돼요.
+          </p>
+          <ul className="diagnosisRows">
+            {entries.map(({ s, e }) => (
+              <li key={e.id}>
+                <b>
+                  {s.project.name} · {s.project.environment}
+                </b>
+                <a className="link" href={"#service/" + s.id}>
+                  {kinds[e.kind]} · {e.path}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 function Index({
   d,
   all,
@@ -312,10 +394,16 @@ function Index({
     ({ s, e }) =>
       s.state === "ACTIVE" &&
       s.automatic &&
+      e.verified &&
       e.minutes &&
       policyFor(d, s, e)?.automatic,
   );
-  const checks = targets(list.flat());
+  const paths = targets(list.flat());
+  const scheduled = new Set(enabled.map(({ e }) => e.id));
+  const manual = paths.filter(
+    ({ s, e }) => s.state === "ACTIVE" && !scheduled.has(e.id),
+  );
+  const checks = enabled.length ? enabled : paths;
   const control = (
     <>
       {enabled.length ? (
@@ -328,7 +416,9 @@ function Index({
           <Icon name="down" />
         </button>
       ) : (
-        <span>자동 관측 0개</span>
+        <span>
+          {!all && manual.length ? "수동 점검만 표시 중" : "자동 관측 0개"}
+        </span>
       )}
       {(enabled.length > 0 || d.paused) && (
         <button onClick={() => act("automation", { paused: !d.paused }, "PUT")}>
@@ -345,9 +435,15 @@ function Index({
       >
         {!all && (
           <div className="boardControl">
-            <span className="projectTotal">프로젝트 {list.length}개</span>
+            {manual.length > 0 && enabled.length > 0 ? (
+              <ManualPaths entries={manual} />
+            ) : (
+              <span className="projectTotal">프로젝트 {list.length}개</span>
+            )}
             {control}
-            {!loadAlert && <Diagnosis d={d} reload={reload} />}
+            {!loadAlert && (
+              <Diagnosis entries={enabled} d={d} reload={reload} />
+            )}
             <ReportButton d={d} />
           </div>
         )}
@@ -431,12 +527,7 @@ function Index({
           </Empty>
         )
       ) : (
-        <ProjectList
-          d={d}
-          list={list}
-          enabled={new Set(enabled.map(({ e }) => e.id))}
-          control={control}
-        />
+        <ProjectList d={d} list={list} enabled={scheduled} control={control} />
       )}
     </>
   );

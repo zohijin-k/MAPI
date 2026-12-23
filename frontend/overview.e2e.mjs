@@ -662,6 +662,13 @@ try {
   await p.goto(base + "#overview");
   const pending = p.locator(".traffic").filter({ hasText: "Signals" });
   await pending.getByText("재확인 대기").waitFor();
+  assert.equal(await p.locator(".traffic").count(), 1);
+  await p.getByRole("button", { name: /^수동 점검 [0-9]+개$/ }).click();
+  const manualPaths = p.getByRole("dialog", { name: "수동 점검" });
+  await manualPaths.locator('a[href="#service/1"]').waitFor();
+  assert.equal(await manualPaths.locator('a[href="#service/9"]').count(), 0);
+  await p.keyboard.press("Escape");
+  console.log("PASS automatic board separates manual paths");
   assert.equal(await pending.getAttribute("data-state"), "주의");
   group.endpoints[0].awaitingAutomatic = false;
   group.endpoints[0].latest.automatic = true;

@@ -6,6 +6,8 @@ MAPI monitors a website and its data endpoints separately. A page can return 200
 
 ## Reading the monitor
 
+The dashboard starts in dark mode. Use the top-right **화면 모드** button to choose dark, light or system appearance. Your choice persists in the current app or browser. When automatic monitoring is enabled, **수동 점검** lists manual paths separately.
+
 Each tab shows one representative route per project. Read each signal from top to bottom for the HTTP status, elapsed time in milliseconds and response body check. Green means passed, yellow means slow or partially received, red means failed and gray means no verdict.
 
 [![Six example websites with an HTTP error, invalid HTML and a slow response](docs/screenshots/monitor-live.png)](docs/screenshots/monitor-live.png)
@@ -14,7 +16,7 @@ In this simulated example, Atlas returned HTTP 503 in 94 ms, so the body check w
 
 ### What to do next
 
-Open **신호등 안내** for the [signal guide](docs/screenshots/signal-guide.png). Wait for the next check after a single slow response. If at least three of the last five requests were slow, inspect server logs for that period. A gray light can mean the last result expired or the check was skipped. Select a red light to see which check failed and what to do next.
+Open **신호등 안내** for the [signal guide](docs/screenshots/signal-guide.png). After an isolated slow website or health response, MAPI can recheck once within one to four minutes if the schedule and call budgets allow it. No action is needed. If at least three of the last five requests were slow, inspect server logs for that period. A gray light can mean the last result expired or the check was skipped. Select a red light to see which check failed and what to do next.
 
 ### Recheck a data source
 

@@ -118,7 +118,8 @@ public class Observer {
         var route = catalog.require((String)r.get("environment"),(String)r.get("origin"),
                 (String)r.get("path"),(String)r.get("kind"));
         if (!"ACTIVE".equals(r.get("state")) || (auto && (!route.automatic() || !(boolean)r.get("automatic")
-                || !(boolean)r.get("verified") || (int)r.get("minutes")==0 || !Boolean.TRUE.equals(r.get("ready")))))
+                || !(boolean)r.get("verified") || (int)r.get("minutes")==0
+                || (diagnosis==null && !Boolean.TRUE.equals(r.get("ready"))))))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"현재 관측을 실행할 수 없습니다.");
         if (test!=null && (!test.equals(route) || !route.automatic() || route.kind().equals("WEB")
                 || !(boolean)r.get("verified"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -152,14 +153,55 @@ public class Observer {
                     Set.of("WEB","JSON").contains(route.kind()) ? 500 : 1000,id)))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"점검 대상이 바뀌었거나 자동 관측이 예정되어 있습니다.");
         }
-        if (auto) requireRunning();
+        if (auto && diagnosis==null) requireRunning();
+        if (auto && diagnosis!=null && (MonitorCatalog.sourceProbe(route) ||
+                !Boolean.TRUE.equals(db.queryForObject("select exists (" + SLOW + " and e.id=? and o.id=?)",
+                        Boolean.class,id,diagnosis))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"자동 재확인 조건이 바뀌었습니다.");
         var ticket = charge(id,route,null);
+        if (auto && diagnosis!=null) protectSchedule(id,route,ticket);
         // A restart skips missed ticks. Advance the due date only with a committed reservation.
         if (test==null && expectedFailure==null && diagnosis==null) db.update("""
                 update monitored_endpoint set due=clock_timestamp()+minutes*interval '1 minute'
                 where id=? and minutes>0 and ?
                 """,id,r.get("automatic"));
         return new Plan(route,ticket,test==null ? history.reserve(id,auto,ticket) : 0);
+    }
+
+    // Re-evaluate the exact same candidate under the endpoint lock. A running,
+    // unknown or manual observation supersedes an earlier slow success.
+    private static final String SLOW = """
+            select e.id, o.id as observation_id from monitored_endpoint e
+            join monitored_service s on s.id=e.service_id
+            join lateral (select * from observation where endpoint_id=e.id order by id desc limit 1) o on true
+            where s.state='ACTIVE' and s.automatic and e.verified and e.minutes>0
+              and e.kind in ('WEB','HEALTH') and e.due>now()+interval '1 minute' and e.due=o.next_due
+              and o.run_state='COMPLETED' and o.automatic and o.complete and o.attempts=1
+              and o.failure is null and o.status between 200 and 299
+              and o.duration_ms>case when e.kind='WEB' then 500 else 1000 end
+              and o.requested_at between now()-interval '4 minutes' and now()-interval '1 minute'
+              and not exists (
+                select from observation prev where prev.endpoint_id=e.id and prev.id<o.id
+                  and prev.requested_at>now()-interval '1 hour'
+                  and prev.duration_ms>case when e.kind='WEB' then 500 else 1000 end)
+              and not (select paused from monitor_control)
+            """;
+
+    // The path and shared origin have both been charged under lock. Roll both
+    // charges back if they leave too few calls for the rest of this KST day.
+    private void protectSchedule(long id, MonitorCatalog.Route route, CallBudget.Ticket ticket) {
+        var midnight = ticket.date().plusDays(1).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
+        boolean spare = Boolean.TRUE.equals(db.queryForObject("""
+                with needed as (
+                  select e.id, e.spent, greatest(1,ceil(extract(epoch from
+                     (?::timestamptz - greatest(e.due,now())))/60/e.minutes)) as calls
+                  from monitored_endpoint e join monitored_service s on s.id=e.service_id
+                  where s.origin=? and s.state='ACTIVE' and s.automatic and e.verified and e.minutes>0
+                )
+                select sum(calls)<=? and bool_and(id<>? or spent+calls<=?) from needed
+                """,Boolean.class,Timestamp.from(midnight),route.origin(),ticket.limit()-ticket.used(),
+                id,route.dailyLimit()));
+        if (!spare) throw new ResponseStatusException(HttpStatus.CONFLICT,"정기 관측 한도를 남겨 둡니다.");
     }
 
     public record Recheck(long observation, boolean refreshed, String reason, Instant checkedAt, String failure) {}
@@ -180,7 +222,7 @@ public class Observer {
                         "점검기 갱신을 확인하지 못했습니다. 관측 기록을 확인하세요.");
             }
             // Observe the regular GET independently. Preserve the automatic due time.
-            long saved = execute(id, false, plan);
+            long saved = execute(id, false, false, plan);
             return new Recheck(saved, receipt.refreshed(), receipt.reason(), receipt.checkedAt(),
                     history.get(saved).run().failure());
         } finally {
@@ -200,7 +242,7 @@ public class Observer {
         if (!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.CONFLICT,"동시 관측 한도에 도달했습니다.");
         try {
             Plan plan = tx.execute(status -> reserve(id,auto,null,null,diagnosis));
-            return execute(id, auto, plan);
+            return execute(id, auto, auto && diagnosis==null, plan);
         } finally {
             slots.release();
         }
@@ -219,13 +261,13 @@ public class Observer {
         return ticket;
     }
 
-    private long execute(long id, boolean auto, Plan plan) {
+    private long execute(long id, boolean auto, boolean allowRetry, Plan plan) {
         var route = plan.route;
         var ticket = plan.ticket;
         long begin = System.nanoTime();
         var first = catalog.read(route);
         var result = first;
-        if (auto && ticket.used() < ticket.limit() && catalog.canAutoRecheck(route)
+        if (allowRetry && ticket.used() < ticket.limit() && catalog.canAutoRecheck(route)
                 && SourceResult.staleFailure(first)) {
             // Reserve one retry under the existing lease. The companion owns its
             // hourly upstream limit. A receipt alone can never turn a lamp green.
@@ -238,7 +280,7 @@ public class Observer {
                     | tools.jackson.core.JacksonException unavailable) {
                 // Keep the initial failure if paused, out of budget or the receipt was invalid.
             }
-        } else if (auto && first.failure()==null && Set.of(502,503,504).contains(first.status())
+        } else if (allowRetry && first.failure()==null && Set.of(502,503,504).contains(first.status())
                 && !first.headers().containsKey("Retry-After") && ticket.used()<ticket.limit()) {
             try {
                 Thread.sleep(300);
@@ -313,6 +355,13 @@ public class Observer {
         for (long id : ids) {
             try { check(id,true); break; } // Space out overdue targets, including after a restart.
             catch (ResponseStatusException ignored) { /* changed policy, busy, or paused */ }
+        }
+        if (!ids.isEmpty()) return;
+        for (var row : db.queryForList(SLOW + " order by o.requested_at,e.id")) {
+            try {
+                check((long)row.get("id"),true,(Long)row.get("observation_id"));
+                return;
+            } catch (ResponseStatusException ignored) { /* defer to the regular schedule */ }
         }
     }
 }

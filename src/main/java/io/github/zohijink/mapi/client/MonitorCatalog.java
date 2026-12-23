@@ -94,7 +94,7 @@ public class MonitorCatalog {
         return new IllegalArgumentException("Check MAPI monitor route policy");
     }
 
-    static boolean sourceProbe(Route r) {
+    public static boolean sourceProbe(Route r) {
         return r.environment.equals("Local") && r.kind.equals("HEALTH") && r.automatic
                 && r.origin.matches("http://127[.]0[.]0[.]1:1870[1-4]") && r.path.equals("/api/health");
     }

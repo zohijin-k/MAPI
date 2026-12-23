@@ -26,8 +26,15 @@ await check(
       await page.setViewportSize({ width, height });
       for (const theme of ["light", "dark"]) {
         await go("test", ".workspacePanel");
-        if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+        if ((await page.locator("html").getAttribute("data-theme")) !== theme) {
           await page.locator(".rail button").click();
+          await page
+            .getByRole("button", {
+              name: theme === "dark" ? "다크 모드" : "라이트 모드",
+            })
+            .click();
+          await page.locator('html[data-theme="' + theme + '"]').waitFor();
+        }
         for (const [view, hash, selector] of [
           ["test", "test", ".workspacePanel"],
           ["registered", "library", ".apiName"],

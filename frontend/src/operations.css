@@ -126,6 +126,36 @@
   background: transparent;
   color: var(--muted);
 }
+#themePicker {
+  position: fixed;
+  inset: calc(var(--nav-height) - 6px) calc((100% - var(--frame-width)) / 2)
+    auto auto;
+  margin: 0;
+  width: 168px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--page);
+  color: var(--ink);
+  box-shadow: 0 8px 32px #0002;
+}
+#themePicker button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  min-height: 42px;
+  padding: 0 12px;
+}
+#themePicker button[aria-pressed="true"] {
+  color: var(--brand);
+}
+#themePicker button:hover {
+  background: var(--subtle);
+}
 .rail :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;

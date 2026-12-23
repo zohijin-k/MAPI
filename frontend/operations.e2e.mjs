@@ -147,7 +147,9 @@ async function liveScreens() {
   const projectCount = new Set(d.services.map((s) => s.project.projectId)).size;
   const targets = d.services.flatMap((s) => s.endpoints);
   const scheduled = d.services.flatMap((s) =>
-    s.endpoints.filter((e) => s.automatic && e.minutes),
+    s.endpoints.filter(
+      (e) => s.state === "ACTIVE" && s.automatic && e.verified && e.minutes,
+    ),
   );
   // Exercise the error view without requiring a production outage or a saved failure.
   const fixtureId = 999999999;
@@ -217,7 +219,9 @@ async function liveScreens() {
   await page.locator(".trafficBoard").waitFor();
   assert.ok(
     (await page.locator(".boardControl").innerText()).includes(
-      `프로젝트 ${projectCount}개`,
+      targets.length > scheduled.length
+        ? "수동 점검"
+        : `프로젝트 ${projectCount}개`,
     ),
   );
   await page
@@ -252,7 +256,9 @@ async function liveScreens() {
     await page.locator(".traffic").count(),
     new Set(
       d.services
-        .filter((s) => s.endpoints.some((e) => e.kind === "WEB"))
+        .filter((s) =>
+          s.endpoints.some((e) => scheduled.includes(e) && e.kind === "WEB"),
+        )
         .map((s) => s.project.projectId),
     ).size,
   );
@@ -269,7 +275,9 @@ async function liveScreens() {
     await page.locator(".traffic").count(),
     new Set(
       d.services
-        .filter((s) => s.endpoints.some((e) => e.kind === "HEALTH"))
+        .filter((s) =>
+          s.endpoints.some((e) => scheduled.includes(e) && e.kind === "HEALTH"),
+        )
         .map((s) => s.project.projectId),
     ).size,
   );
@@ -391,8 +399,15 @@ async function liveScreens() {
     for (const theme of ["light", "dark"]) {
       await page.goto(live + "#overview");
       await page.locator(".trafficBoard").waitFor();
-      if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+      if ((await page.locator("html").getAttribute("data-theme")) !== theme) {
         await page.locator(".rail button").click();
+        await page
+          .getByRole("button", {
+            name: theme === "dark" ? "다크 모드" : "라이트 모드",
+          })
+          .click();
+        await page.locator('html[data-theme="' + theme + '"]').waitFor();
+      }
       let overviewHeader;
       for (const [hash, sel, title] of [
         ["overview", ".trafficBoard", "overview"],
@@ -739,6 +754,7 @@ async function localFlow() {
   await page.getByText("미관찰").waitFor();
   await wait(900);
   await link("모니터");
+  await button("화면 모드");
   await button("다크 모드");
   await wait(900);
   await page.locator(".traffic").first().click();
@@ -784,6 +800,7 @@ async function localFlow() {
     (await (await fetch(demo + "api/monitor")).json()).services.length,
     1,
   );
+  await button("화면 모드");
   await button("라이트 모드");
   await button("프로젝트 삭제");
   await shot(page, "delete-confirm");

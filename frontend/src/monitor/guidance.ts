@@ -184,8 +184,10 @@ export function advice(
           : "이전 정상 기록이 없어요. ") +
         "요청이 전달됐을 수 있어 다시 보내지 않았어요. " +
         (policy.auto
-          ? "다음 예약에서 확인할게요."
-          : "자동 관측이 꺼져 있어요."),
+          ? "지금은 조치할 필요가 없어요. 다음 예약에서 확인할게요."
+          : d.paused && s.automatic && e.minutes
+            ? "전체 일시중지를 해제하면 예약에 따라 다시 확인해요."
+            : "수동 점검 경로예요. 필요할 때만 프로젝트에서 확인하세요."),
       wait: true,
     };
   if (stale(e, s))
@@ -281,7 +283,14 @@ export function advice(
     return {
       title,
       action: policy.auto
-        ? "지금은 다음 자동 관측을 기다려도 됩니다. 지연이 반복되면 같은 시각의 서버 로그를 확인하세요."
+        ? "지금은 다음 자동 관측을 기다려도 됩니다." +
+          (r.automatic &&
+          (e.kind === "WEB" || e.kind === "HEALTH") &&
+          !d.sourceProbes?.includes(s.project.origin) &&
+          count === 1 &&
+          Date.now() - Date.parse(r.at) < 240000
+            ? " 일시적인 지연은 정기 점검 한도에 여유가 있으면 MAPI가 한 번 더 확인합니다."
+            : "")
         : "자동 관측이 진행되지 않습니다. 한 번 더 측정해 비슷하게 느리면 서버 로그에서 처리 시간을 확인하세요.",
       wait: policy.auto,
     };

@@ -96,7 +96,9 @@ function verifiedResult(data: Data, row: Item): Item {
 export function Diagnosis({
   d,
   reload,
+  entries,
 }: {
+  entries: ReturnType<typeof targets>;
   d: Data;
   reload: () => Promise<boolean>;
 }) {
@@ -111,9 +113,7 @@ export function Diagnosis({
       active.current = false;
     };
   }, []);
-  const pending = targets(d.services).flatMap(
-    ({ s, e }) => plan(d, s, e) ?? [],
-  );
+  const pending = entries.flatMap(({ s, e }) => plan(d, s, e) ?? []);
   if (!pending.length && !rows) return null;
   const total = rows?.filter((row) => row.action).length ?? 0;
   async function start() {

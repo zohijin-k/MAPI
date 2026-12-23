@@ -122,7 +122,29 @@ try {
     await page.goto(base + "#overview");
     await page.reload();
     await page.locator(".reportToggle").waitFor();
-    if (width === 375) await page.locator(".rail button").click();
+    const setMode = async (name, expected) => {
+      await page.getByRole("button", { name: "화면 모드" }).click();
+      await page.getByRole("button", { name, exact: true }).click();
+      await page.locator('html[data-theme="' + expected + '"]').waitFor();
+    };
+    if (width === 1280) {
+      await page.emulateMedia({ colorScheme: "light" });
+      assert.equal(
+        await page.locator("html").getAttribute("data-theme"),
+        "dark",
+      );
+      await setMode("시스템 설정", "light");
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.locator('html[data-theme="dark"]').waitFor();
+      await setMode("라이트 모드", "light");
+    }
+    if (width === 375) {
+      assert.equal(
+        await page.locator("html").getAttribute("data-theme"),
+        "light",
+      );
+      await setMode("다크 모드", "dark");
+    }
     if (width < 1280) await page.locator('html[data-theme="dark"]').waitFor();
     const neutral = await page.locator(".shell").evaluate((shell) => {
       const card = shell.querySelector(".traffic");

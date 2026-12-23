@@ -130,6 +130,73 @@ class MonitorTests {
         due();
     }
 
+    private void slowSample() throws Exception {
+        run(endpoint);
+        enable();
+        db.update("update monitored_endpoint set minutes=1440,due=now()+interval '10 minutes'");
+        db.update("""
+                update observation set automatic=true, duration_ms=1250, requested_at=now()-interval '2 minutes',
+                next_due=(select due from monitored_endpoint where id=?)
+                """,endpoint);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints={200,503})
+    void isolatedLagGetsOneAutomaticReadWithoutMovingDue(int code) throws Exception {
+        slowSample();
+        var due = db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class);
+        status=code;
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(db.queryForObject("select due from monitored_endpoint",java.sql.Timestamp.class)).isEqualTo(due);
+        assertThat(db.queryForObject("select count(*) from observation where automatic and attempts=1 and status=?",
+                Integer.class,code)).isEqualTo(code==200 ? 2 : 1);
+        // Even a second slow result must not start a confirmation loop.
+        db.update("update observation set duration_ms=1250,requested_at=now()-interval '2 minutes'");
+        db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+    }
+
+    @Test
+    void confirmationLeavesRoomForSiblingOnSharedOrigin() throws Exception {
+        slowSample();
+        long sibling = add(service,"/","WEB");
+        db.update("update monitored_endpoint set verified=true,minutes=1440,due=now()+interval '20 minutes' where id=?",sibling);
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(1);
+        assertThat(db.queryForObject("select used from provider_budget where provider like 'ops:%'",Integer.class)).isEqualTo(1);
+        db.update("update monitored_endpoint set due=now() where id=?",sibling);
+        observer.tick();
+        assertThat(hits.get()).isEqualTo(2);
+        assertThat(db.queryForObject("select endpoint_id from observation order by id desc limit 1",Long.class))
+                .isEqualTo(sibling);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"origin","path","paused","manual","disabled","early","partial","retry","blocked","unknown"})
+    void optionalConfirmationRespectsScheduleAndPolicy(String mode) throws Exception {
+        slowSample();
+        switch (mode) {
+            case "origin" -> db.update("update provider_budget set used=2 where provider like 'ops:%'");
+            case "path" -> db.update("update monitored_endpoint set spent=99");
+            case "paused" -> registry.pause(true);
+            case "manual" -> db.update("update observation set automatic=false");
+            case "disabled" -> db.update("update monitored_service set automatic=false");
+            case "early" -> db.update("update observation set requested_at=now()");
+            case "partial" -> db.update("update observation set complete=false");
+            case "retry" -> db.update("update observation set attempts=2");
+            case "blocked" -> db.update("update provider_budget set blocked_until=now()+interval '1 hour' where provider like 'ops:%'");
+            case "unknown" -> db.update("update observation set status=null,complete=false,run_state='UNKNOWN'");
+        }
+        try { observer.tick(); }
+        finally { registry.pause(false); }
+        assertThat(hits.get()).isEqualTo(1);
+        assertThat(db.queryForObject("select spent from monitored_endpoint",Integer.class)).isEqualTo(mode.equals("path") ? 99 : 1);
+        assertThat(db.queryForObject("select used from provider_budget where provider like 'ops:%'",Integer.class))
+                .isEqualTo(mode.equals("origin") ? 2 : 1);
+    }
+
     @Test
     void recheckRequiresOptInAndLatestFailureWithoutChargingRefusedActions() throws Exception {
         response="{\"status\":\"down\"}";
