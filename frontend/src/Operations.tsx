@@ -16,7 +16,8 @@ import { ReportButton } from "./monitor/Report";
 import { Briefing } from "./monitor/Briefing";
 import { Diagnosis } from "./monitor/Diagnosis";
 import { Overview } from "./monitor/Overview";
-import { categories, stale, policyFor } from "./monitor/guidance";
+import { categories, stale, policyFor, verdict } from "./monitor/guidance";
+import { agencyDown, faultText } from "./monitor/outage";
 import type { Data, Endpoint, Entry } from "./monitor/types";
 import {
   Dot,
@@ -345,7 +346,23 @@ function SnapshotRefresh({ reload }: { reload: () => Promise<boolean> }) {
   );
 }
 
-function ManualPaths({ entries }: { entries: ReturnType<typeof targets> }) {
+function lastResult(d: Data, { s, e }: ReturnType<typeof targets>[number]) {
+  const goal = categories.find((c) => c.kind === e.kind)?.goal;
+  if (!e.latest || !goal) return { state: "미확인", text: "기록 없음" };
+  const state = stale(e, s) ? "미확인" : verdict(e.latest, goal);
+  return {
+    state,
+    text:
+      (agencyDown(d, s, e) ? "기관 장애" : state) + " · " + time(e.latest.at),
+  };
+}
+function ManualPaths({
+  d,
+  entries,
+}: {
+  d: Data;
+  entries: ReturnType<typeof targets>;
+}) {
   const [open, show] = useState(false);
   return (
     <>
@@ -364,6 +381,9 @@ function ManualPaths({ entries }: { entries: ReturnType<typeof targets> }) {
                 <b>
                   {s.project.name} · {s.project.environment}
                 </b>
+                <span data-result={lastResult(d, { s, e }).state}>
+                  {lastResult(d, { s, e }).text}
+                </span>
                 <a className="link" href={"#service/" + s.id}>
                   {kinds[e.kind]} · {e.path}
                 </a>
@@ -440,7 +460,7 @@ function Index({
         {!all && (
           <div className="boardControl">
             {manual.length > 0 && enabled.length > 0 ? (
-              <ManualPaths entries={manual} />
+              <ManualPaths d={d} entries={manual} />
             ) : (
               <span className="projectTotal">프로젝트 {list.length}개</span>
             )}
@@ -463,7 +483,7 @@ function Index({
       {loadAlert}
       {enabled.length > 0 && <Schedule entries={enabled} paused={d.paused} />}
       {!all && enabled.length > 0 && (
-        <Briefing d={d} paths={enabled} offline={!!loadAlert} />
+        <Briefing d={d} paths={enabled} manual={manual} offline={!!loadAlert} />
       )}
       {!list.length ? (
         <Empty>
@@ -1272,8 +1292,9 @@ function Target({
       </code>
       {r?.failure && (
         <p className="opError">
-          {r.failure === "HTTP_ERROR" && r.status ? r.status + " · " : ""}
-          {errors[r.failure] || r.failure}
+          {faultText(d, s, e) ??
+            (r.failure === "HTTP_ERROR" && r.status ? r.status + " · " : "") +
+              (errors[r.failure] || r.failure)}
         </p>
       )}
       {e.awaitingAutomatic && <p>수동 정상 · 자동 재확인 대기</p>}

@@ -272,6 +272,42 @@ try {
   await box.getByText(/기관 장애가 아니에요/).waitFor();
   endpoint(2).latest.failure = "TIMEOUT";
   await show("bad", "경로 2개 확인이 필요해요");
+  // An error answered by the provider is named at the top, not left to the user.
+  settle();
+  endpoint(1).latest.failure = "UNHEALTHY";
+  data.sourceFaults = { [probed.origin]: "HTTP" };
+  await show("warn", "기관 장애 1곳 · 다른 자동 점검에는 실패가 없어요");
+  await box.getByText(/직접 조치할 항목은 없어요/).waitFor();
+  endpoint(2).latest.failure = "TIMEOUT";
+  await show("bad", "경로 1개 확인이 필요해요");
+  await box.getByText(/직접 조치할 항목은 없어요/).waitFor();
+  // Same failure on a path that is only checked by hand.
+  settle();
+  endpoint(1).latest.failure = "UNHEALTHY";
+  data.services[0].automatic = false;
+  await show("ok", "자동 점검은 모두 정상이에요 · 기관 장애 1곳");
+  const notice = await box.locator(".agencyNote").innerText();
+  assert.match(notice, /Atlas · 기관 서버가 오류를 반환했어요/);
+  await page.getByRole("button", { name: /^수동 점검 1개$/ }).click();
+  const manual = page.getByRole("dialog", { name: "수동 점검" });
+  await manual.getByText(/^기관 장애 · /).waitFor();
+  await page.reload();
+  // The name leads to the project, which gives the same reason.
+  await box.locator(".agencyNote").getByRole("link", { name: "Atlas" }).click();
+  await page.waitForURL(/#service\/1$/);
+  await page
+    .locator(".opError")
+    .getByText(/기관 장애로 보여요/)
+    .waitFor();
+  // A lost connection may be this Mac, so the provider is not blamed.
+  data.sourceFaults = { [probed.origin]: "NETWORK" };
+  await show("warn", "수동 점검 1개 확인이 필요해요");
+  assert.equal(await box.locator(".agencyNote").count(), 0);
+  // An old manual failure says nothing about now.
+  endpoint(1).latest.at = at(1500);
+  await show("ok", "지금 모든 자동 점검이 정상");
+  await page.getByRole("button", { name: /^수동 점검 1개$/ }).click();
+  await manual.getByText(/^미확인 · /).waitFor();
   [data.routes[0], data.services[0]] = saved;
   delete data.sourceProbes;
   delete data.sourceFaults;

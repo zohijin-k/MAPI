@@ -3,7 +3,7 @@ import { time, useData } from "../model";
 import { attention, duration, title } from "./Report";
 import { categories, stale, verdict } from "./guidance";
 import { short, targets } from "./shared";
-import { misconfigured } from "./SourceRecovery";
+import { AGENCY, agencyDown, misconfigured } from "./outage";
 import type { Data } from "./types";
 import "./briefing.css";
 
@@ -85,7 +85,36 @@ function current({ s, e }: Paths[number]): Now {
   return state === "정상" ? "ok" : "waiting";
 }
 
-function headline(d: Data, paths: Paths, offline: boolean) {
+function failedNow({ s, e }: Paths[number]) {
+  const goal = categories.find((c) => c.kind === e.kind)?.goal;
+  return (
+    !!e.latest && !!goal && !stale(e, s) && verdict(e.latest, goal) === "실패"
+  );
+}
+// Shown at the top even when the briefing is closed.
+function AgencyNote({ d, paths }: { d: Data; paths: Paths }) {
+  const down = paths.filter(({ s, e }) => agencyDown(d, s, e));
+  if (!down.length) return null;
+  const last = down
+    .map(({ e }) => e.latest!.at)
+    .sort()
+    .at(-1)!;
+  return (
+    <p className="agencyNote">
+      {down.map(({ s, e }, i) => (
+        <span key={e.id}>
+          {i > 0 && ", "}
+          <a className="link" href={"#service/" + s.id}>
+            {s.project.name}
+          </a>
+        </span>
+      ))}{" "}
+      · {AGENCY} ({time(last)} 확인)
+    </p>
+  );
+}
+
+function headline(d: Data, paths: Paths, manual: Paths, offline: boolean) {
   const count = (state: Now) =>
     paths.filter((path) => current(path) === state).length;
   if (offline)
@@ -103,7 +132,10 @@ function headline(d: Data, paths: Paths, offline: boolean) {
   const probes = (d.watches ?? []).filter(
     (w) => attention(w.state) && !["SUSPECT", "RESTARTING"].includes(w.state),
   );
-  const failed = count("failed");
+  const agency = paths.filter(
+    (path) => current(path) === "failed" && agencyDown(d, path.s, path.e),
+  ).length;
+  const failed = count("failed") - agency;
   const config = paths.filter(
     (path) => current(path) === "failed" && misconfigured(d, path.s, path.e),
   ).length;
@@ -127,6 +159,12 @@ function headline(d: Data, paths: Paths, offline: boolean) {
         : "운영 보고서에서 점검기 상태를 확인하세요.",
     };
   }
+  if (agency)
+    return {
+      tone: "warn" as Tone,
+      text: "기관 장애 " + agency + "곳 · 다른 자동 점검에는 실패가 없어요",
+      action: "기관이 복구되면 다음 자동 점검에서 확인해요.",
+    };
   const resuming = count("resuming");
   if (resuming)
     return {
@@ -147,6 +185,23 @@ function headline(d: Data, paths: Paths, offline: boolean) {
       tone: "warn" as Tone,
       text: "경로 " + slow + "개의 응답이 느려요",
       action: "지금 직접 조치할 항목은 없어요.",
+    };
+  const broken = manual.filter((path) => failedNow(path));
+  const outside = broken.filter(({ s, e }) => agencyDown(d, s, e)).length;
+  if (broken.length > outside)
+    return {
+      tone: "warn" as Tone,
+      text:
+        "자동 점검은 정상이에요 · 수동 점검 " +
+        (broken.length - outside) +
+        "개 확인이 필요해요",
+      action: "위쪽 수동 점검에서 실패한 경로를 확인하세요.",
+    };
+  if (outside)
+    return {
+      tone: "ok" as Tone,
+      text: "자동 점검은 모두 정상이에요 · 기관 장애 " + outside + "곳",
+      action: "직접 조치할 항목이 없어요.",
     };
   return {
     tone: "ok" as Tone,
@@ -263,10 +318,12 @@ const visible = 5;
 export function Briefing({
   d,
   paths,
+  manual,
   offline,
 }: {
   d: Data;
   paths: Paths;
+  manual: Paths;
   offline: boolean;
 }) {
   // Refetch only when an automatic result arrives. The server ignores this value.
@@ -276,7 +333,7 @@ export function Briefing({
   );
   const b = data ?? previous;
   const [closed, close] = useState(closedOn);
-  const now = headline(d, paths, offline);
+  const now = headline(d, paths, manual, offline);
   const items = b ? rows(b, paths) : [];
   const gap = b?.gaps.reduce((sum, g) => sum + seconds(g.from, g.to), 0) ?? 0;
   const more = items.length > 0 || gap > 0;
@@ -307,6 +364,9 @@ export function Briefing({
       <header>
         <div>
           <h2>{now.text}</h2>
+          {!offline && !d.paused && (
+            <AgencyNote d={d} paths={[...paths, ...manual]} />
+          )}
           <p>
             {facts
               ? "지난 24시간 · " + facts.filter(Boolean).join(" · ")

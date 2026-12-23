@@ -1317,3 +1317,15 @@
 .ops .diagnosisRows b {
   font-weight: 500;
 }
+.ops .diagnosisRows span[data-result] {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ops .diagnosisRows span[data-result="실패"] {
+  color: var(--error);
+}
+.ops .diagnosisRows span[data-result="지연"],
+.ops .diagnosisRows span[data-result="부분"] {
+  color: var(--amber);
+}

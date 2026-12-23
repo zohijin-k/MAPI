@@ -234,15 +234,16 @@ Content-Type은 관찰 정보로 남긴다. 실제 분석은 본문 파싱 결�
 
 ### 실패 이유를 바로 표시하기 (선택)
 
-점검기가 `/watch/stepnav`에 마지막 조회 결과를 저장하면, MAPI는 재점검 없이 실패 이유를 안내한다. 파일 이름은 `gov24.json`, `central.json`, `local.json`, `youth.json`으로 고정한다. 내용은 조회 시각(epoch 초), 성공 여부, 소요 시간(ms), 이유 순서다.
+점검기가 `/watch/stepnav`에 마지막 조회 결과를 저장하면, MAPI는 재점검 없이 실패 이유를 안내한다. 파일 이름은 `gov24.json`, `central.json`, `local.json`, `youth.json`으로 고정한다. 수동으로만 점검하는 EAAI 점검기(18711–18715)는 `/watch/eaai`에 `customs.json`, `comtrade.json`, `ksure.json`, `recommend.json`, `product.json`을 같은 형식으로 저장한다. 내용은 조회 시각(epoch 초), 성공 여부, 소요 시간(ms), 이유 순서다.
 
 ```json
 [1798018071.16, false, 0, "CONFIG"]
 ```
 
-- [ProbeWatch](../src/main/java/io/github/zohijink/mapi/monitor/ProbeWatch.java)는 65분 안에 저장된 실패 중 허용된 이유만 읽는다. 심볼릭 링크, 8 KiB를 넘는 파일, 형식이 다른 파일은 무시한다. 파일이 없어도 관측은 그대로 동작한다.
+- [ProbeWatch](../src/main/java/io/github/zohijink/mapi/monitor/ProbeWatch.java)는 65분(EAAI는 24시간) 안에 저장된 실패 중 허용된 이유만 읽는다. 심볼릭 링크, 8 KiB를 넘는 파일, 형식이 다른 파일은 무시한다. 파일이 없어도 관측은 그대로 동작한다.
 - `GET /api/monitor`의 `sourceFaults`가 주소별 이유를 반환한다. 이유는 화면 안내에만 사용하며 정상·실패 판정을 바꾸지 않는다.
-- `CONFIG`는 점검기가 설정 파일이나 키를 찾지 못해 기관에 요청을 보내지 않았다는 뜻으로만 사용한다. 이때 화면은 재점검 버튼 대신 확인할 파일을 안내한다.
+- `CONFIG`는 점검기가 설정 파일이나 키를 찾지 못해 기관에 요청을 보내지 않았다는 뜻으로만 사용한다. 이때 화면은 재점검 버튼 대신 확인할 파일을 안내한다. 수동 경로는 고친 뒤 확인할 수 있도록 점검 버튼을 남긴다.
+- `HTTP`는 기관이나 공공데이터포털이 오류로 응답했다는 뜻으로만 사용한다. 인증 거부는 `AUTH`, 호출 제한은 `LIMIT`이다. 화면은 `HTTP`일 때만 기관 장애로 보고 브리핑 맨 위에 이름을 표시한다. 연결 실패(`NETWORK`)는 내 인터넷 문제일 수 있어 기관 장애로 분류하지 않는다.
 
 ### 외부 요청 없이 검증
 

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { request } from "../model";
 import { Dialog } from "../Records";
 import { categories, checkPolicy, stale, verdict } from "./guidance";
-import { isSource, misconfigured } from "./SourceRecovery";
+import { misconfigured } from "./outage";
+import { isSource } from "./SourceRecovery";
 import { targets } from "./shared";
 import type { Data, Entry, Endpoint } from "./types";
 

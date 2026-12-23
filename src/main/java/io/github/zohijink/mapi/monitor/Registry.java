@@ -291,7 +291,8 @@ public class Registry {
                 Observations::summary);
         var sources = catalog.routes().stream().filter(catalog::canRecheck).map(MonitorCatalog.Route::origin).toList();
         var faults = new HashMap<String,String>();
-        for (String origin : sources) watch.fault(origin).ifPresent(reason -> faults.put(origin,reason));
+        for (var route : catalog.routes()) if (route.environment().equals("Local"))
+            watch.fault(route.origin()).ifPresent(reason -> faults.put(route.origin(),reason));
         return new Dashboard(db.queryForObject("select paused from monitor_control",Boolean.class),budget.originLimit(),catalog.routes(),services,changes,
                 sources,faults,watch.statuses());
     }

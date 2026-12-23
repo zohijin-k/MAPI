@@ -48,6 +48,10 @@
   color: var(--muted);
   font-size: 13px;
 }
+.briefing p.agencyNote {
+  color: var(--ink);
+  font-size: 14px;
+}
 .ops .briefing header button {
   --control-height: 32px;
   flex: none;

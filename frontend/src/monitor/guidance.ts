@@ -1,5 +1,6 @@
 import type { Data, Endpoint, Entry, Run } from "./types";
 import { time } from "../model";
+import { probeName } from "./outage";
 
 export const categories = [
   { kind: "WEB", title: "웹 접근", goal: 500 },
@@ -156,13 +157,9 @@ function failureAdvice(r: Run, local: boolean): Advice {
   }
 }
 
-// Ports are fixed in OPERATIONS.md. A status older than 150 seconds is UNKNOWN.
+// A status older than 150 seconds is UNKNOWN.
 function probeRunning(d: Data, origin: string) {
-  const name = /^http:\/\/127\.0\.0\.1:1870[1-4]$/.test(origin)
-    ? "stepnav"
-    : /^http:\/\/127\.0\.0\.1:1871[1-5]$/.test(origin)
-      ? "eaai"
-      : "";
+  const name = probeName(origin);
   return d.watches?.some((w) => w.name === name && w.state === "OK") === true;
 }
 
