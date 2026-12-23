@@ -254,6 +254,28 @@ try {
   data.watches = [{ name: "stepnav", state: "FAILED", at: 0, events: [] }];
   await show("bad", "StepNav 점검기 확인이 필요해요");
   settle();
+  // Failures caused only by the companion's settings are not provider outages.
+  const probed = {
+    environment: "Local",
+    origin: "http://127.0.0.1:18701",
+    kind: "HEALTH",
+    path: "/api/health",
+  };
+  const saved = structuredClone([data.routes[0], data.services[0]]);
+  Object.assign(data.routes[0], probed);
+  Object.assign(data.services[0].project, probed);
+  Object.assign(endpoint(1), { kind: probed.kind, path: probed.path });
+  endpoint(1).latest.failure = "UNHEALTHY";
+  data.sourceProbes = [probed.origin];
+  data.sourceFaults = { [probed.origin]: "CONFIG" };
+  await show("bad", "점검기 설정 확인이 필요해요 · 경로 1개");
+  await box.getByText(/기관 장애가 아니에요/).waitFor();
+  endpoint(2).latest.failure = "TIMEOUT";
+  await show("bad", "경로 2개 확인이 필요해요");
+  [data.routes[0], data.services[0]] = saved;
+  delete data.sourceProbes;
+  delete data.sourceFaults;
+  settle();
   endpoint(3).latest.ms = 900;
   await show("warn", "경로 1개의 응답이 느려요");
   await box.getByText("지금도 느림").waitFor();

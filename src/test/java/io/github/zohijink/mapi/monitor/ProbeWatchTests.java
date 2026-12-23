@@ -24,4 +24,32 @@ class ProbeWatchTests {
         Files.writeString(file,now.replace("RECOVERED","untrusted"));
         assertThat(watch.statuses().getFirst().state()).isEqualTo(ProbeWatch.State.UNKNOWN);
     }
+
+    @Test
+    void savedFaultIsReportedOnlyWhenItIsRecentKnownAndFailed(@TempDir Path dir) throws Exception {
+        var watch = new ProbeWatch(dir.toString());
+        String gov24 = "http://127.0.0.1:18701";
+        assertThat(watch.fault(gov24)).isEmpty();
+        var file = Files.createDirectory(dir.resolve("stepnav")).resolve("gov24.json");
+        long now = Instant.now().getEpochSecond();
+        Files.writeString(file,"[%d.5, false, 0, \"CONFIG\"]".formatted(now-60));
+        assertThat(watch.fault(gov24)).contains("CONFIG");
+        assertThat(watch.fault("http://127.0.0.1:18702")).isEmpty();
+        assertThat(watch.fault("http://127.0.0.1:18711")).isEmpty();
+        assertThat(new ProbeWatch("").fault(gov24)).isEmpty();
+        for (String saved : new String[]{
+                "[%d, true, 90, \"OK\"]".formatted(now), "[%d, true, 90, \"CONFIG\"]".formatted(now),
+                "[%d, false, 0, \"UNKNOWN\"]".formatted(now), "[%d, false, 0, \"key=private\"]".formatted(now),
+                "[%d, false, 0, \"CONFIG\"]".formatted(now-4000), "[%d, false, 0, \"CONFIG\"]".formatted(now+600),
+                "[%d, false, 0]".formatted(now), "{\"reason\":\"CONFIG\"}", "not json",
+                "[%d, false, 0, \"CONFIG\"]".formatted(now)+" ".repeat(9000)}) {
+            Files.writeString(file,saved);
+            assertThat(watch.fault(gov24)).as(saved.strip()).isEmpty();
+        }
+        var other = dir.resolve("other.json");
+        Files.writeString(other,"[%d, false, 0, \"CONFIG\"]".formatted(now));
+        Files.delete(file);
+        Files.createSymbolicLink(file,other);
+        assertThat(watch.fault(gov24)).isEmpty();
+    }
 }

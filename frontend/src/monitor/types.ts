@@ -77,6 +77,8 @@ export type Data = {
   watches?: (WatchEvent & { name: string; events: WatchEvent[] })[];
   originLimit?: number;
   sourceProbes?: string[];
+  // Saved reason for a companion's last failed lookup, by origin.
+  sourceFaults?: Record<string, string>;
   paused: boolean;
   routes: Route[];
   services: Entry[];

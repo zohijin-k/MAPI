@@ -91,7 +91,9 @@ function correlate(d: Data) {
         d.sourceProbes?.includes(s.project.origin)
       )
         advice =
-          "기관별 재점검 전에 StepNav 점검기와 마지막 갱신 시각을 확인하세요.";
+          d.sourceFaults?.[s.project.origin] === "CONFIG"
+            ? "기관 장애가 아니에요. StepNav 점검기의 설정 파일(.env)과 API 키를 확인하세요."
+            : "기관별 재점검 전에 StepNav 점검기와 마지막 갱신 시각을 확인하세요.";
       else if (!local && [502, 503, 504].includes(r.status ?? 0))
         advice = "같은 배포 환경이나 게이트웨이를 쓰는지 확인하세요.";
       if (!advice) continue;

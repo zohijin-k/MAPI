@@ -156,6 +156,16 @@ function failureAdvice(r: Run, local: boolean): Advice {
   }
 }
 
+// Ports are fixed in OPERATIONS.md. A status older than 150 seconds is UNKNOWN.
+function probeRunning(d: Data, origin: string) {
+  const name = /^http:\/\/127\.0\.0\.1:1870[1-4]$/.test(origin)
+    ? "stepnav"
+    : /^http:\/\/127\.0\.0\.1:1871[1-5]$/.test(origin)
+      ? "eaai"
+      : "";
+  return d.watches?.some((w) => w.name === name && w.state === "OK") === true;
+}
+
 export function advice(
   d: Data,
   s: Entry,
@@ -233,8 +243,9 @@ export function advice(
           "로컬 상태 경로 " +
           together.length +
           "개가 비슷한 시각에 실패했습니다",
-        action:
-          "HTTP 요청은 도착했지만 본문 상태가 비정상입니다. Docker Desktop에서 공통 점검기가 실행 중인지 확인하고 Logs에서 마지막 갱신 시각과 연결 오류를 살펴보세요.",
+        action: probeRunning(d, s.project.origin)
+          ? "점검기는 켜져 있습니다. 점검기가 읽는 설정 파일(.env)과 API 키가 그대로 있는지, 마지막 갱신 시각이 최근인지 확인하세요."
+          : "HTTP 요청은 도착했지만 본문 상태가 비정상입니다. Docker Desktop에서 공통 점검기가 실행 중인지 확인하고 Logs에서 마지막 갱신 시각과 연결 오류를 살펴보세요.",
         wait: true,
       };
   }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { request } from "../model";
 import { Dialog } from "../Records";
 import { categories, checkPolicy, stale, verdict } from "./guidance";
-import { isSource } from "./SourceRecovery";
+import { isSource, misconfigured } from "./SourceRecovery";
 import { targets } from "./shared";
 import type { Data, Entry, Endpoint } from "./types";
 
@@ -40,6 +40,7 @@ export function plan(d: Data, s: Entry, e: Endpoint): Item | undefined {
     return;
   if (e.failureCheckPending) return item("자동 재확인 대기");
   if (state === "부분") return item("부분 수신 · 응답 크기 확인 필요");
+  if (misconfigured(d, s, e)) return item("점검기 설정 확인 필요");
   const policy = checkPolicy(d, s, e);
   if (policy.reason) return item(policy.reason);
   if (!policy.auto) return item("자동 관측 꺼짐");

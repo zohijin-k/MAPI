@@ -1145,6 +1145,7 @@ class MonitorTests {
         assertThat(report.at("/actions/1/result").asString()).isEqualTo("FAILED");
         assertThat(http.get("monitor/report?days=7",200).get("incidents").asInt()).isEqualTo(3);
         assertThat(http.get("monitor",200).get("watches").size()).isZero();
+        assertThat(http.get("monitor",200).get("sourceFaults").size()).isZero();
         assertThat(hits.get()).isZero();
     }
 }
