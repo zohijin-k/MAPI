@@ -12,13 +12,13 @@ A page can return 200 while its data API times out or changes shape. MAPI checks
 
 ## What it does
 
-| | |
+| Feature | Description |
 | --- | --- |
 | **Checks** | Requests web pages, health APIs and public JSON on a schedule set per route. |
 | **Rechecks** | Checks a new connection error or timeout once more after 30 seconds. If the route is back, the failure is recorded as momentary and no alert is sent. |
 | **Likely cause** | Compares the error type and whether other projects failed at the same time to narrow down the cause. |
 | **Incident history** | Stores the start, end, likely cause, rechecks and repairs of each incident in the database. |
-| **Briefing** | Summarizes the current state and the incidents, recoveries and monitoring gaps of the last 24 hours. |
+| **Briefing** | Summarizes the current state and the incidents, recoveries and monitoring gaps of the last 24 hours. It opens once a day and collapses to one line. |
 | **Alerts** | Shows status in the macOS menu bar and notifies you of failures and recoveries. |
 | **Compare and test** | Compares timing and field changes between two records of a route, and sends saved GET requests on demand. |
 
@@ -78,11 +78,21 @@ sh run.sh --build
 2. Add a route with **관측 대상 추가** and run **지금 관측** (check now) once.
 3. Choose an interval and turn on **자동 관측** (automatic checks).
 
-A new installation can only check MAPI itself, at `http://127.0.0.1:8080` inside the container. To allow other services, add them to `monitor.local` using [monitor.example](monitor.example) as a guide, then run `sh run.sh` again. Keep the generated `.env`: it holds the database password. Back up the database before upgrading. See [Operations (Korean)](OPERATIONS.md).
+A new installation can only check MAPI itself, at `http://127.0.0.1:8080` inside the container. To allow other services, add them to `monitor.local` using [monitor.example](monitor.example) as a guide, then run `sh run.sh` again. Keep the generated `.env`: it holds the database password.
 
 Stop with `docker compose -p mapi-v2 stop` and resume with `docker compose -p mapi-v2 start`. To explore with sample data instead, run `./gradlew demo` and open port 18083.
 
 The optional macOS menu app reads saved results from the local server. Build it with `sh macos/build.sh`. See the [app guide (Korean)](macos/README.md).
+
+### Upgrading
+
+`main` adds automatic rechecks, incident history and the morning briefing on top of [v2.1.0](RELEASE.md). The server still reports 2.1.0 and the menu app reports 1.10.
+
+1. [Back up the database (Korean)](OPERATIONS.md#백업과-복원-연습).
+2. Pull the new code in the original install folder and run `sh run.sh --build`. The server updates the database structure at startup and builds past incidents from existing records.
+3. If you use the menu app, [rebuild and replace it (Korean)](macos/README.md). An older app may alert on errors that are still being rechecked.
+
+To go back, restore the database backup together with the older server.
 
 ## Limits
 
@@ -92,4 +102,4 @@ The optional macOS menu app reads saved results from the local server. Build it 
 
 ## License
 
-MAPI's original source code is available under the [MIT License](LICENSE). The logo, icons and screenshots are excluded. Third-party components keep their own licenses. See the [file inventory](THIRD_PARTY.md) and [release notes](RELEASE.md).
+MAPI's original source code is available under the [MIT License](LICENSE). The logo, icons and screenshots are excluded. Third-party components keep their own licenses. See the [file inventory](THIRD_PARTY.md) and [v2.1.0 release notes](RELEASE.md).
