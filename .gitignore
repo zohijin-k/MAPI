@@ -59,20 +59,15 @@ frontend/dist/
 !/docs/architecture.svg
 !/docs/screenshots/
 /docs/screenshots/*
-!/docs/screenshots/api-register.webp
-!/docs/screenshots/desktop-targets.webp
-!/docs/screenshots/mobile-register.webp
-!/docs/screenshots/mobile-targets.webp
-!/docs/screenshots/mobile-test.webp
+!/docs/screenshots/api-test.png
+!/docs/screenshots/compare.png
 !/docs/screenshots/macos-menu.png
-!/docs/screenshots/macos-alerts.png
 !/docs/screenshots/monitor-briefing.png
 !/docs/screenshots/monitor-live.png
+!/docs/screenshots/projects.png
+!/docs/screenshots/recheck-ok.png
+!/docs/screenshots/recheck-wait.png
 !/docs/screenshots/signal-guide.png
-!/docs/screenshots/source-check.png
-!/docs/screenshots/source-results.png
-!/docs/screenshots/night-test.webp
-!/docs/screenshots/settings.webp
 
 # Local recovery files and database exports
 *.save

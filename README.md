@@ -6,7 +6,7 @@
 
 [![지금 모든 자동 점검이 정상이고, 지난 24시간의 장애 5건과 점검기 자동 복구 1건, 점검 공백 1시간을 요약한 모니터 첫 화면](docs/screenshots/monitor-briefing.png)](docs/screenshots/monitor-briefing.png)
 
-<sub>예시 데이터로 실행한 화면입니다.</sub>
+<sub>이 문서의 화면은 모두 예시 데이터로 실행한 것입니다.</sub>
 
 웹페이지가 열려도 데이터를 불러오는 API가 느리거나 응답 형식이 달라지면 화면이 비어 보일 수 있습니다. MAPI(Map Your API)는 웹과 API를 따로 점검하고, 장애의 시작부터 복구까지를 기록하려고 만든 개인 프로젝트입니다. AI 코딩 도구를 활용했습니다.
 
@@ -36,7 +36,40 @@
 | **Beacon** | HTTP 200이지만 본문이 올바른 HTML이 아닙니다. 상태 코드만 보면 놓치는 장애입니다. |
 | **Harbor** | 정상 응답이지만 620 ms로 웹 목표인 500 ms를 넘었습니다. |
 
-신호등을 누르면 해당 기록과 다음에 할 일이 나옵니다. [판정 기준](docs/MONITORING_POLICY.md#모니터-신호등)
+신호등을 누르면 해당 기록과 다음에 할 일이 나옵니다. [앱 안의 신호등 안내](docs/screenshots/signal-guide.png) · [판정 기준](docs/MONITORING_POLICY.md#모니터-신호등)
+
+## 잠깐 끊긴 것인지 확인하기
+
+시간 초과가 나면 바로 알리지 않고 한 번 더 확인합니다. 직접 누를 필요는 없습니다.
+
+| ① 첫 실패 | ② 재확인 뒤 |
+| :---: | :---: |
+| [![Harbor의 시간 초과 뒤 MAPI가 곧 다시 확인할 예정이라고 안내하는 화면](docs/screenshots/recheck-wait.png)](docs/screenshots/recheck-wait.png) | [![재확인에서 174 ms로 정상 응답해 잠깐 끊겼다가 돌아왔다고 안내하는 화면](docs/screenshots/recheck-ok.png)](docs/screenshots/recheck-ok.png) |
+
+다시 확인해도 실패하면 그때 장애로 알립니다. HTTP 503처럼 서버가 직접 돌려준 오류는 이 재확인을 기다리지 않습니다.
+
+## 맥 메뉴에서 보기
+
+브라우저를 닫아도 메뉴 막대에서 상태를 볼 수 있습니다. 빨간 점 옆 숫자는 실패한 경로 수입니다.
+
+[![모두 정상일 때는 초록 점, Atlas 실패와 Harbor 지연이 있을 때는 빨간 점과 숫자 1을 표시하는 맥 메뉴](docs/screenshots/macos-menu.png)](docs/screenshots/macos-menu.png)
+
+<details>
+<summary>프로젝트 관리, API 테스트, 응답 비교 화면</summary>
+
+**프로젝트 관리** · 프로젝트마다 점검할 경로와 자동 관측을 설정합니다.
+
+[![프로젝트 4개와 관측 대상 8개를 보여 주는 관리 화면](docs/screenshots/projects.png)](docs/screenshots/projects.png)
+
+**API 테스트** · 저장한 GET 요청을 보내고 응답을 확인합니다. 응답 원문은 저장하지 않습니다.
+
+[![기상 관측 예시 API에 요청해 200 응답을 받은 화면](docs/screenshots/api-test.png)](docs/screenshots/api-test.png)
+
+**응답 비교** · 상태 코드가 같아도 필드가 추가되거나 타입이 바뀐 것을 찾아냅니다.
+
+[![두 응답에서 습도 필드 추가, 기온 타입 변경, 풍속 필드 누락을 찾은 화면](docs/screenshots/compare.png)](docs/screenshots/compare.png)
+
+</details>
 
 ## 설계에서 지킨 것
 

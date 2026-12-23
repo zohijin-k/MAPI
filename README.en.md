@@ -6,7 +6,7 @@
 
 [![Monitor home: every automatic check is passing now. The last 24 hours had five incidents, one automatic probe repair and a one-hour gap in monitoring.](docs/screenshots/monitor-briefing.png)](docs/screenshots/monitor-briefing.png)
 
-<sub>Captured with synthetic data. The interface is in Korean.</sub>
+<sub>All screens here use synthetic data. The interface is in Korean.</sub>
 
 A page can return 200 while its data API times out or changes shape. MAPI checks the website and its APIs separately and records each incident from the first failure to recovery. It is a personal project, built with the help of AI coding tools.
 
@@ -37,6 +37,33 @@ Each request is judged on three things: HTTP status, response time and body.
 | **Harbor** | Passed, but took 620 ms against a 500 ms target for web pages. |
 
 Select a signal to see the record and the suggested next step.
+
+## Checking whether it was only a blip
+
+After a timeout, MAPI checks once more before alerting. No click is needed.
+
+| 1. First failure | 2. After the recheck |
+| :---: | :---: |
+| [![Harbor timed out and MAPI says it will check again shortly](docs/screenshots/recheck-wait.png)](docs/screenshots/recheck-wait.png) | [![The recheck passed in 174 ms and MAPI reports a brief interruption](docs/screenshots/recheck-ok.png)](docs/screenshots/recheck-ok.png) |
+
+If the recheck also fails, you get an alert. Errors the server returned itself, such as HTTP 503, do not wait for this recheck.
+
+## In the macOS menu bar
+
+The menu app shows status while the browser is closed. The number beside the red dot counts failed routes.
+
+[![A green dot when everything passes, and a red dot with the number 1 when Atlas fails and Harbor is slow](docs/screenshots/macos-menu.png)](docs/screenshots/macos-menu.png)
+
+<details>
+<summary>Projects, API test and response comparison</summary>
+
+[![Four projects with eight monitored routes](docs/screenshots/projects.png)](docs/screenshots/projects.png)
+
+[![A sample weather API returning 200](docs/screenshots/api-test.png)](docs/screenshots/api-test.png)
+
+[![A comparison that found an added field, a type change and a missing field](docs/screenshots/compare.png)](docs/screenshots/compare.png)
+
+</details>
 
 ## Design choices
 
