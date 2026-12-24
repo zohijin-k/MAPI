@@ -15,8 +15,8 @@ A page can return 200 while its data API times out or changes shape. MAPI checks
 | Feature | Description |
 | --- | --- |
 | **Checks** | Requests web pages, health APIs and public JSON on a schedule set per route. |
-| **Rechecks** | Checks a new connection error or timeout once more after 30 seconds. If the route is back, the failure is recorded as momentary and no alert is sent. |
-| **Likely cause** | Compares the error type and whether other projects failed at the same time to narrow down the cause. |
+| **Rechecks** | Checks a new connection error or timeout again after 30 seconds. If the route is back, the failure is recorded as momentary and no alert is sent. If it still fails, MAPI checks again after 2 more minutes and then 5 more. |
+| **Likely cause** | Compares the error type and whether other projects failed at the same time to narrow down the cause. Connection failures from just as the Mac fell asleep or woke up are attributed to sleep. |
 | **Incident history** | Stores the start, end, likely cause, rechecks and repairs of each incident in the database. |
 | **Briefing** | Summarizes the current state and the incidents, recoveries and monitoring gaps of the last 24 hours. It opens once a day and collapses to one line. When an optional local probe gets an error response from an outside provider, the briefing names it at the top as a provider outage that needs no action from you. |
 | **Alerts** | Shows status in the macOS menu bar and notifies you of failures and recoveries. |
@@ -60,7 +60,7 @@ After a timeout, MAPI checks once more before alerting. No click is needed.
 | :---: | :---: |
 | [![Harbor timed out and MAPI says it will check again shortly](docs/screenshots/recheck-wait.png)](docs/screenshots/recheck-wait.png) | [![The recheck passed in 174 ms and MAPI reports a brief interruption](docs/screenshots/recheck-ok.png)](docs/screenshots/recheck-ok.png) |
 
-If the recheck also fails, you get an alert. Errors the server returned itself, such as HTTP 503, do not wait for this recheck.
+If the recheck also fails, you get an alert. MAPI then checks twice more, after 2 minutes and after another 5, so a recovery in that time closes the incident without waiting for the next scheduled check. Short intervals or a low remaining quota can reduce the number of rechecks. Errors the server returned itself, such as HTTP 503, do not wait for this recheck.
 
 ## In the macOS menu bar
 
@@ -83,7 +83,7 @@ The menu app shows status while the browser is closed. Green means everything pa
 
 - **Unknown is never shown as healthy.** Time when the Mac was asleep appears as a gap. If the server stops mid-request, the result stays unknown and the request is not resent right away, because the other side may already have received it.
 - **Recoveries are credited honestly.** A retry that succeeds is not a repair. Only an action MAPI took and then verified counts as repaired by MAPI. Everything else is listed as recovered without MAPI, including problems you fixed yourself.
-- **Checks stay light.** Only approved public GET routes are called, with daily limits per route and per address. A recheck runs at most once per interval, and only if enough quota remains for scheduled checks.
+- **Checks stay light.** Only approved public GET routes are called, with daily limits per route and per address. Rechecks run only if enough quota remains for scheduled checks. Each interval allows at most one for a slow response and three for a new connection error or timeout.
 - **Automatic repair is narrow.** It covers restarting optional local probes and refreshing their stale results. It is off by default. MAPI does not restart deployed services or databases.
 
 ## Verification
@@ -138,7 +138,7 @@ You get a macOS notification if no backup has succeeded for more than two days. 
 
 ### Upgrading
 
-The current version is [v2.2.0](RELEASE.md), with menu app 1.10. Upgrading from v2.1.0 adds automatic rechecks, incident history, the morning briefing and daily database backups.
+The current version is [v2.2.0](RELEASE.md), with menu app 1.10. Upgrading from v2.1.0 adds automatic rechecks, incident history, the morning briefing and daily database backups. Up to three rechecks and the sleep-related cause were added to `main` after v2.2.0.
 
 1. [Back up the database (Korean)](OPERATIONS.md#백업과-복원-연습).
 2. Pull the new code in the original install folder and run `sh run.sh --build`. The server updates the database structure at startup and builds past incidents from existing records.
