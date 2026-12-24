@@ -17,7 +17,7 @@ import { Briefing } from "./monitor/Briefing";
 import { Diagnosis } from "./monitor/Diagnosis";
 import { Overview } from "./monitor/Overview";
 import { categories, stale, policyFor, verdict } from "./monitor/guidance";
-import { agencyDown, faultText } from "./monitor/outage";
+import { agencyDown, faultText, handsOff } from "./monitor/outage";
 import type { Data, Endpoint, Entry } from "./monitor/types";
 import {
   Dot,
@@ -351,7 +351,7 @@ function lastResult(d: Data, { s, e }: ReturnType<typeof targets>[number]) {
   if (!e.latest || !goal) return { state: "미확인", text: "기록 없음" };
   const state = stale(e, s) ? "미확인" : verdict(e.latest, goal);
   return {
-    state,
+    state: handsOff(d, s, e) ? "주의" : state,
     text:
       (agencyDown(d, s, e) ? "기관 장애" : state) + " · " + time(e.latest.at),
   };
@@ -577,7 +577,9 @@ function ProjectList({
     const checks = targets(entries);
     const states = new Set(
       entries.flatMap((s) =>
-        s.endpoints.length ? s.endpoints.map((e) => state(s, e)) : [state(s)],
+        s.endpoints.length
+          ? s.endpoints.map((e) => state(d, s, e))
+          : [state(d, s)],
       ),
     );
     return { entries, checks, states };
@@ -643,7 +645,7 @@ function ProjectList({
               const label =
                 states.size === 1 &&
                 (states.has("보관") || states.has("일시중지"))
-                  ? state(first)
+                  ? state(d, first)
                   : null;
               return (
                 <a
@@ -1284,14 +1286,14 @@ function Target({
       <div className="targetTitle">
         <h3>{title}</h3>
         {multi && <small>{s.project.environment}</small>}
-        <Dot text={state(s, e)} />
+        <Dot text={state(d, s, e)} />
       </div>
       <code>
         {s.project.origin}
         {e.path}
       </code>
       {r?.failure && (
-        <p className="opError">
+        <p className="opError" data-waived={handsOff(d, s, e)}>
           {faultText(d, s, e) ??
             (r.failure === "HTTP_ERROR" && r.status ? r.status + " · " : "") +
               (errors[r.failure] || r.failure)}

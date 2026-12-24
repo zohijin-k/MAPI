@@ -32,7 +32,7 @@ Each request is judged on three things: HTTP status, response time and body.
 
 ### What each signal means
 
-From top to bottom the lights show **HTTP status**, **response time** and **body**. Green passed, yellow needs attention, red failed, and an unlit one could not be checked. In the screen above, Atlas has an HTTP error, Beacon a bad body and Harbor a slow response.
+From top to bottom the lights show **HTTP status**, **response time** and **body**. Green passed, yellow is worth watching, red is a failure that needs you, and an unlit one could not be checked. In the screen above, Atlas has an HTTP error, Beacon a bad body and Harbor a slow response.
 
 | Signal | Label and example | Meaning | What to do |
 | :---: | --- | --- | --- |
@@ -48,7 +48,7 @@ From top to bottom the lights show **HTTP status**, **response time** and **body
 
 - **Targets:** 500 ms for web pages and public JSON, and 1,000 ms for health and JSON APIs.
 - **Body check:** Web pages must return non-empty HTML and APIs valid JSON. A health API must also report `up`, `ok` or `healthy` as its `status`.
-- **자동 재확인 대기** (recheck pending) means MAPI will check again shortly, so just wait. **재확인 대기** means a manual check passed and the next automatic one has to confirm it.
+- **자동 재확인 대기** (recheck pending) and **기관 장애** (provider outage) keep a failed light yellow. MAPI is still checking, or the provider has to fix it, so just wait. The light turns red if the rechecks run out and the route still fails. **재확인 대기** means a manual check passed and the next automatic one has to confirm it.
 
 Select a signal to see its record and advice for that case. A project with several routes shows the one that needs the most attention.
 
@@ -64,7 +64,7 @@ If the recheck also fails, you get an alert. MAPI then checks twice more, after 
 
 ## In the macOS menu bar
 
-The menu app shows status while the browser is closed. Green means everything passed, yellow means something needs a look, such as a slow or unknown route, and red means a failure. Open the menu to see what failed. Gray means loading, no connection to the MAPI server, paused or no automatic checks.
+The menu app shows status while the browser is closed. Green means everything passed, yellow means a slow or unknown route, a failure MAPI is still rechecking or a provider outage, and red means a failure that needs you. Open the menu to see what failed. Gray means loading, no connection to the MAPI server, paused or no automatic checks.
 
 [![A green dot when everything passes, and a red dot when Atlas fails and Harbor is slow](docs/screenshots/macos-menu.png)](docs/screenshots/macos-menu.png)
 

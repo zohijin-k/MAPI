@@ -251,8 +251,15 @@ try {
   settle();
   Object.assign(endpoint(2).latest, { failure: "TIMEOUT", status: null });
   endpoint(2).failureCheckPending = true;
-  await show("warn", "경로 1개는 결과를 기다리고");
+  await show("warn", "MAPI가 경로 1개를 다시 확인하고 있어요");
   endpoint(2).failureCheckPending = false;
+  // The second and third rechecks are still MAPI's work.
+  endpoint(2).failureRecheckAt = at(-2);
+  await show("warn", "MAPI가 경로 1개를 다시 확인하고 있어요");
+  endpoint(3).latest.failure = "TIMEOUT";
+  await show("bad", "경로 1개 확인이 필요해요");
+  endpoint(3).latest.failure = null;
+  delete endpoint(2).failureRecheckAt;
   await show("bad", "경로 1개 확인이 필요해요");
   assert.doesNotMatch(await box.innerText(), /조치할 항목이 없|항목은 없/);
   settle();
@@ -277,6 +284,17 @@ try {
   await box.getByText(/기관 장애가 아니에요/).waitFor();
   endpoint(2).latest.failure = "TIMEOUT";
   await show("bad", "경로 2개 확인이 필요해요");
+  // While the companion behind a path restarts, the path is not a person's job.
+  settle();
+  data.sourceFaults = {};
+  endpoint(1).latest.failure = "NETWORK_ERROR";
+  const report = page.locator(".reportToggle");
+  data.watches = [{ name: "stepnav", state: "RESTARTING", at: 0, events: [] }];
+  await show("warn", "MAPI가 경로 1개를 다시 확인하고 있어요");
+  assert.equal(await report.getAttribute("data-alert"), "checking");
+  data.watches[0].state = "FAILED";
+  await show("bad", "경로 1개와 StepNav 점검기 확인이 필요해요");
+  assert.equal(await report.getAttribute("data-alert"), "true");
   // An error answered by the provider is named at the top, not left to the user.
   settle();
   endpoint(1).latest.failure = "UNHEALTHY";

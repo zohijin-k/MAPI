@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { Data, Entry, Endpoint, Run } from "./types";
 import { advice, checkPolicy, categories, stale, verdict } from "./guidance";
 import { isSource, SourceRecovery } from "./SourceRecovery";
-import { AGENCY, explain, fault } from "./outage";
+import { AGENCY, explain, fault, handsOff } from "./outage";
 import { plan, execute } from "./Diagnosis";
 import { request, time, useData } from "../model";
 
@@ -47,7 +47,7 @@ export function NextStep({ d, s, e, record, reload }: Props) {
         </aside>
       );
     return (
-      <aside className="guide" data-result={state}>
+      <aside className="guide" data-result={handsOff(d, s, e) ? "주의" : state}>
         <strong>
           {state === "정상"
             ? "이후 정상 응답이 확인됐습니다"
@@ -174,7 +174,11 @@ export function NextStep({ d, s, e, record, reload }: Props) {
     }
   }
   return (
-    <aside className="guide" data-result={state} aria-label="다음 조치">
+    <aside
+      className="guide"
+      data-result={handsOff(d, s, e) ? "주의" : state}
+      aria-label="다음 조치"
+    >
       <strong>{step.title}</strong>
       <p>{step.action}</p>
       {recent.length > 0 && (

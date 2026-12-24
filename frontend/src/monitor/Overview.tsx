@@ -14,6 +14,7 @@ import { Icon, RecordPager } from "../Records";
 import "./overview.css";
 
 import { categories } from "./guidance";
+import { agencyDown, handsOff } from "./outage";
 import { SignalGuide } from "./SignalGuide";
 import { NextStep } from "./NextStep";
 
@@ -27,11 +28,16 @@ const priority = {
   정상: 3,
   일시중지: 4,
 } as const;
-function evaluate(check: Check, category: (typeof categories)[number]) {
+function evaluate(
+  d: Data,
+  check: Check,
+  category: (typeof categories)[number],
+) {
   const { goal } = category;
   const { s, e, stale } = check,
     run = e.latest;
   let status: keyof typeof priority;
+  const waived = handsOff(d, s, e);
   if (s.state === "PAUSED") status = "일시중지";
   else if (!run || run.runState === "UNKNOWN" || stale) status = "미확인";
   else if (
@@ -40,11 +46,12 @@ function evaluate(check: Check, category: (typeof categories)[number]) {
     (!run.failure && run.complete === false)
   )
     status = "주의";
-  else if (run.failure) status = "실패";
+  else if (run.failure) status = waived ? "주의" : "실패";
   else if (run.ms > goal) status = "지연";
   else status = "정상";
   const since = status === "실패" ? Date.parse(e.failureSince ?? run!.at) : 0;
-  return { ...check, status, since, category } as const;
+  const agency = agencyDown(d, s, e);
+  return { ...check, status, since, category, waived, agency } as const;
 }
 type Reading = ReturnType<typeof evaluate>;
 function compare(a: Reading, b: Reading) {
@@ -55,12 +62,12 @@ function compare(a: Reading, b: Reading) {
     a.e.id - b.e.id
   );
 }
-function sections(checks: Check[]) {
+function sections(d: Data, checks: Check[]) {
   return categories
     .map((category) => {
       const sorted = checks
         .filter(({ e }) => e.kind === category.kind)
-        .map((check) => evaluate(check, category))
+        .map((check) => evaluate(d, check, category))
         .sort(compare);
       // Retain the highest priority path per project within this category.
       const projects = new Map<number, Reading>();
@@ -80,7 +87,7 @@ const off: Lamp = { tone: "off", value: "—" };
 
 // Keep the HTTP response, elapsed time and body verdict independent.
 // A fast error response is measurable, but its body was not validated.
-function signals({ e, status, category: { goal } }: Reading) {
+function signals({ e, status, category: { goal }, waived, agency }: Reading) {
   const r = e.latest;
   if (!r || status === "일시중지" || status === "미확인")
     return { http: off, latency: off, body: off, label: status };
@@ -131,7 +138,18 @@ function signals({ e, status, category: { goal } }: Reading) {
     )
       label = "재확인 정상";
   }
-  if (e.failureCheckPending) label = "자동 재확인 대기";
+  if (waived) {
+    label = agency ? "기관 장애" : "자동 재확인 대기";
+    // Keep the measured values. Only the colour says who has to act.
+    const calm = (lamp: Lamp): Lamp =>
+      lamp.tone === "bad" ? { ...lamp, tone: "warn" } : lamp;
+    return {
+      http: calm(http),
+      latency: calm(latency),
+      body: calm(body),
+      label,
+    };
+  }
   return { http, latency, body, label };
 }
 function duration(lamp: Lamp) {
@@ -263,7 +281,8 @@ function ReadingDialog({
     el.showModal();
     el.focus({ preventScroll: true });
   }, []);
-  const { s, e, summary, status, stale } = reading;
+  const { s, e, summary, status, stale, waived } = reading;
+  const failed = status === "실패" || waived;
   const kind = reading.category;
   const { http, latency, body } = signals(reading);
   const dismiss = usePanelMotion(ref, () => ref.current?.close(), e.id);
@@ -313,7 +332,7 @@ function ReadingDialog({
       ) : (
         <NextStep key={e.id} d={d} s={s} e={e} reload={reload} />
       )}
-      {(stale || status === "실패" || loadAlert) && <p>{summary}</p>}
+      {(stale || failed || loadAlert) && <p>{summary}</p>}
       <dl className="checkFacts">
         <div data-tone={http.tone}>
           <dt>HTTP 상태</dt>
@@ -336,9 +355,7 @@ function ReadingDialog({
           </dd>
         </div>
       </dl>
-      {status === "실패" && e.failureSince && (
-        <p>실패 시작 {time(e.failureSince)}</p>
-      )}
+      {failed && e.failureSince && <p>실패 시작 {time(e.failureSince)}</p>}
       <div className="opActions">
         <a className="button" href={"#service/" + s.id}>
           프로젝트 상세
@@ -363,7 +380,7 @@ export function Overview({
   loadAlert: ReactNode;
   changes: ReactNode;
 }) {
-  const groups = sections(checks);
+  const groups = sections(d, checks);
   const [choice, choose] = useViewState(
     "board:group",
     () =>
@@ -553,7 +570,7 @@ export function Overview({
         <ReadingDialog
           d={d}
           reload={reload}
-          reading={evaluate(selected, selectedCategory)}
+          reading={evaluate(d, selected, selectedCategory)}
           loadAlert={loadAlert}
           close={() => {
             select(undefined);

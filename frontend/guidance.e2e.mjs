@@ -181,6 +181,17 @@ try {
   e.latest = { ...run(10, 8000), failure: "TIMEOUT", status: null };
   e.failureCheckPending = true;
   await show(/곧 다시 확인할 예정/);
+  // Red means that a person has to act. A booked recheck stays yellow.
+  async function light(state) {
+    const tile = page.locator("button.traffic").first();
+    assert.equal(await tile.getAttribute("data-state"), state);
+    assert.equal(
+      (await tile.locator('[data-tone="bad"]').count()) > 0,
+      state === "실패",
+    );
+    assert.equal(await guide.getAttribute("data-result"), state);
+  }
+  await light("주의");
   e.failureCheckPending = false;
   e.recheckedFromFailure = "TIMEOUT";
   e.latest = run(11, 111);
@@ -190,8 +201,11 @@ try {
   e.failureRecheckAt = stamp(3);
   await show(/다시 확인해도 실패했어요/);
   await guide.getByText(/이후 자동으로 한 번 더 확인해요/).waitFor();
+  await light("주의");
+  await modal.screenshot({ path: dir + "/rechecking.png" });
   delete e.failureRecheckAt;
   await show(/다시 확인해도 실패했어요/, true);
+  await light("실패");
   delete e.recheckedFromFailure;
   delete e.failureCheckPending;
   assert.deepEqual(diagnoses, []);
@@ -431,9 +445,11 @@ try {
   data.sourceFaults = { [agency]: "HTTP" };
   await show(/기관 장애로 보여요/, true);
   await guide.getByText(/시간을 두고 한 번 확인하세요/).waitFor();
+  await light("주의");
   await modal.screenshot({ path: dir + "/agency.png" });
   data.sourceFaults = { [agency]: "CONFIG" };
   await show(/EAAI 폴더와 \.env/, true);
+  await light("실패");
   eaai.automatic = true;
   eaai.project.origin = data.routes[0].origin = origins[0];
   data.services = sources;

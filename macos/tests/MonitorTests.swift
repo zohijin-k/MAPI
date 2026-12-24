@@ -182,6 +182,33 @@ struct MonitorTests {
         precondition(autoSignal == .attention && autoMenu.items.first?.title == "자동 재확인 대기")
         precondition(actions(autoMenu) == standard)
         precondition(app.makeMenu(dashboard, checking + sample(), .authorized, false).2 == .failed)
+        // Red is reserved for a person. Every booked recheck stays yellow, not only the first.
+        let first = sample("TIMEOUT", rechecking: true)
+        let (firstLabel, firstMenu, firstSignal) = app.makeMenu(dashboard, first, .authorized, false)
+        precondition(firstSignal == .attention && firstLabel == "MAPI" && actions(firstMenu) == standard)
+        precondition(firstMenu.items.first?.title == "자동 재확인 대기")
+        func local(_ failure: String, recheck: String? = nil, fault: String? = nil, watch: String? = nil) -> [Reading] {
+            let origin = "http://127.0.0.1:18701"
+            let project = Dashboard.Project(name: "Local", environment: "Local", origin: origin)
+            let route = Dashboard.Route(environment: "Local", origin: origin, path: "/api/health", kind: "HEALTH", automatic: true)
+            var endpoint = Dashboard.Endpoint(id: 8, minutes: 60, kind: "HEALTH", path: "/api/health", verified: true,
+                                              latest: sample(failure)[0].endpoint.latest, failureSince: start)
+            endpoint.failureRecheckAt = recheck
+            let entry = Dashboard.Service(project: project, state: "ACTIVE", automatic: true, endpoints: [endpoint])
+            return Dashboard(paused: false, services: [entry], routes: [route], sourceFaults: fault.map { [origin: $0] },
+                             watches: watch.map { [.init(name: "stepnav", state: $0)] }).readings(at: now)
+        }
+        func light(_ readings: [Reading]) -> StatusSignal { MenuStatus(dashboard, readings, starting: false).signal }
+        let later = local("TIMEOUT", recheck: recovered)
+        var alerts = Incidents()
+        precondition(light(later) == .attention && alerts.update(later).count == 1)
+        precondition(light(local("TIMEOUT")) == .failed && light(later + sample()) == .failed)
+        for state in ["SUSPECT", "RESTARTING"] { precondition(light(local("NETWORK_ERROR", watch: state)) == .attention) }
+        for state in ["OK", "FAILED", "COOLDOWN"] { precondition(light(local("NETWORK_ERROR", watch: state)) == .failed) }
+        let agency = MenuStatus(dashboard, local("UNHEALTHY", fault: "HTTP"), starting: false)
+        precondition(agency.signal == .attention && agency.title == "기관 장애")
+        precondition(light(local("UNHEALTHY", fault: "CONFIG")) == .failed && light(local("TIMEOUT", fault: "HTTP")) == .failed)
+        print("PASS red only when a person is needed")
         let warning = app.makeMenu(dashboard, slow, .authorized, false).1
         precondition(actions(warning) == ["주의 항목 확인"] + standard)
         precondition(warning.items.first?.toolTip?.contains("지연") == true)

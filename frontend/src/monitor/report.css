@@ -6,6 +6,10 @@
 .probeHealth [data-alert="true"] {
   color: var(--error);
 }
+.ops .opHead .boardControl .reportToggle[data-alert="checking"],
+.probeHealth [data-alert="checking"] {
+  color: var(--amber);
+}
 .reportToggle span {
   background: currentColor;
   border-radius: 50%;
@@ -48,6 +52,10 @@
 .reportAlert {
   background: var(--error-bg);
   color: var(--error);
+}
+.reportAlert[data-urgent="false"] {
+  background: var(--amber-bg);
+  color: var(--amber);
 }
 .probeHealth h3 {
   margin-top: 0;

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { explain } from "../model";
 import type { Data, Endpoint, Entry, Run } from "./types";
 import { stale } from "./guidance";
+import { handsOff } from "./outage";
 
 export const kinds: Record<string, string> = {
   WEB: "배포 접근 상태",
@@ -57,10 +58,10 @@ export function result(r: Run | null) {
   if (r.failure) return r.failure === "BODY_TOO_LARGE" ? "주의" : "실패";
   return r.changed || r.scopeChanged || r.attempts > 1 ? "주의" : "정상";
 }
-export function state(s: Entry, e?: Endpoint) {
+export function state(d: Data, s: Entry, e?: Endpoint) {
   if (s.state !== "ACTIVE") return s.state === "ARCHIVED" ? "보관" : "일시중지";
   if (!e) return "미확인";
-  if (e.latest?.failure) return result(e.latest);
+  if (e.latest?.failure) return handsOff(d, s, e) ? "주의" : result(e.latest);
   if (e.latest?.runState === "UNKNOWN") return "미확인";
   return e.awaitingAutomatic || stale(e, s) ? "주의" : result(e.latest);
 }
