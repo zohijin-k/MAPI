@@ -30,6 +30,7 @@ class IncidentTests {
     private long endpoint;
     private String origin;
     private volatile int status;
+    private volatile Runnable during;
     private final AtomicInteger hits=new AtomicInteger();
 
     @BeforeAll
@@ -39,6 +40,7 @@ class IncidentTests {
         server.createContext("/",exchange -> {
             try (exchange) {
                 hits.incrementAndGet();
+                during.run();
                 if (status==598) return; // interrupted transport
                 var body="{\"status\":\"ok\"}".getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type","application/json");
@@ -66,9 +68,10 @@ class IncidentTests {
 
     @BeforeEach
     void seed() throws Exception {
-        db.update("truncate monitored_service, monitored_endpoint, observation, incident, probe_event");
+        db.update("truncate monitored_service, monitored_endpoint, observation, incident, probe_event, host_sleep");
         db.update("delete from provider_budget where provider like 'ops:%'");
         status=200;
+        during=() -> {};
         long service=http.request("monitor/services","""
                 {"environment":"Local","origin":"%s","name":"상태","description":"","project":"","category":"테스트"}
                 """.formatted(origin),201).asLong();
@@ -393,6 +396,79 @@ class IncidentTests {
         var steps=http.get("monitor/incidents/"+stopped,200).get("steps");
         assertThat(steps.at("/0/type").asString()).isEqualTo("PROBE_WATCH");
         assertThat(steps.at("/0/result").asString()).isEqualTo("RECOVERED");
+    }
+
+    private void slept(int from, int to) {
+        db.update("insert into host_sleep values(now()-?*interval '1 second',now()-?*interval '1 second')",from,to);
+    }
+
+    @Test
+    void failuresAroundSleepAreNotBlamedOnTheTarget() throws Exception {
+        // Stopped from 100 to 90 minutes ago. The margins are a minute before and 30 seconds after.
+        slept(6000,5400);
+        long falling=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,100,1);
+        long peer=past("B","Production","https://b.example.org","WEB","NETWORK_ERROR",null,100,1);
+        long waking=past("C","Production","https://c.example.org","WEB","NETWORK_ERROR",null,90,1);
+        long before=past("D","Production","https://d.example.org","WEB","TIMEOUT",null,102,1);
+        long after=past("E","Production","https://e.example.org","WEB","NETWORK_ERROR",null,80,1);
+        long answered=past("F","Production","https://f.example.org","WEB","HTTP_ERROR",500,100,1);
+        long local=past("G","Local","http://127.0.0.1:18702","HEALTH","NETWORK_ERROR",null,100,1);
+        incidents.reconcile();
+        for (long id : List.of(falling,peer,waking)) assertThat(cause(id)).isEqualTo("HOST_SLEEP");
+        assertThat(cause(before)).isEqualTo("SHARED_NETWORK");
+        assertThat(cause(after)).isEqualTo("TARGET_UNREACHABLE");
+        assertThat(cause(answered)).isEqualTo("SERVER_ERROR");
+        assertThat(cause(local)).isEqualTo("LOCAL_RUNTIME");
+    }
+
+    @Test
+    void briefingNamesSleepOnlyWhenItExplainsEveryMember() throws Exception {
+        slept(6000,5400);
+        past("A","Production","https://a.example.org","WEB","TIMEOUT",null,100,1);
+        past("B","Production","https://b.example.org","WEB","NETWORK_ERROR",null,99,1);
+        incidents.reconcile();
+        assertThat(http.get("monitor/briefing",200).at("/events/0/cause").asString()).isEqualTo("HOST_SLEEP");
+        past("C","Production","https://c.example.org","WEB","TIMEOUT",null,103,1);
+        incidents.reconcile();
+        var events=http.get("monitor/briefing",200).get("events");
+        assertThat(events.size()).isOne();
+        assertThat(events.at("/0/cause").asString()).isEqualTo("SHARED_NETWORK");
+    }
+
+    @Test
+    void lateHeartbeatExplainsFailuresAlreadySaved() {
+        long id=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,60,1);
+        incidents.reconcile();
+        assertThat(cause(id)).isEqualTo("TARGET_SLOW");
+        var watch=new SleepWatch(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),incidents);
+        var failed=db.queryForObject("select opened_at from incident where id=?",java.sql.Timestamp.class,id).toInstant();
+        // Ordinary jitter is not a sleep.
+        for (int second : new int[]{0,5,10,24}) watch.beat(failed.plusSeconds(second));
+        assertThat(db.queryForObject("select count(*) from host_sleep",Integer.class)).isZero();
+        watch.beat(failed.plusSeconds(120));
+        assertThat(db.queryForObject("select extract(epoch from ended-began)::int from host_sleep",Integer.class)).isEqualTo(96);
+        assertThat(cause(id)).isEqualTo("HOST_SLEEP");
+        // A failure saved just after waking is explained by the next beat.
+        long late=past("B","Production","https://b.example.org","WEB","NETWORK_ERROR",null,60,1);
+        watch.beat(failed.plusSeconds(125));
+        assertThat(cause(late)).isEqualTo("HOST_SLEEP");
+    }
+
+    @Test
+    void outageThatGoesOnWhileAwakeIsNotSleep() throws Exception {
+        // Only local routes can be requested here, so change the scope before the result is saved.
+        status=598;
+        during=() -> db.update("update monitored_service set environment='Production'");
+        slept(30,1);
+        check(true);
+        assertThat(list().at("/0/cause").asString()).isEqualTo("HOST_SLEEP");
+        db.update("update monitored_service set environment='Local'");
+        for (String past : List.of("host_sleep set began=began-interval '1 hour',ended=ended-interval '1 hour'",
+                "observation set requested_at=requested_at-interval '1 hour'",
+                "incident set opened_at=opened_at-interval '1 hour'")) db.update("update "+past);
+        check(true);
+        assertThat(list().size()).isOne();
+        assertThat(list().at("/0/cause").asString()).isEqualTo("TARGET_UNREACHABLE");
     }
 
     private String cause(long id) { return db.queryForObject("select cause from incident where id=?",String.class,id); }

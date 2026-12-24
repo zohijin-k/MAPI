@@ -74,6 +74,8 @@ FROM api_execution ORDER BY id DESC LIMIT 5;
 
 probe_event는 최근 20건만 남는 점검기 상태 파일을 1분마다 읽어 중복 없이 보존한다. MAPI가 꺼진 동안 20건을 넘겨 밀려난 기록은 복원할 수 없다. HTTP 재시도와 기관 재점검은 observation에 이미 있으므로 따로 복사하지 않는다.
 
+[V10](../src/main/resources/db/migration/V10__host_sleep.sql)은 host_sleep을 추가한다. 서버가 15초 이상 멈춘 구간의 시작과 끝만 저장한다. 컨테이너는 맥의 절전 알림을 받지 못하므로 [5초마다 확인하는 시각](../src/main/java/io/github/zohijink/mapi/monitor/SleepWatch.java)이 건너뛴 만큼을 절전으로 본다. Docker를 일시 정지해도 같은 기록이 남는다. 서버를 껐다 켠 시간과 V10 이전의 절전은 기록하지 않으므로 이전 장애의 추정 원인은 바뀌지 않는다.
+
 ## 프로젝트 삭제와 기록 보존
 
 [V7](../src/main/resources/db/migration/V7__project_removal.sql)에서 monitored_service.state에 DELETED를 추가했다. 프로젝트 전체를 삭제할 때 모든 주소의 automatic을 끄고 소속 경로의 minutes를 0, due를 NULL로 바꾼다. 기존 프로젝트·주소·경로와 observation의 참조는 유지한다. DELETED 주소는 복원 및 편집 대상에서 제외된다. 새로 등록하는 경우에는 별도 ID를 사용하고 같은 환경·주소·경로의 당일 사용 예산을 승계한다.

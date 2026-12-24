@@ -74,8 +74,11 @@ public class Briefing {
         boolean open=group.stream().anyMatch(i -> i.closedAt()==null);
         // Name a repair only when it explains every member.
         var resolutions=group.stream().map(Incidents.Incident::resolution).distinct().toList();
+        // Sleep explains the event only when it explains every member.
+        var cause=group.reversed().stream().map(Incidents.Incident::cause).filter(c -> c!=null && !"HOST_SLEEP".equals(c))
+                .findFirst().orElse(first.cause());
         return new Event(group.reversed().stream().map(Incidents.Incident::name).distinct().toList(),group.size(),
-                first.kind(),first.failure(),first.status(),first.cause(),first.openedAt(),
+                first.kind(),first.failure(),first.status(),cause,first.openedAt(),
                 open ? null : group.stream().map(Incidents.Incident::closedAt).max(Comparator.naturalOrder()).get(),
                 open ? null : resolutions.size()==1 ? resolutions.getFirst() : "MIXED",
                 group.stream().allMatch(Incidents.Incident::momentary),

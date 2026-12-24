@@ -37,25 +37,38 @@ public class Incidents {
                  when s.origin ~ '^http://127[.]0[.]0[.]1:1871[1-5]$' then 'eaai' end
             """;
 
+    // The network goes down up to a minute before the Mac stops, and needs a moment
+    // after waking. One failure while it was awake means that sleep isn't the cause.
+    private static final String SLEPT = """
+            a.scope='EXTERNAL' and not exists (
+                select from observation f where f.endpoint_id=a.endpoint_id and f.automatic
+                  and f.run_state='COMPLETED' and f.failure is not null and f.failure<>'BODY_TOO_LARGE'
+                  and f.id>=a.opened_run and (a.closed_run is null or f.id<a.closed_run)
+                  and not exists (select from host_sleep h
+                    where f.requested_at<h.ended+interval '30 seconds'
+                      and f.requested_at+f.duration_ms*interval '1 millisecond'>h.began-interval '1 minute'))
+            """;
+
     // Checks are staggered, so a shared failure is only visible once the second
     // project fails. Reclassify neighbours opened within five minutes both ways.
     // A project registered again at a new address isn't independent evidence.
     private static final String CLASSIFY = """
             with scoped as (
-                select i.id,i.opened_at,lower(p.name) as name,%s as scope
+                select i.id,i.opened_at,i.endpoint_id,i.opened_run,i.closed_run,lower(p.name) as name,%s as scope
                 from incident i join monitored_endpoint e on e.id=i.endpoint_id
                 join monitored_service s on s.id=e.service_id
                 join monitor_project p on p.id=s.project_id
                 where i.opened_at>=?::timestamptz-interval '10 minutes'
             ), linked as (
-                select a.id,a.scope,coalesce(array_agg(b.id order by b.id) filter (where b.id is not null),'{}') as related
-                from scoped a left join scoped b on b.scope=a.scope and b.name<>a.name
-                  and b.opened_at between a.opened_at-interval '5 minutes' and a.opened_at+interval '5 minutes'
-                where a.opened_at>=?::timestamptz-interval '5 minutes'
-                group by a.id,a.scope
+                select a.id,a.scope,coalesce(%s,false) as slept,
+                  array(select b.id from scoped b where b.scope=a.scope and b.name<>a.name
+                    and b.opened_at between a.opened_at-interval '5 minutes' and a.opened_at+interval '5 minutes'
+                    order by b.id) as related
+                from scoped a where a.opened_at>=?::timestamptz-interval '5 minutes'
             )
             update incident i set related=l.related, cause=case
                 when l.scope='LOCAL' then 'LOCAL_RUNTIME'
+                when l.slept then 'HOST_SLEEP'
                 when l.scope='EXTERNAL' and l.related<>'{}' then 'SHARED_NETWORK'
                 when l.scope='SOURCE' and l.related<>'{}' then 'SHARED_PROBE'
                 when l.scope='SOURCE' then 'SOURCE_STATUS'
@@ -68,8 +81,9 @@ public class Incidents {
                 when i.status in (404,410) or i.status between 300 and 399 then 'ROUTE_CHANGED'
                 when i.status>=500 then 'SERVER_ERROR'
                 else 'UNCLASSIFIED' end
-            from linked l where l.id=i.id and (i.cause is null or i.related<>l.related)
-            """.formatted(SCOPE);
+            from linked l where l.id=i.id
+              and (i.cause is null or i.related<>l.related or (i.cause='HOST_SLEEP')<>l.slept)
+            """.formatted(SCOPE,SLEPT);
 
     // A 502-504 retry only asks again, so it never counts as a repair. A restart
     // counts only for a probe that had stopped answering.
@@ -131,8 +145,19 @@ public class Incidents {
                 insert into incident(endpoint_id,opened_run,opened_at,failure,status) values(?,?,?,?,?)
                 on conflict (endpoint_id) where closed_at is null do nothing
                 """,r.get("endpoint_id"),run,at,r.get("failure"),r.get("status"))==1) {
-            db.update(CLASSIFY,at,at);
+            classify(at);
+        } else {
+            // This failure may show that the outage goes on while the Mac is awake.
+            db.queryForList("select opened_at from incident where endpoint_id=? and closed_at is null and cause='HOST_SLEEP'",
+                    Timestamp.class,r.get("endpoint_id")).forEach(this::classify);
         }
+    }
+
+    /** Explain incidents opened since five minutes before the given time. */
+    void classify(Timestamp at) {
+        // A new failure and a detected sleep may both update the same neighbours.
+        db.queryForList("select pg_advisory_xact_lock(hashtext('incident.classify'))");
+        db.update(CLASSIFY,at,at);
     }
 
     /** Explain incidents migrated from earlier observations. */
@@ -140,8 +165,7 @@ public class Incidents {
     public void reconcile() {
         importProbeEvents();
         if (Boolean.TRUE.equals(db.queryForObject("select exists(select from incident where cause is null)",Boolean.class))) {
-            var start = Timestamp.from(Instant.EPOCH);
-            db.update(CLASSIFY,start,start);
+            classify(Timestamp.from(Instant.EPOCH));
         }
         db.update(SETTLE);
     }

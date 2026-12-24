@@ -238,6 +238,7 @@ function rows(b: Summary, paths: Paths): Row[] {
           ? first + " 외 " + others.length + "곳"
           : e.names.join(", "),
       text:
+        (e.cause === "HOST_SLEEP" && "연결 실패 · 맥 절전 때문으로 추정") ||
         (others.length && shared[e.cause]) ||
         label[e.kind] +
           " " +

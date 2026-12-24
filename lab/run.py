@@ -13,7 +13,7 @@ import uuid
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('case', choices=['before', 'crash', 'race', 'load', 'coverage', 'latency', 'json-latency', 'failure'])
+parser.add_argument('case', choices=['before', 'crash', 'race', 'load', 'coverage', 'latency', 'json-latency', 'failure', 'sleep'])
 parser.add_argument('--jar', type=Path, default=root.parent / 'build/libs/mapi.jar')
 parser.add_argument('--servers', type=int, choices=[1, 2], default=2)
 parser.add_argument('--accelerate-expiry', action='store_true')
@@ -349,6 +349,27 @@ def failure():
     print('failure',args.servers,'rechecked after',round(delay,2),'seconds, due preserved, one momentary incident',flush=True)
 
 
+def sleep():
+    seed()
+    # An external failure saved just before the server stops. No request is sent.
+    sql("""
+        update monitored_service set automatic=false,environment='Production';
+        insert into observation(endpoint_id,requested_at,automatic,failure,duration_ms,bytes_read,complete,
+            attempts,scope_changed) values(1,now(),true,'TIMEOUT',8000,0,false,1,false);
+        insert into incident(endpoint_id,opened_run,opened_at,failure,cause)
+            select endpoint_id,id,requested_at,failure,'TARGET_SLOW' from observation;
+    """)
+    time.sleep(12)
+    assert sql('select count(*) from host_sleep') == '0'
+    dc('pause','a')
+    time.sleep(22)
+    dc('unpause','a')
+    wait_for("select cause from incident",'HOST_SLEEP',15)
+    length = float(sql('select extract(epoch from ended-began) from host_sleep'))
+    assert 20 <= length <= 32 and not hits(), length
+    print('sleep',round(length,1),'seconds recorded, cause TARGET_SLOW -> HOST_SLEEP',flush=True)
+
+
 def coverage():
     seed()
     # Synthetic history only. The allowlist contains no Production routes.
@@ -382,6 +403,8 @@ if __name__ == '__main__':
             json_latency()
         elif args.case == 'failure':
             failure()
+        elif args.case == 'sleep':
+            sleep()
         elif args.case == 'coverage':
             coverage()
         elif args.case == 'race':
