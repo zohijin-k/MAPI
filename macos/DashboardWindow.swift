@@ -40,6 +40,12 @@ final class DashboardWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
     private let spinner = NSProgressIndicator()
     private let panel = NSStackView()
 
+    // AppKit rounds a fractional size differently when it restores the window,
+    // so "기본 크기" could end up a point taller than the window first opened.
+    static func defaultSize(on screen: NSSize) -> NSSize {
+        NSSize(width: min(1240, floor(screen.width * 0.94)), height: min(820, floor(screen.height * 0.89)))
+    }
+
     init(base: URL, startup: ServerStartup? = nil, launchExternal: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
         links = DashboardLinks(base: base)
         self.startup = startup
@@ -50,7 +56,7 @@ final class DashboardWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         webView = WKWebView(frame: .zero, configuration: configuration)
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1240, height: 860)
-        let size = NSSize(width: min(1240, screen.width * 0.94), height: min(820, screen.height * 0.89))
+        let size = Self.defaultSize(on: screen)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)

@@ -32,6 +32,10 @@ struct WindowTests {
                      "https://user@example.org", base.absoluteString + "api/monitor"] {
             precondition(links.action(for: URL(string: href)!, clicked: true) == .reject)
         }
+        // 845 points is a real visible height. The Dock's size changes it.
+        precondition(DashboardWindow.defaultSize(on: NSSize(width: 1470, height: 845)) == NSSize(width: 1240, height: 752))
+        precondition(DashboardWindow.defaultSize(on: NSSize(width: 1025, height: 700)) == NSSize(width: 963, height: 623))
+        precondition(DashboardWindow.defaultSize(on: NSSize(width: 2560, height: 1400)) == NSSize(width: 1240, height: 820))
         let app = MenuApp(port: port)
         let snapshot = try await api.read()
         let readings = snapshot.readings(at: Date())
