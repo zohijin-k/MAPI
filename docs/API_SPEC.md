@@ -160,7 +160,7 @@ Content-Type은 관찰 정보로 남긴다. 실제 분석은 본문 파싱 결�
 
 `GET /api/monitor` 응답에 주소별 일일 한도 `originLimit`이 포함된다. 경로의 `awaitingAutomatic`은 자동 실패 이력이 남은 상태에서 최신 수동 관측이 성공했고 자동 주기가 켜져 있을 때 참이다. `automaticFailureSince`는 최근 자동 실패가 시작된 시각이며 수동 성공과 부분 수신이 이 구간을 종료하지 않는다. 기존 `failureSince`는 수동을 포함한 연속 실패의 시작 시각이다.
 
-`failureCheckPending`은 새 장애의 첫 연결 오류나 시간 초과를 곧 자동으로 다시 확인할 때 참이다. 최신 결과가 그 재확인이면 `recheckedFromFailure`에 처음 실패한 유형이 들어간다. 지연 재확인은 각각 `latencyCheckPending`과 `recheckedFromMs`를 쓴다.
+`failureCheckPending`은 새 장애의 첫 연결 오류나 시간 초과를 곧 자동으로 다시 확인할 때 참이다. 메뉴 앱은 이 값이 참인 동안 실패 알림을 보류하므로 두 번째와 세 번째 재확인을 기다릴 때는 거짓이다. `failureRecheckAt`은 몇 번째든 다음 실패 재확인이 가능해지는 시각이고 남은 재확인이 없으면 null이다. 최신 결과가 재확인이면 `recheckedFromFailure`에 직전에 실패한 유형이 들어간다. 지연 재확인은 각각 `latencyCheckPending`과 `recheckedFromMs`를 쓴다.
 
 ## 장애 기록
 
@@ -169,7 +169,7 @@ Content-Type은 관찰 정보로 남긴다. 실제 분석은 본문 파싱 결�
 - `GET /api/monitor/incidents?days=7`은 진행 중이거나 기간 안에 끝난 장애를 최신순으로 최대 200건 반환한다. days는 1~90이다. 삭제한 서비스는 제외한다.
 - `GET /api/monitor/incidents/{id}`는 `incident`와 그 사이의 `steps`를 반환한다. steps는 자동 재확인, 재시도, 기관 재점검, 수동 확인, 로컬 점검기 기록을 시간순으로 최대 200건 담는다. 없는 ID는 404다.
 
-장애의 시작과 종료 기준은 운영 보고서와 같다. `openedRun`과 `closedRun`은 해당 관측 기록의 ID다. `failures`는 연속 실패 횟수이고, `interrupted`가 참이면 결과를 확인하지 못한 점검이 있어 지속 시간을 확정할 수 없다. `momentary`가 참이면 첫 실패 직후의 자동 재확인에서 정상 응답을 받은 순간 오류다. 이 기능을 적용하기 전의 장애는 모두 거짓이다.
+장애의 시작과 종료 기준은 운영 보고서와 같다. `openedRun`과 `closedRun`은 해당 관측 기록의 ID다. `failures`는 연속 실패 횟수이고, `interrupted`가 참이면 결과를 확인하지 못한 점검이 있어 지속 시간을 확정할 수 없다. `momentary`가 참이면 첫 번째 자동 재확인에서 정상 응답을 받은 순간 오류다. 두 번째나 세 번째 재확인에서 정상이 되면 실제로 이어진 장애로 보고 거짓이다. 이 기능을 적용하기 전의 장애는 모두 거짓이다.
 
 `cause`는 규칙으로 추정한 원인이며 확정된 원인이 아니다.
 

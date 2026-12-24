@@ -261,14 +261,25 @@ export function advice(
     return {
       title: "MAPI가 곧 다시 확인할 예정이에요",
       action:
-        "잠깐 끊긴 것인지 알아보려고 한 번 더 요청해요. 직접 누를 필요 없이 결과를 자동으로 보여 드려요.",
+        "잠깐 끊긴 것인지 알아보려고 다시 요청해요. 직접 누를 필요 없이 결과를 자동으로 보여 드려요.",
       wait: true,
     };
   if (r.failure) {
     const failure = failureAdvice(r, s.project.environment === "Local");
-    return e.recheckedFromFailure
-      ? { ...failure, title: "다시 확인해도 실패했어요 · " + failure.title }
-      : failure;
+    if (!e.recheckedFromFailure) return failure;
+    const title = "다시 확인해도 실패했어요 · " + failure.title;
+    // A manual read now would replace the remaining automatic rechecks.
+    return e.failureRecheckAt && policy.auto
+      ? {
+          title,
+          action:
+            "MAPI가 " +
+            time(e.failureRecheckAt) +
+            " KST 이후 자동으로 한 번 더 확인해요. 계속 실패하면 이렇게 살펴보세요. " +
+            failure.action,
+          wait: true,
+        }
+      : { ...failure, title };
   }
   if (e.awaitingAutomatic)
     return {

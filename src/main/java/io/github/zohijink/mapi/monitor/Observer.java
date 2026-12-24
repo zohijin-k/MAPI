@@ -183,20 +183,36 @@ public class Observer {
               and prev.endpoint_id=e.id and prev.next_due=o.next_due
               and prev.duration_ms>%s
             """.formatted(LATENCY_TARGET);
-    // One extra read per schedule: a slow success, or the run that opened an incident.
-    // Two automatic runs with the same next_due mean that read was already spent.
+    // Automatic runs of the open incident up to the latest one: 1 after the failure
+    // that opened it. Rechecks keep next_due, so they stay within one schedule.
+    static final String FAILURES = """
+            (select count(*) from incident i join observation x on x.endpoint_id=i.endpoint_id
+               and x.automatic and x.id between i.opened_run and o.id
+             where i.endpoint_id=e.id and i.closed_at is null)""";
+    // Wait longer after each failed read: one short sleep must not spend every recheck.
+    // The array has one entry per recheck; past its end the time is null.
+    static final String RECHECK_AT = """
+            (o.requested_at+o.duration_ms*interval '1 millisecond'
+              +(array[30,120,300])[%s]*interval '1 second')
+            """.formatted(FAILURES);
+    // Extra reads per schedule: one for a slow success, up to three for the scheduled
+    // run that opened an incident. An earlier automatic run with the same next_due
+    // means that the schedule already spent its extra read.
     static final String CANDIDATE = """
             s.state='ACTIVE' and s.automatic and e.verified and e.minutes>0
               and e.due>now()+interval '1 minute' and e.due=o.next_due
               and o.run_state='COMPLETED' and o.automatic and o.attempts=1
               and ((o.failure is null and o.complete and o.status between 200 and 299 and o.duration_ms>%s)
                 or (o.failure in ('NETWORK_ERROR','TIMEOUT')
-                  and exists (select from incident i where i.opened_run=o.id and i.closed_at is null)))
+                  and %s is not null))
               and o.requested_at>now()-e.minutes*interval '1 minute'
               and not (select paused from monitor_control)
-              and (select x.next_due from observation x where x.endpoint_id=e.id and x.automatic
-                   and x.id<o.id order by x.id desc limit 1) is distinct from o.next_due
-            """.formatted(LATENCY_TARGET);
+              and exists (select from observation a where a.next_due=o.next_due
+                and a.id=case when o.failure is null then o.id else (select i.opened_run from incident i
+                  where i.endpoint_id=e.id and i.closed_at is null) end
+                and (select x.next_due from observation x where x.endpoint_id=e.id and x.automatic
+                  and x.id<a.id order by x.id desc limit 1) is distinct from a.next_due)
+            """.formatted(LATENCY_TARGET, RECHECK_AT);
     // Re-evaluate this query under the endpoint lock before charging either budget.
     private static final String RECHECK = """
             select e.id, o.id as observation_id from monitored_endpoint e
@@ -207,9 +223,8 @@ public class Observer {
             where (b.blocked_until is null or b.blocked_until<=now())
               and (b.lease_until is null or b.lease_until<=now())
               and o.requested_at<=now()-interval '10 seconds'
-              and (o.failure is null
-                or o.requested_at+o.duration_ms*interval '1 millisecond'<=now()-interval '30 seconds') and
-            """ + CANDIDATE;
+              and (o.failure is null or %s<=now()) and
+            """.formatted(RECHECK_AT) + CANDIDATE;
 
     // Preview on the dashboard with one proposed charge. Repeat under the
     // reservation locks after charging, rolling both budgets back on refusal.

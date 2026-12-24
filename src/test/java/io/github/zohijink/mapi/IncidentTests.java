@@ -174,16 +174,40 @@ class IncidentTests {
         assertThat(hits).hasValue(1);
     }
 
-    @Test
-    void confirmedOutageIsNotRecheckedAgain() throws Exception {
-        failing("TIMEOUT");
-        observer.tick();
-        assertThat(hits).hasValue(1);
-        db.update("update observation set requested_at=requested_at-interval '1 minute'");
+    // Let time pass since every earlier read.
+    private void later(int seconds) {
+        db.update("update observation set requested_at=requested_at-?*interval '1 second'",seconds);
         ready();
+    }
+
+    @Test
+    void outageIsRecheckedThreeTimesWithLongerWaits() throws Exception {
+        var due=failing("TIMEOUT");
+        assertThat(dashboard().failureRecheckAt()).isNotNull();
+        int expected=0;
+        for (int wait : new int[]{0,120,300}) {
+            if (wait>0) {
+                later(wait-10);
+                observer.tick();
+                assertThat(hits).hasValue(expected);
+                later(11);
+            }
+            observer.tick();
+            assertThat(hits).hasValue(++expected);
+            // The menu app may announce the outage from here on.
+            assertThat(dashboard().failureCheckPending()).isFalse();
+            assertThat(dashboard().due()).isEqualTo(due.toInstant());
+            if (expected<3) assertThat(dashboard().failureRecheckAt())
+                    .isAfter(Instant.now().plusSeconds(expected==1 ? 100 : 280));
+        }
+        assertThat(dashboard().failureRecheckAt()).isNull();
+        later(900);
         observer.tick();
-        assertThat(hits).hasValue(1);
-        assertThat(dashboard().recheckedFromFailure()).isEqualTo("TIMEOUT");
+        assertThat(hits).hasValue(3);
+        assertThat(dashboard().recheckedFromFailure()).isEqualTo("NETWORK_ERROR");
+        assertThat(list().at("/0/failures").asInt()).isEqualTo(4);
+        assertThat(http.get("monitor/incidents/"+list().at("/0/id").asLong(),200).get("steps")
+                .findValuesAsString("type")).containsExactly("AUTO_RECHECK","AUTO_RECHECK","AUTO_RECHECK");
         // The next scheduled failure belongs to the same incident.
         failing("TIMEOUT");
         assertThat(dashboard().failureCheckPending()).isFalse();
@@ -192,6 +216,59 @@ class IncidentTests {
         assertThat(list().size()).isOne();
         assertThat(list().at("/0/momentary").asBoolean()).isFalse();
         assertThat(list().at("/0/closedAt").isNull()).isTrue();
+    }
+
+    @Test
+    void recoveryAtALaterRecheckIsNotMomentary() throws Exception {
+        failing("NETWORK_ERROR");
+        observer.tick();
+        later(121);
+        status=200;
+        observer.tick();
+        assertThat(hits).hasValue(2);
+        assertThat(dashboard().latest().failure()).isNull();
+        assertThat(dashboard().failureRecheckAt()).isNull();
+        assertThat(list().at("/0/closedAt").isNull()).isFalse();
+        assertThat(list().at("/0/momentary").asBoolean()).isFalse();
+        later(301);
+        observer.tick();
+        assertThat(hits).hasValue(2);
+    }
+
+    @Test
+    void otherFailureEndsTheRechecks() {
+        failing("TIMEOUT");
+        status=500;
+        observer.tick();
+        assertThat(hits).hasValue(1);
+        later(900);
+        assertThat(dashboard().failureRecheckAt()).isNull();
+        observer.tick();
+        assertThat(hits).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"path","origin","paused","rescheduled","imminent"})
+    void laterRechecksRespectLimits(String mode) {
+        failing("TIMEOUT");
+        observer.tick();
+        later(121);
+        assertThat(dashboard().failureRecheckAt()).isNotNull();
+        switch (mode) {
+            case "path" -> db.update("update monitored_endpoint set spent=99");
+            case "origin" -> db.update("update provider_budget set used=99 where provider like 'ops:%'");
+            case "paused" -> app.getBean(Registry.class).pause(true);
+            case "rescheduled" -> db.update("update monitored_endpoint set due=due+interval '1 minute'");
+            case "imminent" -> {
+                db.update("update monitored_endpoint set due=now()+interval '45 seconds'");
+                db.update("update observation set next_due=(select due from monitored_endpoint) where automatic");
+            }
+        }
+        try {
+            assertThat(dashboard().failureRecheckAt()).isNull();
+            observer.tick();
+        } finally { app.getBean(Registry.class).pause(false); }
+        assertThat(hits).hasValue(1);
     }
 
     @Test

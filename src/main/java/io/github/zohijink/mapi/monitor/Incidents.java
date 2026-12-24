@@ -95,8 +95,11 @@ public class Incidents {
                  and f.failure is not null and f.failure<>'BODY_TOO_LARGE'
                  and f.id>=i.opened_run and (i.closed_run is null or f.id<i.closed_run)) as failures,
               -- Only an automatic recheck keeps the due time of the run that failed.
+              -- Recovery at a later recheck was a real interruption, not a blip.
               exists(select from observation a join observation c on c.next_due=a.next_due
-                 where a.id=i.opened_run and c.id=i.closed_run) as momentary
+                 where a.id=i.opened_run and c.id=i.closed_run
+                   and not exists(select from observation m where m.endpoint_id=i.endpoint_id
+                     and m.automatic and m.id>a.id and m.id<c.id)) as momentary
             from incident i join monitored_endpoint e on e.id=i.endpoint_id
             join monitored_service s on s.id=e.service_id join monitor_project p on p.id=s.project_id
             """;

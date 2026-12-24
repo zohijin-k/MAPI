@@ -328,6 +328,9 @@ def failure():
         dc('up','-d','--no-deps','b')
         ready(18082)
     seed()
+    # At five minutes the regular checks left before midnight can use up the daily
+    # limit of 100, and MAPI then rightly refuses any extra read.
+    sql('update monitored_endpoint set minutes=30')
     mode('drop')
     due()
     wait_for("select count(*) from observation where run_state='COMPLETED' and failure='NETWORK_ERROR'",1)
