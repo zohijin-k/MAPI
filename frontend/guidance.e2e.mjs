@@ -187,6 +187,10 @@ try {
   await guide.getByText(/잠깐 끊겼다가 정상/).waitFor({ timeout: 9000 });
   assert.equal(await button.count(), 0);
   e.latest = { ...run(11, 8000), failure: "TIMEOUT", status: null };
+  e.failureRecheckAt = stamp(3);
+  await show(/다시 확인해도 실패했어요/);
+  await guide.getByText(/이후 자동으로 한 번 더 확인해요/).waitFor();
+  delete e.failureRecheckAt;
   await show(/다시 확인해도 실패했어요/, true);
   delete e.recheckedFromFailure;
   delete e.failureCheckPending;
