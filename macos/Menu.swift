@@ -157,13 +157,14 @@ struct MenuStatus {
             issues = []
             return
         }
-        let checking = readings.filter { $0.checkingLatency }
-        issues = readings.filter { $0.state != .healthy && !$0.checkingLatency }
+        // Red means that a person has to act, so failures MAPI still handles stay yellow.
+        let checking = readings.filter { $0.checkingLatency || $0.waiver != nil }
+        issues = readings.filter { $0.state != .healthy && !$0.checkingLatency && $0.waiver == nil }
         let failures = issues.filter { $0.state == .failed }.count
         label = failures > 0 ? "MAPI \(failures)" : "MAPI"
         if issues.isEmpty, let first = checking.first {
             signal = .attention
-            title = "자동 재확인 대기"
+            title = checking.allSatisfy { $0.waiver == .agency } ? "기관 장애" : "자동 재확인 대기"
             detail = (checking.count == 1 ? first.projectName : "\(checking.count)개 경로") + " · 직접 조치 불필요"
         } else if issues.isEmpty {
             signal = .healthy

@@ -378,7 +378,8 @@
 .opError {
   color: var(--error);
 }
-.signal:is([data-state="주의"], [data-state="대기"]) {
+.signal:is([data-state="주의"], [data-state="대기"]),
+.opError[data-waived="true"] {
   color: var(--amber);
 }
 .opList,

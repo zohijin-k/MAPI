@@ -3,7 +3,14 @@ import { time, useData } from "../model";
 import { attention, duration, title } from "./Report";
 import { categories, stale, verdict } from "./guidance";
 import { short, targets } from "./shared";
-import { AGENCY, agencyDown, misconfigured } from "./outage";
+import {
+  AGENCY,
+  agencyDown,
+  handsOff,
+  misconfigured,
+  probeBusy,
+  verifying,
+} from "./outage";
 import type { Data } from "./types";
 import "./briefing.css";
 
@@ -71,13 +78,14 @@ const today = () =>
   new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
 type Paths = ReturnType<typeof targets>;
-type Now = "failed" | "resuming" | "waiting" | "slow" | "ok";
-function current({ s, e }: Paths[number]): Now {
+type Now = "failed" | "verifying" | "resuming" | "waiting" | "slow" | "ok";
+function current(d: Data, { s, e }: Paths[number]): Now {
   const r = e.latest;
   // After sleep every reading is old and already due. That is not an outage.
   if (!r || stale(e, s))
     return e.due && Date.parse(e.due) <= Date.now() ? "resuming" : "waiting";
-  if (e.failureCheckPending || e.awaitingAutomatic) return "waiting";
+  if (verifying(d, s, e)) return "verifying";
+  if (e.awaitingAutomatic) return "waiting";
   const goal = categories.find((c) => c.kind === e.kind)!.goal;
   const state = verdict(r, goal);
   if (state === "실패") return "failed";
@@ -116,7 +124,7 @@ function AgencyNote({ d, paths }: { d: Data; paths: Paths }) {
 
 function headline(d: Data, paths: Paths, manual: Paths, offline: boolean) {
   const count = (state: Now) =>
-    paths.filter((path) => current(path) === state).length;
+    paths.filter((path) => current(d, path) === state).length;
   if (offline)
     return {
       tone: "off" as Tone,
@@ -130,14 +138,14 @@ function headline(d: Data, paths: Paths, manual: Paths, offline: boolean) {
       action: "전체 재개를 누르면 다시 점검해요.",
     };
   const probes = (d.watches ?? []).filter(
-    (w) => attention(w.state) && !["SUSPECT", "RESTARTING"].includes(w.state),
+    (w) => attention(w.state) && !probeBusy(w.state),
   );
   const agency = paths.filter(
-    (path) => current(path) === "failed" && agencyDown(d, path.s, path.e),
+    (path) => current(d, path) === "failed" && agencyDown(d, path.s, path.e),
   ).length;
   const failed = count("failed") - agency;
   const config = paths.filter(
-    (path) => current(path) === "failed" && misconfigured(d, path.s, path.e),
+    (path) => current(d, path) === "failed" && misconfigured(d, path.s, path.e),
   ).length;
   if (failed && config === failed && !probes.length)
     return {
@@ -159,6 +167,14 @@ function headline(d: Data, paths: Paths, manual: Paths, offline: boolean) {
         : "운영 보고서에서 점검기 상태를 확인하세요.",
     };
   }
+  const checking = count("verifying");
+  if (checking)
+    return {
+      tone: "warn" as Tone,
+      text: "MAPI가 경로 " + checking + "개를 다시 확인하고 있어요",
+      action:
+        "지금 직접 조치할 항목은 없어요. 계속 실패하면 빨간색으로 바꿔 알려 드려요.",
+    };
   if (agency)
     return {
       tone: "warn" as Tone,
@@ -229,7 +245,17 @@ function outcome(e: Event) {
   );
 }
 
-function rows(b: Summary, paths: Paths): Row[] {
+// An open incident needs a person unless every failing path behind it is waived.
+function openTone(d: Data, names: string[], paths: Paths): Tone {
+  const failing = paths.filter(
+    (path) => names.includes(path.s.project.name) && failedNow(path),
+  );
+  return failing.length && failing.every(({ s, e }) => handsOff(d, s, e))
+    ? "warn"
+    : "bad";
+}
+
+function rows(d: Data, b: Summary, paths: Paths): Row[] {
   const events = b.events.map((e): Row => {
     const [first, ...others] = e.names;
     return {
@@ -246,7 +272,7 @@ function rows(b: Summary, paths: Paths): Row[] {
             ? "HTTP " + e.status
             : (short[e.failure] ?? "실패")),
       outcome: outcome(e),
-      tone: e.end ? "ok" : "bad",
+      tone: e.end ? "ok" : openTone(d, e.names, paths),
       at: e.start,
       run: e.run,
     };
@@ -273,7 +299,7 @@ function rows(b: Summary, paths: Paths): Row[] {
   });
   const slow = b.slow.map((r): Row => {
     const path = paths.find(({ e }) => e.id === r.endpoint);
-    const now = path && current(path);
+    const now = path && current(d, path);
     return {
       name: r.name,
       text:
@@ -291,7 +317,12 @@ function rows(b: Summary, paths: Paths): Row[] {
             : now === "failed"
               ? "지금은 실패"
               : "다시 확인 중",
-      tone: now === "ok" ? "ok" : now === "failed" ? "bad" : "warn",
+      tone:
+        now === "ok"
+          ? "ok"
+          : now === "failed" && !handsOff(d, path!.s, path!.e)
+            ? "bad"
+            : "warn",
       at: r.at,
       run: r.run,
     };
@@ -335,7 +366,7 @@ export function Briefing({
   const b = data ?? previous;
   const [closed, close] = useState(closedOn);
   const now = headline(d, paths, manual, offline);
-  const items = b ? rows(b, paths) : [];
+  const items = b ? rows(d, b, paths) : [];
   const gap = b?.gaps.reduce((sum, g) => sum + seconds(g.from, g.to), 0) ?? 0;
   const more = items.length > 0 || gap > 0;
   const open = more && closed !== today();

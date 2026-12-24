@@ -682,6 +682,7 @@
 .guide:is(
   [data-result="지연"],
   [data-result="부분"],
+  [data-result="주의"],
   [data-result="재확인 대기"]
 ) {
   --tone: var(--amber);
@@ -1326,6 +1327,7 @@
   color: var(--error);
 }
 .ops .diagnosisRows span[data-result="지연"],
+.ops .diagnosisRows span[data-result="주의"],
 .ops .diagnosisRows span[data-result="부분"] {
   color: var(--amber);
 }

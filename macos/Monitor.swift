@@ -27,6 +27,7 @@ struct Dashboard: Decodable {
         var automaticFailureSince: String? = nil
         var latencyCheckPending: Bool? = nil
         var failureCheckPending: Bool? = nil
+        var failureRecheckAt: String? = nil
     }
     struct Run: Decodable {
         let id, ms: Int
@@ -36,9 +37,31 @@ struct Dashboard: Decodable {
         let status: Int?
         var runState: String? = nil
     }
+    struct Watch: Decodable {
+        let name, state: String
+    }
     let paused: Bool
     let services: [Service]
     let routes: [Route]
+    var sourceFaults: [String:String]? = nil
+    var watches: [Watch]? = nil
+
+    // Mirrors handsOff in frontend/src/monitor/outage.ts: MAPI is still rechecking,
+    // or the provider itself returned an error. Neither needs a person.
+    private func waiver(_ project: Project, _ endpoint: Endpoint) -> Reading.Waiver? {
+        guard let failure = endpoint.latest?.failure else { return nil }
+        if endpoint.failureCheckPending == true || endpoint.failureRecheckAt != nil { return .checking }
+        // Ports are fixed in OPERATIONS.md.
+        let port = project.origin.hasPrefix("http://127.0.0.1:") ? Int(project.origin.dropFirst(17)) ?? 0 : 0
+        let probe = (18701...18704).contains(port) ? "stepnav" : (18711...18715).contains(port) ? "eaai" : nil
+        if let probe, ["NETWORK_ERROR", "TIMEOUT"].contains(failure),
+           watches?.contains(where: { $0.name == probe && ["SUSPECT", "RESTARTING"].contains($0.state) }) == true {
+            return .checking
+        }
+        if failure == "UNHEALTHY", project.environment == "Local", endpoint.kind == "HEALTH",
+           endpoint.path == "/api/health", sourceFaults?[project.origin] == "HTTP" { return .agency }
+        return nil
+    }
 
     func readings(at now: Date, pending: Set<Int> = []) -> [Reading] {
         guard !paused else { return [] }
@@ -50,7 +73,9 @@ struct Dashboard: Decodable {
                     $0.automatic && $0.environment == project.environment && $0.origin == project.origin
                         && $0.path == endpoint.path && $0.kind == endpoint.kind
                 }) else { continue }
-                results.append(Reading(name: project.name, projectID: project.projectId, endpoint: endpoint, now: now, pending: pending.contains(endpoint.id)))
+                var reading = Reading(name: project.name, projectID: project.projectId, endpoint: endpoint, now: now, pending: pending.contains(endpoint.id))
+                if reading.state == .failed { reading.waiver = waiver(project, endpoint) }
+                results.append(reading)
             }
         }
         return results.sorted { ($0.state.rawValue, $0.endpoint.id) < ($1.state.rawValue, $1.endpoint.id) }
@@ -59,6 +84,7 @@ struct Dashboard: Decodable {
 
 struct Reading {
     enum State: Int { case failed, pending, unknown, partial, slow, healthy }
+    enum Waiver { case checking, agency }
     let projectID: Int?
     let projectName: String
     let kindLabel: String
@@ -66,6 +92,8 @@ struct Reading {
     let endpoint: Dashboard.Endpoint
     let state: State
     let detail: String
+    // Set only on a failure that needs no person yet. Alerts and records ignore it.
+    var waiver: Waiver?
     var checkingLatency: Bool { state == .slow && endpoint.latencyCheckPending == true }
     var checkingFailure: Bool { state == .failed && endpoint.failureCheckPending == true }
 

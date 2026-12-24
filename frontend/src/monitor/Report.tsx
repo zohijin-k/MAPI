@@ -3,6 +3,7 @@ import { time, useData } from "../model";
 import { Icon } from "../Records";
 import { short, kinds } from "./shared";
 import { stale, policyFor } from "./guidance";
+import { handsOff, probeBusy } from "./outage";
 import type { Data } from "./types";
 import "./report.css";
 
@@ -49,6 +50,9 @@ const states: Record<string, string> = {
 };
 export const attention = (state: string) =>
   !["OK", "STARTING", "RECOVERED"].includes(state);
+// MAPI is still handling these itself.
+const level = (state: string) =>
+  probeBusy(state) ? "checking" : attention(state) ? "true" : "false";
 export const title = (name: string) =>
   name === "stepnav" ? "StepNav" : "EAAI";
 export const duration = (n: number | null) =>
@@ -65,6 +69,7 @@ export const duration = (n: number | null) =>
 function correlate(d: Data) {
   if (d.paused) return [];
   const groups = new Map<string, Map<number, string>>();
+  const urgent = new Set<string>();
   for (const s of d.services) {
     if (s.state !== "ACTIVE" || !s.automatic) continue;
     for (const e of s.endpoints) {
@@ -99,6 +104,7 @@ function correlate(d: Data) {
       if (!advice) continue;
       if (!groups.has(advice)) groups.set(advice, new Map());
       groups.get(advice)!.set(s.project.projectId, s.project.name);
+      if (!handsOff(d, s, e)) urgent.add(advice);
     }
   }
   return [...groups]
@@ -106,6 +112,7 @@ function correlate(d: Data) {
     .map(([advice, members]) => ({
       advice,
       names: [...members.values()].join(", "),
+      urgent: urgent.has(advice),
     }));
 }
 
@@ -114,12 +121,15 @@ export function ReportButton({ d }: { d: Data }) {
   const [open, setOpen] = useState(false);
   const groups = correlate(d);
   const alert = d.watches?.some((w) => attention(w.state)) || groups.length > 0;
+  const urgent =
+    d.watches?.some((w) => level(w.state) === "true") ||
+    groups.some((g) => g.urgent);
   return (
     <>
       <button
         type="button"
         className="reportToggle"
-        data-alert={!!alert}
+        data-alert={urgent ? "true" : alert ? "checking" : "false"}
         aria-haspopup="dialog"
         onClick={() => {
           setOpen(true);
@@ -127,7 +137,10 @@ export function ReportButton({ d }: { d: Data }) {
         }}
       >
         {alert ? (
-          <span aria-label="확인 필요" role="img" />
+          <span
+            aria-label={urgent ? "확인 필요" : "직접 조치할 항목 없음"}
+            role="img"
+          />
         ) : (
           <Icon name="report" />
         )}
@@ -148,7 +161,12 @@ export function ReportButton({ d }: { d: Data }) {
         {open && (
           <>
             {groups.map((g) => (
-              <div role="alert" key={g.advice} className="reportAlert">
+              <div
+                role="alert"
+                key={g.advice}
+                className="reportAlert"
+                data-urgent={g.urgent}
+              >
                 <strong>
                   최근 5분간 여러 프로젝트에서 비슷한 오류가 발생했어요.
                 </strong>
@@ -160,7 +178,7 @@ export function ReportButton({ d }: { d: Data }) {
               <section className="probeHealth">
                 <h3>로컬 점검기</h3>
                 {d.watches.map((w) => (
-                  <div key={w.name} data-alert={attention(w.state)}>
+                  <div key={w.name} data-alert={level(w.state)}>
                     <b>{title(w.name)}</b>
                     <span>{states[w.state]}</span>
                   </div>

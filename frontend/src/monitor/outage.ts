@@ -1,5 +1,5 @@
 import type { Data, Endpoint, Entry } from "./types";
-import { stale } from "./guidance";
+import { checkPolicy, stale } from "./guidance";
 
 const explanations: Record<string, string> = {
   AUTH: "인증이 거부됐어요. 기관 API 키와 사용 승인을 확인하세요.",
@@ -52,3 +52,28 @@ export const misconfigured = (d: Data, s: Entry, e: Endpoint) =>
 // also be this Mac's network, so it is never blamed on the provider.
 export const agencyDown = (d: Data, s: Entry, e: Endpoint) =>
   fault(d, s, e) === "HTTP";
+
+// The companion's watcher is rechecking it or has just restarted it.
+export const probeBusy = (state: string) =>
+  ["SUSPECT", "RESTARTING"].includes(state);
+// MAPI still owns this failure: a recheck is booked, or the local companion
+// behind the path is being rechecked. Nobody has to act until that ends.
+export function verifying(d: Data, s: Entry, e: Endpoint) {
+  const failure = e.latest?.failure;
+  if (
+    !failure ||
+    failure === "BODY_TOO_LARGE" ||
+    stale(e, s) ||
+    !checkPolicy(d, s, e).auto
+  )
+    return false;
+  if (e.failureCheckPending || e.failureRecheckAt) return true;
+  const probe = probeName(s.project.origin);
+  return (
+    ["NETWORK_ERROR", "TIMEOUT"].includes(failure) &&
+    !!d.watches?.some((w) => w.name === probe && probeBusy(w.state))
+  );
+}
+// Red is reserved for failures that need a person. These stay yellow.
+export const handsOff = (d: Data, s: Entry, e: Endpoint) =>
+  verifying(d, s, e) || agencyDown(d, s, e);
