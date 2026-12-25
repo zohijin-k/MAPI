@@ -206,6 +206,22 @@ try {
   delete e.failureRecheckAt;
   await show(/다시 확인해도 실패했어요/, true);
   await light("실패");
+  // The Mac's own sleep is nobody's outage, until a check fails while it is awake.
+  e.latest.asleep = true;
+  e.failureRecheckAt = stamp(-1);
+  await show(/맥이 잠들면서 점검이 끊긴/);
+  await guide.getByText(/곧 다시 확인하고/).waitFor();
+  await light("주의");
+  delete e.failureRecheckAt;
+  // Without a booked recheck the next check can be an hour away, so asking
+  // sooner stays possible.
+  await show(/맥이 잠들면서 점검이 끊긴/, true);
+  await guide.getByText(/장애로 세지 않고 알림도 보내지 않아요/).waitFor();
+  await light("주의");
+  await modal.screenshot({ path: dir + "/asleep.png" });
+  delete e.latest.asleep;
+  await show(/다시 확인해도 실패했어요/, true);
+  await light("실패");
   delete e.recheckedFromFailure;
   delete e.failureCheckPending;
   assert.deepEqual(diagnoses, []);

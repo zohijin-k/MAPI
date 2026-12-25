@@ -35,6 +35,8 @@ export type Run = {
   ms: number;
   bytes: number;
   complete: boolean;
+  // The Mac's own sleep cut this automatic check off. Not an incident.
+  asleep?: boolean;
   attempts: number;
   firstStatus: number | null;
   previous: number | null;

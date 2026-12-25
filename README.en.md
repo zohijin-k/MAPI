@@ -16,7 +16,7 @@ A page can return 200 while its data API times out or changes shape. MAPI checks
 | --- | --- |
 | **Checks** | Requests web pages, health APIs and public JSON on a schedule set per route. |
 | **Rechecks** | Checks a new connection error or timeout again after 30 seconds. If the route is back, the failure is recorded as momentary and no alert is sent. If it still fails, MAPI checks again after 2 more minutes and then 5 more. |
-| **Likely cause** | Compares the error type and whether other projects failed at the same time to narrow down the cause. Connection failures from just as the Mac fell asleep or woke up are attributed to sleep. |
+| **Likely cause** | Compares the error type and whether other projects failed at the same time to narrow down the cause. Connection failures from just as the Mac fell asleep or woke up are attributed to sleep and not counted as incidents, unless the route also fails while the Mac is awake. |
 | **Incident history** | Stores the start, end, likely cause, rechecks and repairs of each incident in the database. |
 | **Briefing** | Summarizes the current state and the incidents, recoveries and monitoring gaps of the last 24 hours. It opens once a day and collapses to one line. When an optional local probe gets an error response from an outside provider, the briefing names it at the top as a provider outage that needs no action from you. |
 | **Alerts** | Shows status in the macOS menu bar and notifies you of failures and recoveries. |
@@ -48,7 +48,7 @@ From top to bottom the lights show **HTTP status**, **response time** and **body
 
 - **Targets:** 500 ms for web pages and public JSON, and 1,000 ms for health and JSON APIs.
 - **Body check:** Web pages must return non-empty HTML and APIs valid JSON. A health API must also report `up`, `ok` or `healthy` as its `status`.
-- **자동 재확인 대기** (recheck pending) and **기관 장애** (provider outage) keep a failed light yellow. MAPI is still checking, or the provider has to fix it, so just wait. The light turns red if the rechecks run out and the route still fails. **재확인 대기** means a manual check passed and the next automatic one has to confirm it.
+- **자동 재확인 대기** (recheck pending), **맥 절전** (Mac asleep) and **기관 장애** (provider outage) keep a failed light yellow. MAPI is still checking, the Mac cut the check off by going to sleep, or the provider has to fix it, so just wait. The light turns red if the rechecks run out and the route still fails. **재확인 대기** means a manual check passed and the next automatic one has to confirm it.
 
 Select a signal to see its record and advice for that case. A project with several routes shows the one that needs the most attention.
 
@@ -64,7 +64,7 @@ If the recheck also fails, you get an alert. MAPI then checks twice more, after 
 
 ## In the macOS menu bar
 
-The menu app shows status while the browser is closed. Green means everything passed, yellow means a slow or unknown route, a failure MAPI is still rechecking or a provider outage, and red means a failure that needs you. Open the menu to see what failed. Gray means loading, no connection to the MAPI server, paused or no automatic checks.
+The menu app shows status while the browser is closed. Green means everything passed, yellow means a slow or unknown route, a failure MAPI is still rechecking, a check cut off by sleep or a provider outage, and red means a failure that needs you. Open the menu to see what failed. Gray means loading, no connection to the MAPI server, paused or no automatic checks.
 
 [![A green dot when everything passes, and a red dot when Atlas fails and Harbor is slow](docs/screenshots/macos-menu.png)](docs/screenshots/macos-menu.png)
 
@@ -138,7 +138,7 @@ You get a macOS notification if no backup has succeeded for more than two days. 
 
 ### Upgrading
 
-The current version is [v2.2.0](RELEASE.md), with menu app 1.10. Upgrading from v2.1.0 adds automatic rechecks, incident history, the morning briefing and daily database backups. Up to three rechecks and the sleep-related cause were added to `main` after v2.2.0.
+The current version is [v2.2.0](RELEASE.md), with menu app 1.10. Upgrading from v2.1.0 adds automatic rechecks, incident history, the morning briefing and daily database backups. Up to three rechecks and leaving sleep-related failures out of the incidents were added to `main` after v2.2.0.
 
 1. [Back up the database (Korean)](OPERATIONS.md#백업과-복원-연습).
 2. Pull the new code in the original install folder and run `sh run.sh --build`. The server updates the database structure at startup and builds past incidents from existing records.

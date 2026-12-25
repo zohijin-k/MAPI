@@ -30,7 +30,8 @@ public class Observations {
                           String failure, long ms, int bytes, boolean complete, int attempts, Integer firstStatus,
                           Long previous, Boolean changed, boolean scopeChanged, Instant nextDue,
                           long projectId, String environment, String observationType, String kind,
-                          String runState, Instant reservedAt, Instant leaseUntil, Instant lastConfirmedAt) {}
+                          String runState, Instant reservedAt, Instant leaseUntil, Instant lastConfirmedAt,
+                          boolean asleep) {}
     public record Detail(Summary run, Shape shape) {}
     public record Comparison(Detail before, Detail after, ResponseComparison.Difference diff) {}
 
@@ -47,7 +48,8 @@ public class Observations {
                 rs.getObject("changed", Boolean.class), rs.getBoolean("scope_changed"),
                 rs.getTimestamp("next_due")==null ? null : rs.getTimestamp("next_due").toInstant(),
                 rs.getLong("project_id"),rs.getString("environment"),rs.getString("observation_type"),rs.getString("kind"),
-                rs.getString("run_state"),instant(rs,"reserved_at"),instant(rs,"lease_until"),instant(rs,"last_confirmed_at"));
+                rs.getString("run_state"),instant(rs,"reserved_at"),instant(rs,"lease_until"),instant(rs,"last_confirmed_at"),
+                rs.getBoolean("asleep"));
     }
 
     private Detail detail(ResultSet rs, int i) throws SQLException {

@@ -257,6 +257,15 @@ export function advice(
       action:
         "등록된 대기 시간이 지났습니다. 서버의 호출 한도를 확인하고 필요한 경우 한 번만 확인하세요.",
     };
+  if (r.asleep && policy.auto)
+    return {
+      title: "맥이 잠들면서 점검이 끊긴 것으로 보여요",
+      action:
+        "장애로 세지 않고 알림도 보내지 않아요. " +
+        (e.failureRecheckAt ? "곧" : "다음 자동 점검에서") +
+        " 다시 확인하고, 맥이 깨어 있을 때도 실패하면 장애로 기록해요.",
+      wait: true,
+    };
   if (e.failureCheckPending && policy.auto)
     return {
       title: "MAPI가 곧 다시 확인할 예정이에요",

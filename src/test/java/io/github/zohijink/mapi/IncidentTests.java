@@ -422,17 +422,75 @@ class IncidentTests {
     }
 
     @Test
-    void briefingNamesSleepOnlyWhenItExplainsEveryMember() throws Exception {
+    void failuresCutOffBySleepAreCountedApartFromIncidents() throws Exception {
         slept(6000,5400);
-        past("A","Production","https://a.example.org","WEB","TIMEOUT",null,100,1);
+        long slept=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,100,1);
         past("B","Production","https://b.example.org","WEB","NETWORK_ERROR",null,99,1);
         incidents.reconcile();
-        assertThat(http.get("monitor/briefing",200).at("/events/0/cause").asString()).isEqualTo("HOST_SLEEP");
-        past("C","Production","https://c.example.org","WEB","TIMEOUT",null,103,1);
+        var briefing=http.get("monitor/briefing",200);
+        assertThat(briefing.get("asleep").asInt()).isEqualTo(2);
+        for (String count : List.of("incidents","unassisted","momentary","carried"))
+            assertThat(briefing.get(count).asInt()).as(count).isZero();
+        assertThat(briefing.get("events").size()).isZero();
+        var report=http.get("monitor/report",200);
+        assertThat(report.get("asleep").asInt()).isEqualTo(2);
+        for (String count : List.of("incidents","recovered")) assertThat(report.get(count).asInt()).as(count).isZero();
+        assertThat(report.get("recent").size()).isZero();
+        assertThat(report.get("meanRecoverySeconds").isNull()).isTrue();
+        // The ledger still has both, and the flag marks only the failed runs.
+        assertThat(list().size()).isEqualTo(2);
+        assertThat(flagged()).containsExactlyInAnyOrderElementsOf(db.queryForList(
+                "select opened_run from incident",Long.class));
+
+        // A failure while the Mac was awake is still an incident, alone in its event.
+        long awake=past("C","Production","https://c.example.org","WEB","TIMEOUT",null,103,1);
         incidents.reconcile();
-        var events=http.get("monitor/briefing",200).get("events");
-        assertThat(events.size()).isOne();
-        assertThat(events.at("/0/cause").asString()).isEqualTo("SHARED_NETWORK");
+        assertThat(cause(slept)).isEqualTo("HOST_SLEEP");
+        briefing=http.get("monitor/briefing",200);
+        assertThat(briefing.get("incidents").asInt()).isOne();
+        assertThat(briefing.get("asleep").asInt()).isEqualTo(2);
+        assertThat(briefing.get("events").size()).isOne();
+        assertThat(briefing.at("/events/0/names").size()).isOne();
+        assertThat(briefing.at("/events/0/cause").asString()).isEqualTo(cause(awake));
+        report=http.get("monitor/report",200);
+        assertThat(report.get("incidents").asInt()).isOne();
+        assertThat(report.get("recovered").asInt()).isOne();
+        assertThat(report.get("asleep").asInt()).isEqualTo(2);
+        assertThat(flagged()).hasSize(2);
+    }
+
+    private List<Long> flagged() throws Exception {
+        var ids=new java.util.ArrayList<Long>();
+        for (var run : http.get("monitor/history",200)) if (run.get("asleep").asBoolean()) ids.add(run.get("id").asLong());
+        return ids;
+    }
+
+    @Test
+    void anErrorResponseDuringSleepIsStillAnIncident() {
+        slept(6000,5400);
+        long id=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,100,1);
+        db.update("""
+                insert into observation(endpoint_id,requested_at,automatic,status,failure,duration_ms,bytes_read,complete,
+                    attempts,first_status,scope_changed)
+                select endpoint_id,now()-interval '95 minutes',true,500,'HTTP_ERROR',1,0,true,1,500,false
+                from incident where id=?
+                """,id);
+        // The closing run has to come after the error.
+        db.update("update incident set closed_run=null,closed_at=null where id=?",id);
+        incidents.reconcile();
+        assertThat(cause(id)).isNotEqualTo("HOST_SLEEP");
+    }
+
+    @Test
+    void readingTheDashboardNoticesTheSleepFirst() throws Exception {
+        long id=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,0,1);
+        incidents.reconcile();
+        assertThat(cause(id)).isEqualTo("TARGET_SLOW");
+        // As if the last beat had been two minutes ago.
+        var watch=app.getBean(SleepWatch.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(watch,"last",Instant.now().minusSeconds(120));
+        http.get("monitor",200);
+        assertThat(cause(id)).isEqualTo("HOST_SLEEP");
     }
 
     @Test
@@ -462,6 +520,9 @@ class IncidentTests {
         slept(30,1);
         check(true);
         assertThat(list().at("/0/cause").asString()).isEqualTo("HOST_SLEEP");
+        assertThat(flagged()).hasSize(1);
+        assertThat(http.get("monitor",200).at("/services/0/endpoints/0/latest/asleep").asBoolean()).isTrue();
+        assertThat(http.get("monitor/briefing",200).get("incidents").asInt()).isZero();
         db.update("update monitored_service set environment='Local'");
         for (String past : List.of("host_sleep set began=began-interval '1 hour',ended=ended-interval '1 hour'",
                 "observation set requested_at=requested_at-interval '1 hour'",
@@ -469,6 +530,13 @@ class IncidentTests {
         check(true);
         assertThat(list().size()).isOne();
         assertThat(list().at("/0/cause").asString()).isEqualTo("TARGET_UNREACHABLE");
+        // From here on it counts and alerts like any other outage.
+        assertThat(flagged()).isEmpty();
+        for (String summary : List.of("briefing","report")) {
+            var counts=http.get("monitor/"+summary,200);
+            assertThat(counts.get("incidents").asInt()).as(summary).isOne();
+            assertThat(counts.get("asleep").asInt()).as(summary).isZero();
+        }
     }
 
     private String cause(long id) { return db.queryForObject("select cause from incident where id=?",String.class,id); }

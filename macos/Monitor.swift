@@ -36,6 +36,7 @@ struct Dashboard: Decodable {
         let failure: String?
         let status: Int?
         var runState: String? = nil
+        var asleep: Bool? = nil
     }
     struct Watch: Decodable {
         let name, state: String
@@ -47,9 +48,11 @@ struct Dashboard: Decodable {
     var watches: [Watch]? = nil
 
     // Mirrors handsOff in frontend/src/monitor/outage.ts: MAPI is still rechecking,
-    // or the provider itself returned an error. Neither needs a person.
+    // the Mac's sleep cut the check off, or the provider itself returned an error.
+    // None of them needs a person.
     private func waiver(_ project: Project, _ endpoint: Endpoint) -> Reading.Waiver? {
         guard let failure = endpoint.latest?.failure else { return nil }
+        if endpoint.latest?.asleep == true { return .asleep }
         if endpoint.failureCheckPending == true || endpoint.failureRecheckAt != nil { return .checking }
         // Ports are fixed in OPERATIONS.md.
         let port = project.origin.hasPrefix("http://127.0.0.1:") ? Int(project.origin.dropFirst(17)) ?? 0 : 0
@@ -84,7 +87,7 @@ struct Dashboard: Decodable {
 
 struct Reading {
     enum State: Int { case failed, pending, unknown, partial, slow, healthy }
-    enum Waiver { case checking, agency }
+    enum Waiver { case checking, asleep, agency }
     let projectID: Int?
     let projectName: String
     let kindLabel: String
@@ -92,7 +95,7 @@ struct Reading {
     let endpoint: Dashboard.Endpoint
     let state: State
     let detail: String
-    // Set only on a failure that needs no person yet. Alerts and records ignore it.
+    // Set only on a failure that needs no person yet. It only decides the colour.
     var waiver: Waiver?
     var checkingLatency: Bool { state == .slow && endpoint.latencyCheckPending == true }
     var checkingFailure: Bool { state == .failed && endpoint.failureCheckPending == true }
@@ -183,8 +186,9 @@ struct Incidents: Codable {
             guard let run = endpoint.latest, run.automatic else { continue }
             switch reading.state {
             case .failed:
-                // The server clears this flag once it rechecks or can't, so an outage still alerts.
-                if reading.checkingFailure && open[endpoint.id] == nil { continue }
+                // The server clears these flags once a check fails while the Mac is awake,
+                // or no recheck is left, so an outage still alerts.
+                if (reading.checkingFailure || run.asleep == true) && open[endpoint.id] == nil { continue }
                 let since = endpoint.automaticFailureSince ?? endpoint.failureSince ?? open[endpoint.id] ?? run.at
                 guard open[endpoint.id] != since else { continue }
                 open[endpoint.id] = since
@@ -217,6 +221,7 @@ struct HistoryWindow {
         let automatic: Bool
         let failure: String?
         var runState: String? = nil
+        var asleep: Bool? = nil
     }
 }
 
@@ -251,6 +256,7 @@ extension Incidents {
             }
             if event.failure == "BODY_TOO_LARGE" { continue }
             if event.failure != nil {
+                if event.asleep == true { continue }
                 if open[id] == nil {
                     if endpoint.failureCheckPending == true && event.id == endpoint.latest?.id { continue }
                     open[id] = event.at

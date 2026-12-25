@@ -9,12 +9,13 @@ struct MonitorTests {
 
     static func sample(_ failure: String? = "HTTP_ERROR", automatic: Bool = true, service: String = "ACTIVE",
                        allowed: Bool = true, minutes: Int = 15, id: Int = 101, at: String = start,
-                       since: String = start, ms: Int = 235, runState: String? = nil, checking: Bool = false, rechecking: Bool = false) -> [Reading] {
+                       since: String = start, ms: Int = 235, runState: String? = nil, checking: Bool = false, rechecking: Bool = false,
+                       asleep: Bool? = nil) -> [Reading] {
         let origin = "https://example.org"
         let project = Dashboard.Project(name: "Demo", environment: "Production", origin: origin)
         let route = Dashboard.Route(environment: "Production", origin: origin, path: "/health", kind: "HEALTH", automatic: allowed)
         let run = Dashboard.Run(id: id, ms: ms, at: at, automatic: automatic, failure: failure,
-                                status: failure == "HTTP_ERROR" ? 503 : 200, runState: runState)
+                                status: failure == "HTTP_ERROR" ? 503 : 200, runState: runState, asleep: asleep)
         let endpoint = Dashboard.Endpoint(id: 7, minutes: minutes, kind: "HEALTH", path: "/health", verified: true,
                                           latest: run, failureSince: failure == nil ? nil : since, latencyCheckPending: checking, failureCheckPending: rechecking)
         let entry = Dashboard.Service(project: project, state: service, automatic: true, endpoints: [endpoint])
@@ -78,6 +79,23 @@ struct MonitorTests {
         precondition(woke.replay(lone, for: waiting, at: now) == nil && woke.open.isEmpty)
         precondition(woke.update(sample("TIMEOUT", id: 102)).count == 1)
         print("PASS brief failure stays quiet, confirmed failure alerts once")
+        // Cut off by the Mac's sleep: no alert, no recap, no recovery notice. Failing awake alerts.
+        var slept = Incidents()
+        slept.checkpoint(sample(nil, id: 100), at: Reading.date(start)!)
+        let cut = sample("TIMEOUT", asleep: true)
+        let night = HistoryWindow(items: [
+            .init(id: 101, endpoint: 7, at: start, automatic: true, failure: "TIMEOUT", asleep: true),
+            .init(id: 102, endpoint: 7, at: recovered, automatic: true, failure: nil)
+        ])
+        var recap = slept
+        precondition(recap.replay(night, for: sample(nil, id: 102, at: recovered), at: now) == nil && recap.open.isEmpty)
+        precondition(slept.update(cut).isEmpty && slept.open.isEmpty)
+        var back = slept
+        precondition(back.update(sample(nil, id: 102, at: recovered)).isEmpty)
+        precondition(slept.update(sample("TIMEOUT", id: 102, asleep: false)).count == 1)
+        // An outage that was already reported stays open through a sleep.
+        precondition(slept.update(sample("TIMEOUT", id: 103, asleep: true)).isEmpty && slept.open[7] != nil)
+        print("PASS sleep is not an incident, failing while awake is")
         print("PASS incident, restart, duplicate, stale, recovery, scope, server outage")
         var resume = Incidents()
         let earlier = now.addingTimeInterval(-1800)
@@ -208,6 +226,11 @@ struct MonitorTests {
         let agency = MenuStatus(dashboard, local("UNHEALTHY", fault: "HTTP"), starting: false)
         precondition(agency.signal == .attention && agency.title == "기관 장애")
         precondition(light(local("UNHEALTHY", fault: "CONFIG")) == .failed && light(local("TIMEOUT", fault: "HTTP")) == .failed)
+        let asleep = sample("TIMEOUT", asleep: true)
+        let nap = MenuStatus(dashboard, asleep, starting: false)
+        precondition(nap.signal == .attention && nap.title == "맥 절전으로 끊긴 점검" && nap.label == "MAPI")
+        precondition(MenuStatus(dashboard, asleep + later, starting: false).title == "자동 재확인 대기")
+        precondition(light(asleep + sample()) == .failed)
         print("PASS red only when a person is needed")
         let warning = app.makeMenu(dashboard, slow, .authorized, false).1
         precondition(actions(warning) == ["주의 항목 확인"] + standard)

@@ -139,7 +139,7 @@ function signals({ e, status, category: { goal }, waived, agency }: Reading) {
       label = "재확인 정상";
   }
   if (waived) {
-    label = agency ? "기관 장애" : "자동 재확인 대기";
+    label = agency ? "기관 장애" : r.asleep ? "맥 절전" : "자동 재확인 대기";
     // Keep the measured values. Only the colour says who has to act.
     const calm = (lamp: Lamp): Lamp =>
       lamp.tone === "bad" ? { ...lamp, tone: "warn" } : lamp;

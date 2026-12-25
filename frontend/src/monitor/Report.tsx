@@ -15,6 +15,7 @@ type Report = {
   passed: number;
   partial: number;
   incidents: number;
+  asleep?: number;
   recovered: number;
   meanRecoverySeconds: number | null;
   recent: {
@@ -77,6 +78,7 @@ function correlate(d: Data) {
       if (
         !r?.automatic ||
         !r.failure ||
+        r.asleep ||
         !e.verified ||
         !e.minutes ||
         stale(e, s) ||
@@ -273,8 +275,10 @@ function ReportBody({ d }: { d: Data }) {
             자동 점검 {r.checks.toLocaleString()}회 중{" "}
             {r.passed.toLocaleString()}회 성공
             {!!r.unknown && " · 결과 미확인 " + r.unknown + "회 별도"}
-            {r.partial > 0 && " · 부분 수신 " + r.partial + "회"}. 실제 가동
-            시간과는 차이가 있어요.
+            {r.partial > 0 && " · 부분 수신 " + r.partial + "회"}
+            {!!r.asleep &&
+              " · 맥 절전으로 끊긴 " + r.asleep + "건은 장애에서 제외"}
+            . 실제 가동 시간과는 차이가 있어요.
           </p>
           <details>
             <summary>장애와 복구는 어떻게 세나요?</summary>
@@ -284,6 +288,8 @@ function ReportBody({ d }: { d: Data }) {
               수신과 수동 점검은 장애를 시작하거나 종료하지 않아요. 관측이
               중단되면 복구 여부가 미확인으로 남아요. 결과 미확인은 성공률에서
               빼고, 점검 결과가 비어 있는 장애는 평균 복구 시간에서도 제외해요.
+              맥이 잠들면서 끊긴 점검은 장애로 세지 않아요. 맥이 깨어 있을 때도
+              실패하면 그때부터 장애로 세요.
             </p>
           </details>
           <h3>최근 장애</h3>

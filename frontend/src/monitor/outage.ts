@@ -56,8 +56,9 @@ export const agencyDown = (d: Data, s: Entry, e: Endpoint) =>
 // The companion's watcher is rechecking it or has just restarted it.
 export const probeBusy = (state: string) =>
   ["SUSPECT", "RESTARTING"].includes(state);
-// MAPI still owns this failure: a recheck is booked, or the local companion
-// behind the path is being rechecked. Nobody has to act until that ends.
+// MAPI still owns this failure: a recheck is booked, the Mac's sleep cut the
+// check off, or the local companion behind the path is being rechecked.
+// Nobody has to act until that ends.
 export function verifying(d: Data, s: Entry, e: Endpoint) {
   const failure = e.latest?.failure;
   if (
@@ -67,7 +68,8 @@ export function verifying(d: Data, s: Entry, e: Endpoint) {
     !checkPolicy(d, s, e).auto
   )
     return false;
-  if (e.failureCheckPending || e.failureRecheckAt) return true;
+  if (e.failureCheckPending || e.failureRecheckAt || e.latest?.asleep)
+    return true;
   const probe = probeName(s.project.origin);
   return (
     ["NETWORK_ERROR", "TIMEOUT"].includes(failure) &&

@@ -55,7 +55,8 @@ export function find(d: Data, r: Run) {
 // whether a manual success is still waiting for automatic confirmation.
 export function result(r: Run | null) {
   if (!r || r.runState === "UNKNOWN") return "미확인";
-  if (r.failure) return r.failure === "BODY_TOO_LARGE" ? "주의" : "실패";
+  if (r.failure)
+    return r.failure === "BODY_TOO_LARGE" || r.asleep ? "주의" : "실패";
   return r.changed || r.scopeChanged || r.attempts > 1 ? "주의" : "정상";
 }
 export function state(d: Data, s: Entry, e?: Endpoint) {
@@ -78,6 +79,7 @@ export function outcome(r: Run) {
   return [
     r.status && "HTTP " + r.status,
     r.failure && (short[r.failure] || r.failure),
+    r.asleep && "맥 절전으로 추정",
     r.ms + " ms",
     !r.complete && !r.failure && "부분 수신",
     r.changed && "구조 변화",

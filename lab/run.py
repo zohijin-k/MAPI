@@ -365,6 +365,10 @@ def sleep():
     time.sleep(22)
     dc('unpause','a')
     wait_for("select cause from incident",'HOST_SLEEP',15)
+    # The first read after waking already leaves it out of the incidents.
+    latest = json.loads(api(18081))['services'][0]['endpoints'][0]['latest']
+    briefing = json.loads(api(18081,'/briefing'))
+    assert latest['asleep'] and (briefing['incidents'],briefing['asleep']) == (0,1), (latest,briefing)
     length = float(sql('select extract(epoch from ended-began) from host_sleep'))
     assert 20 <= length <= 32 and not hits(), length
     print('sleep',round(length,1),'seconds recorded, cause TARGET_SLOW -> HOST_SLEEP',flush=True)
