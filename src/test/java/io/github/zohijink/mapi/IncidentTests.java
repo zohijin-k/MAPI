@@ -494,7 +494,10 @@ class IncidentTests {
     }
 
     @Test
-    void sourceProbesGetAMinuteAfterWaking() {
+    void outdatedSourceProbesGetAMinuteAfterWaking(@TempDir Path dir) throws Exception {
+        var file=Files.createDirectory(dir.resolve("stepnav")).resolve("central.json");
+        String saved="[%d.5,%s,3,\"%s\"]";
+        Files.writeString(file,saved.formatted(Instant.now().getEpochSecond()-3900,true,"OK"));
         var catalog=org.mockito.Mockito.spy(app.getBean(io.github.zohijink.mapi.client.MonitorCatalog.class));
         var route=catalog.require("Local",origin,"/health","HEALTH");
         String source="http://127.0.0.1:18702";
@@ -502,7 +505,7 @@ class IncidentTests {
         var watch=new SleepWatch(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),incidents);
         var scheduler=new Observer(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),
                 app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
-                app.getBean(io.github.zohijink.mapi.analysis.ResponseAnalyzer.class),app.getBean(Observations.class),watch);
+                app.getBean(io.github.zohijink.mapi.analysis.ResponseAnalyzer.class),app.getBean(Observations.class),watch,new ProbeWatch(dir.toString()));
         db.update("update monitored_endpoint set due=now()-interval '1 minute'");
         ready();
         // The tick itself notices the sleep, before the next heartbeat does.
@@ -512,16 +515,31 @@ class IncidentTests {
         scheduler.tick();
         assertThat(hits).hasValue(0);
         assertThat(db.queryForObject("select count(*) from host_sleep",Integer.class)).isOne();
+        // The probe is still trying to connect.
+        for (String reason : List.of("UNKNOWN","NETWORK")) {
+            Files.writeString(file,saved.formatted(Instant.now().getEpochSecond(),false,reason));
+            scheduler.tick();
+            assertThat(hits).as(reason).hasValue(0);
+        }
+        // Most wakes are shorter than a minute. A result that is still good doesn't wait.
+        Files.writeString(file,saved.formatted(Instant.now().getEpochSecond()-1800,true,"OK"));
+        scheduler.tick();
+        assertThat(hits).hasValue(1);
+        Files.delete(file);
+        db.update("update monitored_endpoint set due=now()-interval '1 minute'");
+        ready();
+        scheduler.tick();
+        assertThat(hits).hasValue(1);
         // Other paths don't wait.
         db.update("update monitored_service set origin=?",origin);
         scheduler.tick();
-        assertThat(hits).hasValue(1);
+        assertThat(hits).hasValue(2);
         db.update("update monitored_endpoint set due=now()-interval '1 minute'");
         db.update("update monitored_service set origin=?",source);
         db.update("update host_sleep set began=began-interval '61 seconds',ended=ended-interval '61 seconds'");
         ready();
         scheduler.tick();
-        assertThat(hits).hasValue(2);
+        assertThat(hits).hasValue(3);
     }
 
     @Test

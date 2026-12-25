@@ -106,6 +106,21 @@ public class ProbeWatch {
         }
     }
 
+    // Whether the companion's saved result can be read without asking the provider first.
+    // It keeps retrying a connection that failed, so that one isn't settled yet.
+    boolean settled(String origin) {
+        String name=SOURCES.get(origin);
+        if (root==null || name==null) return false;
+        try {
+            var saved=JSON.readTree(file(name));
+            double age=System.currentTimeMillis()/1000.0-saved.required(0).asDouble();
+            return age>=-5 && age<SourceResult.FRESH_SECONDS-60
+                    && (saved.required(1).asBoolean() || !Set.of("NETWORK","UNKNOWN").contains(saved.required(3).asString()));
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     // Sidecar files are untrusted. Never return arbitrary file contents to the browser.
     private Status read(String name) {
         long now=Instant.now().getEpochSecond();

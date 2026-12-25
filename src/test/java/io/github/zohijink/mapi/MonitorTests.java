@@ -307,7 +307,7 @@ class MonitorTests {
         org.mockito.Mockito.doReturn(!mode.equals("off")).when(catalog).canAutoRecheck(route);
         var companion=new Observer(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),
                 app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
-                app.getBean(ResponseAnalyzer.class),app.getBean(Observations.class),app.getBean(SleepWatch.class));
+                app.getBean(ResponseAnalyzer.class),app.getBean(Observations.class),app.getBean(SleepWatch.class),app.getBean(ProbeWatch.class));
         String now=java.time.Instant.now().toString();
         String old=java.time.Instant.now().minusSeconds(4200).toString();
         String checked=switch (mode) {
@@ -356,7 +356,7 @@ class MonitorTests {
         org.mockito.Mockito.doReturn(receipt).when(catalog).recheck(route);
         var companion=new Observer(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),
                 app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
-                app.getBean(ResponseAnalyzer.class),app.getBean(Observations.class),app.getBean(SleepWatch.class));
+                app.getBean(ResponseAnalyzer.class),app.getBean(Observations.class),app.getBean(SleepWatch.class),app.getBean(ProbeWatch.class));
         db.update("update provider_budget set finished_at=now()-interval '10 seconds' where provider like 'ops:%'");
         conflict(() -> companion.recheckSource(endpoint,failed-1));
         registry.pause(true);
