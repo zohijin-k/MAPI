@@ -20,7 +20,8 @@ public class Incidents {
     public record Incident(long id, long endpoint, String name, String environment, String path, String kind,
                            String failure, Integer status, String cause, List<String> related,
                            Instant openedAt, long openedRun, Instant closedAt, Long closedRun,
-                           String resolution, boolean interrupted, int failures, boolean momentary, long event) {}
+                           String resolution, boolean interrupted, int failures, boolean momentary, long event,
+                           String reason) {}
     /** The incident that began a group: its opening run and time. */
     public record First(long run, Instant at) {}
     public record Step(Instant at, String type, String result, Long run) {}
@@ -164,6 +165,21 @@ public class Incidents {
             db.queryForList("select opened_at from incident where endpoint_id=? and closed_at is null and cause='HOST_SLEEP'",
                     Timestamp.class,r.get("endpoint_id")).forEach(this::classify);
         }
+        if ("UNHEALTHY".equals(r.get("failure"))) keepReason((long)r.get("endpoint_id"));
+    }
+
+    // Keep the first reason that was saved while the source was failing.
+    private void keepReason(long endpoint) {
+        db.queryForList("""
+                select s.origin from incident i join monitored_endpoint e on e.id=i.endpoint_id
+                join monitored_service s on s.id=e.service_id
+                where i.endpoint_id=? and i.closed_at is null and i.reason is null and i.failure='UNHEALTHY'
+                  and s.environment='Local' and e.kind='HEALTH' and %s is not null
+                """.formatted(PROBE),String.class,endpoint).forEach(origin -> {
+            probes.refresh();
+            probes.fault(origin).ifPresent(reason ->
+                    db.update("update incident set reason=? where endpoint_id=? and closed_at is null",reason,endpoint));
+        });
     }
 
     /** Explain incidents opened since an hour before the given time. */
@@ -205,7 +221,8 @@ public class Incidents {
                 List.of((String[])rs.getArray("related_names").getArray()),
                 instant(rs,"opened_at"),rs.getLong("opened_run"),instant(rs,"closed_at"),
                 rs.getObject("closed_run",Long.class),rs.getString("resolution"),rs.getBoolean("interrupted"),
-                rs.getInt("failures"),rs.getBoolean("momentary"),first==null ? rs.getLong("opened_run") : first.run());
+                rs.getInt("failures"),rs.getBoolean("momentary"),first==null ? rs.getLong("opened_run") : first.run(),
+                rs.getString("reason"));
     }
 
     /** Connections cut off by sleep stay in the ledger, but nobody has to look at them. */

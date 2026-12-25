@@ -574,6 +574,34 @@ class IncidentTests {
     private String resolution(long id) { return db.queryForObject("select resolution from incident where id=?",String.class,id); }
 
     @Test
+    void sourceIncidentKeepsTheReasonTheCompanionSaved(@TempDir Path dir) throws Exception {
+        var file=Files.createDirectory(dir.resolve("stepnav")).resolve("central.json");
+        var ledger=new Incidents(db,new ProbeWatch(dir.toString()));
+        long other=past("A","Production","https://a.example.org","WEB","HTTP_ERROR",500,300,1);
+        past("E","Local","http://127.0.0.1:18702","HEALTH","UNHEALTHY",200,200,1);
+        long path=db.queryForObject("select e.id from monitored_endpoint e join monitored_service s on s.id=e.service_id where s.origin like '%:18702'",Long.class);
+        String[] results={"OK","NETWORK","HTTP"};
+        for (int i=0;i<results.length;i++) {
+            boolean ok=results[i].equals("OK");
+            // A failure whose reason isn't known yet, then the first and a later reason.
+            Files.writeString(file,"[%d.5,%s,3,\"%s\"]".formatted(Instant.now().getEpochSecond(),ok,results[i]));
+            long run=db.queryForObject("""
+                    insert into observation(endpoint_id,requested_at,automatic,status,failure,duration_ms,bytes_read,
+                        complete,attempts,first_status,scope_changed)
+                    values(?,now()-?*interval '1 minute',true,200,'UNHEALTHY',1,0,true,1,200,false) returning id
+                    """,Long.class,path,30-i);
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(ledger,"record",run);
+            assertThat(db.queryForObject("select reason from incident where endpoint_id=? and closed_at is null",
+                    String.class,path)).isEqualTo(ok ? null : "NETWORK");
+        }
+        assertThat(list().at("/0/reason").asString()).isEqualTo("NETWORK");
+        assertThat(db.queryForObject("select reason from incident where id=?",String.class,other)).isNull();
+        var event=http.get("monitor/briefing",200).at("/events/0");
+        assertThat(event.get("failure").asString()).isEqualTo("UNHEALTHY");
+        assertThat(event.get("reason").asString()).isEqualTo("NETWORK");
+    }
+
+    @Test
     void probeEventsOutliveTheCompanionFile(@TempDir Path dir) throws Exception {
         var file=Files.createDirectory(dir.resolve("stepnav")).resolve("status.json");
         long now=Instant.now().getEpochSecond();

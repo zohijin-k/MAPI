@@ -14,7 +14,7 @@ public class Briefing {
     /** Incidents with one likely cause are told and counted as one event. */
     public record Event(List<String> names, int paths, String kind, String failure, Integer status, String cause,
                         Instant start, Instant end, String resolution, boolean momentary, boolean interrupted,
-                        long run) {}
+                        long run, String reason) {}
     public record Slow(long endpoint, String name, String kind, int count, long worstMs, Instant at, long run) {}
     public record Repair(Instant at, String type, String name, String result, Long run) {}
     public record Gap(Instant from, Instant to) {}
@@ -65,13 +65,16 @@ public class Briefing {
         boolean open=group.stream().anyMatch(i -> i.closedAt()==null);
         // Name a repair only when it explains every member.
         var resolutions=group.stream().map(Incidents.Incident::resolution).distinct().toList();
+        // One reason for a group only when its members agree.
+        var reasons=group.stream().map(Incidents.Incident::reason).filter(Objects::nonNull).distinct().toList();
         return new Event(group.reversed().stream().map(Incidents.Incident::name).distinct().toList(),
                 (int)group.stream().map(Incidents.Incident::endpoint).distinct().count(),
                 first.kind(),first.failure(),first.status(),first.cause(),first.openedAt(),
                 open ? null : group.stream().map(Incidents.Incident::closedAt).max(Comparator.naturalOrder()).get(),
                 open ? null : resolutions.size()==1 ? resolutions.getFirst() : "MIXED",
                 group.stream().allMatch(Incidents.Incident::momentary),
-                group.stream().anyMatch(Incidents.Incident::interrupted),first.openedRun());
+                group.stream().anyMatch(Incidents.Incident::interrupted),first.openedRun(),
+                reasons.size()==1 ? reasons.getFirst() : null);
     }
 
     // A retried run includes its wait, so it isn't evidence of a slow service.

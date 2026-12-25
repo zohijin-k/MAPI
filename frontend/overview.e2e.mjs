@@ -126,17 +126,23 @@ try {
     return r.continue();
   });
   const titles = () => p.locator(".traffic strong").allTextContents();
+  // Cards slide in for 180 ms after a tab changes. Measure where they come to rest.
   const cardSizes = () =>
-    p.locator(".traffic").evaluateAll((cards) =>
-      cards.map((card) => {
+    p.locator(".traffic").evaluateAll(async (cards) => {
+      await Promise.allSettled(
+        cards.flatMap((card) =>
+          card.getAnimations({ subtree: true }).map((a) => a.finished),
+        ),
+      );
+      return cards.map((card) => {
         const box = card.getBoundingClientRect();
         const lamp = card.querySelector(".housing").getBoundingClientRect();
         // Subtracting positions leaves tiny floating-point differences.
         return [box.width, box.height, lamp.height, lamp.top - box.top].map(
           (n) => Math.round(n * 100) / 100,
         );
-      }),
-    );
+      });
+    });
   const tab = (name) =>
     p.locator(".trafficTabs button").filter({ hasText: name });
   const reload = async () => {
