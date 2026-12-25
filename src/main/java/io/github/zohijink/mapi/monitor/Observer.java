@@ -27,15 +27,17 @@ public class Observer {
     private final MonitorCatalog catalog;
     private final ResponseAnalyzer analyzer;
     private final Observations history;
+    private final SleepWatch sleep;
 
     public Observer(JdbcTemplate db, TransactionTemplate tx, CallBudget budget, MonitorCatalog catalog,
-                    ResponseAnalyzer analyzer, Observations history) {
+                    ResponseAnalyzer analyzer, Observations history, SleepWatch sleep) {
         this.db=db;
         this.tx=tx;
         this.budget=budget;
         this.catalog=catalog;
         this.analyzer=analyzer;
         this.history=history;
+        this.sleep=sleep;
     }
 
     private record Plan(MonitorCatalog.Route route, CallBudget.Ticket ticket, long run) {}
@@ -384,12 +386,19 @@ public class Observer {
     @Scheduled(fixedDelayString="${mapi.monitor.tick:15000}", initialDelayString="${mapi.monitor.tick:15000}")
     public void tick() {
         history.expire();
+        // This tick may be the first thing to run after waking.
+        sleep.catchUp();
+        // A source probe answers with its saved result. Right after waking it is out of
+        // date, or the network isn't back yet. Let the probe ask again before reading it.
         var ids = db.queryForList("""
                 select e.id from monitored_endpoint e join monitored_service s on e.service_id=s.id
                 left join provider_budget b on b.provider='ops:'||s.origin
                 where not (select paused from monitor_control) and s.automatic and s.state='ACTIVE' and e.verified and e.minutes>0 and e.due<=clock_timestamp()
                   and (b.blocked_until is null or b.blocked_until<=clock_timestamp())
                   and (b.lease_until is null or b.lease_until<=clock_timestamp())
+                  and not (s.environment='Local' and e.kind='HEALTH'
+                    and s.origin ~ '^http://127[.]0[.]0[.]1:1870[1-4]$'
+                    and exists (select from host_sleep where ended>clock_timestamp()-interval '1 minute'))
                 order by e.due,e.id
                 """,Long.class);
         for (long id : ids) {

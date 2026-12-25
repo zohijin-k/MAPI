@@ -494,6 +494,37 @@ class IncidentTests {
     }
 
     @Test
+    void sourceProbesGetAMinuteAfterWaking() {
+        var catalog=org.mockito.Mockito.spy(app.getBean(io.github.zohijink.mapi.client.MonitorCatalog.class));
+        var route=catalog.require("Local",origin,"/health","HEALTH");
+        String source="http://127.0.0.1:18702";
+        org.mockito.Mockito.doReturn(route).when(catalog).require("Local",source,"/health","HEALTH");
+        var watch=new SleepWatch(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),incidents);
+        var scheduler=new Observer(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),
+                app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
+                app.getBean(io.github.zohijink.mapi.analysis.ResponseAnalyzer.class),app.getBean(Observations.class),watch);
+        db.update("update monitored_endpoint set due=now()-interval '1 minute'");
+        ready();
+        // The tick itself notices the sleep, before the next heartbeat does.
+        org.springframework.test.util.ReflectionTestUtils.setField(watch,"last",Instant.now().minusSeconds(600));
+        db.update("update monitored_service set origin=?",source);
+        hits.set(0);
+        scheduler.tick();
+        assertThat(hits).hasValue(0);
+        assertThat(db.queryForObject("select count(*) from host_sleep",Integer.class)).isOne();
+        // Other paths don't wait.
+        db.update("update monitored_service set origin=?",origin);
+        scheduler.tick();
+        assertThat(hits).hasValue(1);
+        db.update("update monitored_endpoint set due=now()-interval '1 minute'");
+        db.update("update monitored_service set origin=?",source);
+        db.update("update host_sleep set began=began-interval '61 seconds',ended=ended-interval '61 seconds'");
+        ready();
+        scheduler.tick();
+        assertThat(hits).hasValue(2);
+    }
+
+    @Test
     void lateHeartbeatExplainsFailuresAlreadySaved() {
         long id=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,60,1);
         incidents.reconcile();
