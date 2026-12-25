@@ -393,8 +393,8 @@ public class Observer {
         sleep.catchUp();
         var due = db.queryForList("""
                 select e.id,s.origin,s.environment='Local' and e.kind='HEALTH'
-                    and s.origin ~ '^http://127[.]0[.]0[.]1:1870[1-4]$'
-                    and exists (select from host_sleep where ended>clock_timestamp()-interval '1 minute') as waking
+                    and s.origin ~ '^http://127[.]0[.]0[.]1:1870[1-4]$' as probe,
+                    exists (select from host_sleep where ended>clock_timestamp()-interval '1 minute') as waking
                   from monitored_endpoint e join monitored_service s on e.service_id=s.id
                 left join provider_budget b on b.provider='ops:'||s.origin
                 where not (select paused from monitor_control) and s.automatic and s.state='ACTIVE' and e.verified and e.minutes>0 and e.due<=clock_timestamp()
@@ -405,11 +405,21 @@ public class Observer {
         // A source probe answers with its saved result. If that went out of date during the
         // sleep, give the probe a minute to ask again. The Mac often wakes for less than
         // that, so a result that is still good must not wait.
-        if (due.stream().anyMatch(row -> (boolean)row.get("waking"))) probes.refresh();
+        boolean waking = !due.isEmpty() && (boolean)due.getFirst().get("waking");
+        if (waking && due.stream().anyMatch(row -> (boolean)row.get("probe"))) probes.refresh();
+        // Space out overdue targets, including after a restart. A sleeping Mac wakes for less
+        // than a minute at a time, so one check per tick would leave most of them overdue.
+        int left = waking ? 3 : 1;
+        var called = new HashSet<Object>();
         for (var row : due) {
-            if ((boolean)row.get("waking") && !probes.settled((String)row.get("origin"))) continue;
-            try { check((long)row.get("id"),true); break; } // Space out overdue targets, including after a restart.
-            catch (ResponseStatusException ignored) { /* changed policy, busy, or paused */ }
+            var origin = (String)row.get("origin");
+            if (called.contains(origin) || waking && (boolean)row.get("probe") && !probes.settled(origin)) continue;
+            try {
+                long run = check((long)row.get("id"),true);
+                called.add(origin);
+                // After a failure, wait for the next tick: the network may not be back yet.
+                if (--left==0 || history.get(run).run().failure()!=null) break;
+            } catch (ResponseStatusException ignored) { /* changed policy, busy, or paused */ }
         }
         // A busy queue must not starve confirmations. Give the regular queue
         // priority, then allow at most one extra read in this tick.

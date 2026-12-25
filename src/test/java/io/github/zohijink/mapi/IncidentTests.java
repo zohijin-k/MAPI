@@ -543,6 +543,69 @@ class IncidentTests {
     }
 
     @Test
+    void shortWakeRunsSeveralOverdueChecks() {
+        var catalog=org.mockito.Mockito.spy(app.getBean(io.github.zohijink.mapi.client.MonitorCatalog.class));
+        var route=catalog.require("Local",origin,"/health","HEALTH");
+        // Each address keeps its own call budget, but all of them answer from the test server.
+        org.mockito.Mockito.doAnswer(call -> new io.github.zohijink.mapi.client.MonitorCatalog.Route("Local",
+                        call.getArgument(1),call.getArgument(2),"HEALTH",true,route.timeoutMs(),route.dailyLimit()))
+                .when(catalog).require(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString());
+        var real=app.getBean(io.github.zohijink.mapi.client.MonitorCatalog.class);
+        org.mockito.Mockito.doAnswer(call -> real.read(route)).when(catalog).read(org.mockito.ArgumentMatchers.any());
+        var tx=app.getBean(org.springframework.transaction.support.TransactionTemplate.class);
+        var watch=new SleepWatch(db,tx,incidents);
+        var scheduler=new Observer(db,tx,app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
+                app.getBean(io.github.zohijink.mapi.analysis.ResponseAnalyzer.class),
+                app.getBean(Observations.class),watch,app.getBean(ProbeWatch.class));
+        // Five overdue paths. The first two share an address.
+        db.update("update monitored_endpoint set due=now()-interval '9 minutes'");
+        db.update("""
+                insert into monitored_endpoint(service_id,path,kind,verified,minutes,due)
+                select service_id,'/second',kind,true,5,now()-interval '8 minutes' from monitored_endpoint
+                """);
+        for (int n=1;n<=3;n++) {
+            db.update("""
+                    insert into monitored_service(project_id,project,name,environment,origin,description,category,state,automatic)
+                    select project_id,project,name||?,environment,?,description,category,state,automatic
+                    from monitored_service where origin=?
+                    """,n,"http://127.0.0.1:"+(20000+n),origin);
+            db.update("""
+                    insert into monitored_endpoint(service_id,path,kind,verified,minutes,due)
+                    select id,'/health','HEALTH',true,5,now()-?*interval '1 minute' from monitored_service where origin=?
+                    """,8-n,"http://127.0.0.1:"+(20000+n));
+        }
+        String overdue="select count(*) from monitored_endpoint where due<=now()";
+        ready();
+        hits.set(0);
+        scheduler.tick();
+        assertThat(hits).as("awake").hasValue(1);
+        assertThat(db.queryForObject(overdue,Integer.class)).isEqualTo(4);
+
+        // One check for each address, up to three in total.
+        db.update("update monitored_endpoint set due=now()-interval '9 minutes' where path='/health'");
+        db.update("insert into host_sleep(began,ended) values(now()-interval '10 minutes',now())");
+        ready();
+        scheduler.tick();
+        assertThat(hits).as("after waking").hasValue(4);
+        assertThat(db.queryForObject(overdue+" and path='/second'",Integer.class)).isOne();
+
+        // The network may not be back yet. Don't fail the others as well.
+        db.update("update monitored_endpoint set due=now()-interval '9 minutes'");
+        ready();
+        status=500;
+        scheduler.tick();
+        assertThat(hits).as("failure").hasValue(5);
+
+        db.update("update host_sleep set began=began-interval '61 seconds',ended=ended-interval '61 seconds'");
+        db.update("update monitored_endpoint set due=now()-interval '9 minutes'");
+        ready();
+        status=200;
+        scheduler.tick();
+        assertThat(hits).as("a minute later").hasValue(6);
+    }
+
+    @Test
     void lateHeartbeatExplainsFailuresAlreadySaved() {
         long id=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,60,1);
         incidents.reconcile();
