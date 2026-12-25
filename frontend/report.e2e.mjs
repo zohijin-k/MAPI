@@ -101,6 +101,26 @@ try {
               start: at(10),
               end: at(5),
             },
+            {
+              id: 2,
+              name: "가",
+              names: ["가", "나", "다", "라"],
+              paths: 4,
+              kind: "HEALTH",
+              failure: "UNHEALTHY",
+              start: at(40),
+              end: at(20),
+            },
+            {
+              id: 3,
+              name: "마",
+              names: ["마"],
+              paths: 2,
+              kind: "WEB",
+              failure: "TIMEOUT",
+              start: at(60),
+              end: null,
+            },
           ],
           actions: [
             {
@@ -207,6 +227,15 @@ try {
     );
     await modal.getByText(/기관 재점검 · 성공/).waitFor();
     await modal.getByText(/재시작 후에도/).waitFor();
+    // Paths that failed for one cause share a line, linked to the first failure.
+    const lines = modal.locator("a.reportLine");
+    assert.match(await lines.nth(0).innerText(), /정부24 · 상태 API/);
+    assert.match(
+      await lines.nth(1).innerText(),
+      /가 외 3곳[\s\S]*20분 후 복구/,
+    );
+    assert.equal(await lines.nth(1).getAttribute("href"), "#observation/2");
+    assert.match(await lines.nth(2).innerText(), /마 · 경로 2개[\s\S]*미확인/);
     await modal.getByText(/맥 절전으로 끊긴 2건은 장애에서 제외/).waitFor();
     assert.equal(
       await modal.evaluate((e) => e.scrollWidth <= e.clientWidth + 1),

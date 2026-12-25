@@ -78,6 +78,8 @@ probe_event는 최근 20건만 남는 점검기 상태 파일을 1분마다 읽�
 
 [V11](../src/main/resources/db/migration/V11__sleep_is_not_an_incident.sql)은 monitor_history 뷰 끝에 asleep 열을 추가하고 원인이 HOST_SLEEP인 incident에 부분 인덱스를 만든다. 자동 재확인 일정이 열린 incident를 기준으로 하므로 절전으로 끊긴 기록도 지우지 않는다. asleep은 저장하지 않고 조회할 때 incident의 원인으로 계산한다.
 
+[V12](../src/main/resources/db/migration/V12__one_cause_one_incident.sql)는 기관 점검기 장애의 추정 원인을 비워, 앱이 시작될 때 넓어진 기준으로 다시 채우게 한다. 묶음은 저장하지 않고 조회할 때 related로 계산한다. incident의 행과 시작·종료 시각은 바꾸지 않는다.
+
 ## 프로젝트 삭제와 기록 보존
 
 [V7](../src/main/resources/db/migration/V7__project_removal.sql)에서 monitored_service.state에 DELETED를 추가했다. 프로젝트 전체를 삭제할 때 모든 주소의 automatic을 끄고 소속 경로의 minutes를 0, due를 NULL로 바꾼다. 기존 프로젝트·주소·경로와 observation의 참조는 유지한다. DELETED 주소는 복원 및 편집 대상에서 제외된다. 새로 등록하는 경우에는 별도 ID를 사용하고 같은 환경·주소·경로의 당일 사용 예산을 승계한다.

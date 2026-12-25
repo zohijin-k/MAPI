@@ -5,6 +5,7 @@ import io.github.zohijink.mapi.client.TargetCatalog;
 import io.github.zohijink.mapi.service.CallBudget;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,16 +30,20 @@ public class Registry {
                            Instant due, Observations.Summary latest, String observationType,
                            int used, String lastFailure, Instant failedAt, Instant failureSince, boolean awaitingAutomatic, Instant automaticFailureSince,
                            boolean latencyCheckPending, Long recheckedFromMs,
-                           boolean failureCheckPending, String recheckedFromFailure, Instant failureRecheckAt) {}
+                           boolean failureCheckPending, String recheckedFromFailure, Instant failureRecheckAt,
+                           Long event) {}
     public record Dashboard(boolean paused, int originLimit, List<MonitorCatalog.Route> routes, List<Entry> services, List<Observations.Summary> changes, List<String> sourceProbes,
                             Map<String,String> sourceFaults, List<ProbeWatch.Status> watches) {}
     private final ProbeWatch watch;
+    private final Incidents incidents;
     private final JdbcTemplate db;
     private final MonitorCatalog catalog;
     private final TargetCatalog secrets;
     private final CallBudget budget;
 
-    public Registry(JdbcTemplate db, MonitorCatalog catalog, TargetCatalog secrets, CallBudget budget, ProbeWatch watch) {
+    public Registry(JdbcTemplate db, MonitorCatalog catalog, TargetCatalog secrets, CallBudget budget, ProbeWatch watch,
+                    Incidents incidents) {
+        this.incidents = incidents;
         this.watch = watch;
         this.budget = budget;
         this.db = db;
@@ -209,6 +214,9 @@ public class Registry {
     @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Dashboard dashboard(boolean includeDeleted) {
         Map<Long,List<Endpoint>> endpoints = new HashMap<>();
+        // The menu app sends one alert for the paths that share an event. The path that
+        // failed first may have recovered hours ago.
+        var events = incidents.events(Instant.now().minus(1,ChronoUnit.DAYS));
         db.query("""
                 select o.*, e.id as eid,e.service_id as sid,e.path,e.kind as ekind,e.verified,e.minutes,
                   e.observation_type as etype, greatest(e.due,b.blocked_until) as planned,
@@ -228,6 +236,7 @@ public class Registry {
                     order by first.id limit 1
                   ) end as automatic_failure_since,
                   f.failure as last_failure,f.requested_at as failed_at,
+                  (select opened_run from incident where endpoint_id=e.id and closed_at is null) as open_run,
                   s.environment as route_environment, s.origin as route_origin,
                   (now() at time zone 'Asia/Seoul')::date as today,
                   case when b.budget_date=(now() at time zone 'Asia/Seoul')::date then b.used else 0 end as origin_used,
@@ -267,6 +276,7 @@ public class Registry {
                         rs.getDate("today").toLocalDate(),budget.originLimit()-rs.getInt("origin_used"),1);
             }
             boolean failed = rs.getString("failure")!=null;
+            var event = events.get(rs.getLong("open_run"));
             // The menu app holds its alert while the first recheck is pending. Later
             // rechecks only report their time, so a real outage is announced promptly.
             endpoints.computeIfAbsent(rs.getLong("sid"), k -> new ArrayList<>()).add(new Endpoint(
@@ -278,7 +288,8 @@ public class Registry {
                     instant(rs.getTimestamp("automatic_failure_since")),pending && !failed,
                     rs.getObject("rechecked_from_ms",Long.class),pending && failed && rs.getBoolean("first_failure"),
                     rs.getString("rechecked_from_failure"),
-                    pending && failed ? instant(rs.getTimestamp("recheck_at")) : null));
+                    pending && failed ? instant(rs.getTimestamp("recheck_at")) : null,
+                    event==null ? null : event.run()));
         },includeDeleted);
         var services = db.query("""
                 select s.*,p.name as project_name,b.blocked_until from monitored_service s

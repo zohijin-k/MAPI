@@ -38,7 +38,7 @@
 - 관측 기록의 선택 조건은 project(프로젝트 숫자 ID), environment, type(Deployment 또는 API), kind(WEB·JSON·HEALTH·API_JSON), service, endpoint, result(all·success·failure·change·unknown), from(포함), until(제외), ascending(기본 false), page(0부터), size(1~30, 기본 30), maxId(포함, 생략 가능), withTotal(기본 false)이다. withTotal=true이면 items에는 현재 페이지의 요약만 최대 size건 담고 total에는 같은 필터와 ID 상한을 적용한 전체 건수를 담는다. 같은 조건으로 페이지를 넘길 때는 최초 조회 시점의 최대 관측 ID를 maxId로 유지한다. 시간은 ISO 8601 Instant다. 예를 들어 /api/monitor/history?result=failure&from=2026-12-15T15:00:00Z 로 조회한다.
 - V8에서 run에 runState(COMPLETED 또는 UNKNOWN), reservedAt, leaseUntil, lastConfirmedAt을 추가했다. 진행 중인 실행은 노출하지 않는다. UNKNOWN에서는 at이 예약 시각이며 attempts는 예약한 시도 수다. status와 failure는 null이며 ms와 bytes의 0은 측정값으로 해석하지 않는다. lastConfirmedAt은 이전에 전체 정상 수신한 시각으로 기록이 없으면 null이다. 미확인 행은 성공·실패 필터와 비교에서 제외하고 result=unknown으로 조회한다. 과거 마이그레이션 이전 기록은 예약과 만료 시각이 null이다.
 - V11에서 run에 asleep을 추가했다. 원인이 HOST_SLEEP인 장애에 속한 자동 관측의 연결 오류와 시간 초과에서만 참이다. 맥이 깨어 있을 때도 실패해 원인이 바뀌면 이전 관측의 값도 거짓이 된다. failure 값은 그대로 둔다.
-- 운영 보고서 unknown은 자동 미확인 건수다. checks와 passed에 포함하지 않는다. recent의 interrupted가 true이면 중간에 미확인 실행이 있어 해당 복구 시간을 평균에 포함하지 않는다.
+- 운영 보고서 unknown은 자동 미확인 건수다. checks와 passed에 포함하지 않는다. recent의 interrupted가 true이면 중간에 미확인 실행이 있어 해당 복구 시간을 평균에 포함하지 않는다. recent의 한 건은 같은 원인으로 추정한 묶음이다. names와 paths는 함께 실패한 프로젝트와 경로 수이고, 나머지 값은 먼저 실패한 경로의 것이다. end는 모든 경로가 복구된 시각이다.
 - run은 id, endpoint, at, automatic, status, failure, ms, bytes, complete, attempts, firstStatus, previous, changed, scopeChanged, projectId, environment, observationType, kind, nextDue를 담는다. 실패 사유는 TIMEOUT, NETWORK_ERROR, HTTP_ERROR, BODY_TOO_LARGE, INVALID_JSON, INVALID_HTML, UNHEALTHY 중 하나다. status는 응답을 못 받으면 null이다. nextDue는 관측 완료 시의 예정 시각으로 예약이 없거나 중지됐거나 과거 기록이면 null이다. WEB의 2xx HTML은 크기 상한을 넘겨도 접근 성공과 complete=false를 함께 기록하고 shape는 null로 둔다.
 - diff.coverage는 COMPLETE, PARTIAL, UNAVAILABLE이다. changes의 ADDED, REMOVED, TYPE은 각각 추가 관찰, 미관찰, 타입 변화다. changed가 null이면 변화 여부를 확정할 수 없다.
 - 400은 형식·요청 조건, 403은 경로 또는 출처 제한, 404는 없는 항목, 409는 중복·일시중지·예약 불가, 429는 예산·대기다. 5xx라면 즉시 반복하기 전에 이력을 확인한다. [예약 규칙](MONITORING_POLICY.md)
@@ -172,13 +172,15 @@ Content-Type은 관찰 정보로 남긴다. 실제 분석은 본문 파싱 결�
 
 장애의 시작과 종료 기준은 운영 보고서와 같다. `openedRun`과 `closedRun`은 해당 관측 기록의 ID다. `failures`는 연속 실패 횟수이고, `interrupted`가 참이면 결과를 확인하지 못한 점검이 있어 지속 시간을 확정할 수 없다. `momentary`가 참이면 첫 번째 자동 재확인에서 정상 응답을 받은 순간 오류다. 두 번째나 세 번째 재확인에서 정상이 되면 실제로 이어진 장애로 보고 거짓이다. 이 기능을 적용하기 전의 장애는 모두 거짓이다.
 
+`event`는 같은 원인으로 추정한 장애 묶음의 번호이며, 묶음에서 가장 먼저 시작한 장애의 `openedRun`이다. 혼자 난 장애는 자기 `openedRun`이다. `related`로 이어진 장애와, 같은 주소의 경로에서 5분 안에 같은 원인이나 연결 오류·시간 초과로 난 장애를 묶는다. 목록은 경로별 기록을 그대로 반환하고 장애 수를 셀 때만 묶는다. `GET /api/monitor`의 경로에도 진행 중인 장애의 `event`가 있다. 장애가 없거나 원인이 `HOST_SLEEP`이면 null이다.
+
 `cause`는 규칙으로 추정한 원인이며 확정된 원인이 아니다.
 
 |값|판정 조건|
 |---|---|
 |HOST_SLEEP|외부 프로젝트의 연결 오류나 시간 초과이고, 그 장애의 모든 자동 실패가 서버가 멈춘 구간의 직전 1분이나 직후 30초 안에 있음. 다른 외부 프로젝트가 함께 실패해도 이 값을 먼저 쓴다. 이 목록에는 남지만 브리핑과 운영 보고서의 장애 수, 알림에서는 뺀다.|
 |SHARED_NETWORK|전후 5분 안에 이름이 다른 외부 프로젝트도 연결 오류나 시간 초과로 실패. `related`에 이름을 남긴다.|
-|SHARED_PROBE|전후 5분 안에 다른 기관 점검기도 비정상 상태를 반환|
+|SHARED_PROBE|전후 5분 안에 다른 기관 점검기도 비정상 상태를 반환. 점검 시각이 경로마다 달라서, 다른 기관의 장애가 이어지는 동안 한 시간 안에 한 첫 자동 점검이 비정상이어도 포함한다.|
 |SOURCE_STATUS|한 기관 점검기만 비정상 상태를 반환|
 |LOCAL_RUNTIME|로컬 주소의 연결 오류나 시간 초과|
 |TARGET_SLOW, TARGET_UNREACHABLE|외부 프로젝트 하나만 시간 초과 또는 연결 오류|
@@ -199,7 +201,7 @@ Content-Type은 관찰 정보로 남긴다. 실제 분석은 본문 파싱 결�
 
 `GET /api/monitor/briefing`은 저장된 기록만 읽어 지난 24시간을 요약한다. 현재 상태는 포함하지 않으므로 `GET /api/monitor`와 함께 사용한다.
 
-- `incidents`는 운영 보고서와 같이 기간 안에 시작한 장애 수다. `unassisted`와 `momentary`는 그중 자동 복구 조치 없이 끝난 장애와 순간 오류의 수다. 이전에 시작해 기간 안에도 이어진 장애는 `carried`로 따로 센다. 원인이 `HOST_SLEEP`인 기록은 이 값들과 `events`에서 빼고, 기간 안에 시작한 수만 `asleep`에 적는다. 운영 보고서의 `asleep`도 같다.
+- `incidents`는 운영 보고서와 같이 기간 안에 시작한 장애 수다. 같은 원인으로 묶인 장애는 한 건이며, 묶음의 첫 장애가 기간 전에 시작했다면 새 장애로 세지 않는다. `momentary`와 `unassisted`는 묶음의 모든 경로가 해당할 때만 센다. `unassisted`와 `momentary`는 그중 자동 복구 조치 없이 끝난 장애와 순간 오류의 수다. 이전에 시작해 기간 안에도 이어진 장애는 `carried`로 따로 센다. 원인이 `HOST_SLEEP`인 기록은 이 값들과 `events`에서 빼고, 기간 안에 시작한 수만 `asleep`에 적는다. 운영 보고서의 `asleep`도 같다.
 - `events`는 함께 실패한 장애를 하나로 묶고 진행 중인 것을 먼저 보여 준다. 하나라도 끝나지 않았으면 `end`가 null이다. 묶음 안에서 종료 방식이 다르면 `resolution`은 `MIXED`다.
 - `repairs`는 로컬 점검기 재시작과 자동 기관 재점검이다. `repaired`는 그중 검증까지 통과한 수다. 장애로 기록되기 전에 끝난 조치도 포함하므로 장애 수와 합이 맞지 않을 수 있다.
 - `slow`는 정상 응답이지만 목표 시간을 넘긴 자동 관측을 경로별로 센다. 재시도한 관측은 제외한다.

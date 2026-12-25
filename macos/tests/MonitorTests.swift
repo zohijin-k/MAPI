@@ -96,6 +96,62 @@ struct MonitorTests {
         // An outage that was already reported stays open through a sleep.
         precondition(slept.update(sample("TIMEOUT", id: 103, asleep: true)).isEmpty && slept.open[7] != nil)
         print("PASS sleep is not an incident, failing while awake is")
+        // One cause, one alert. A later path updates it quietly, and the last recovery ends it.
+        func path(_ id: Int, _ name: String, _ failure: String?, run: Int, at: String = start, event: Int?) -> Reading {
+            var endpoint = Dashboard.Endpoint(id: id, minutes: 15, kind: "HEALTH", path: "/health", verified: true,
+                latest: .init(id: run, ms: 90, at: at, automatic: true, failure: failure, status: 200),
+                failureSince: failure == nil ? nil : at)
+            endpoint.event = event
+            return Reading(name: name, endpoint: endpoint, now: now)
+        }
+        let soon = "2026-12-20T02:37:00Z"
+        let downA = path(1, "A", "UNHEALTHY", run: 201, event: 201)
+        let downB = path(2, "B", "UNHEALTHY", run: 202, at: soon, event: 201)
+        let fine = path(3, "C", nil, run: 203, event: nil)
+        var shared = Incidents()
+        let alone = shared.update([downA, fine])
+        precondition(alone.count == 1 && alone[0].title == "A · 상태 API 실패" && alone[0].sound)
+        let joined = shared.update([downA, downB, fine])
+        precondition(joined.count == 1 && joined[0].title == "A 외 1곳 실패" && !joined[0].sound && joined[0].record == 202)
+        precondition(joined[0].identifier == alone[0].identifier && joined[0].body.contains("같은 원인"))
+        shared = try JSONDecoder().decode(Incidents.self, from: JSONEncoder().encode(shared))
+        precondition(shared.update([downA, downB, fine]).isEmpty)
+        let upA = path(1, "A", nil, run: 204, at: recovered, event: nil)
+        let upB = path(2, "B", nil, run: 205, at: recovered, event: nil)
+        var failedSend = shared
+        precondition(shared.update([upA, downB, fine]).isEmpty && shared.open.keys.sorted() == [2])
+        let over = shared.update([upA, upB, fine])
+        precondition(over.count == 1 && over[0].title == "A 외 1곳 응답 복구" && over[0].body.contains("14분"))
+        precondition(shared.open.isEmpty && shared.groups?.isEmpty == true)
+        // Unrelated causes, and an older server that names none, still alert one by one.
+        var apart = Incidents()
+        precondition(apart.update([downA, path(2, "B", "TIMEOUT", run: 202, event: 202)]).filter { $0.sound }.count == 2)
+        apart = Incidents()
+        precondition(apart.update([path(1, "A", "TIMEOUT", run: 201, event: nil), path(2, "B", "TIMEOUT", run: 202, event: nil)])
+            .filter { $0.sound }.count == 2)
+        // A delivery that failed is tried again. The rest of the group stays.
+        var retried = Incidents()
+        _ = retried.update([downA, fine])
+        let before = retried
+        _ = retried.update([downA, downB, fine])
+        retried.restore(2, from: before)
+        precondition(retried.open.keys.sorted() == [1] && retried.groups?[201]?.members == [1])
+        precondition(retried.update([downA, downB, fine]).count == 1)
+        let whole = failedSend
+        _ = failedSend.update([upA, upB, fine])
+        failedSend.restore(2, from: whole)
+        precondition(failedSend.update([upA, upB, fine]).map(\.title) == ["A 외 1곳 응답 복구"])
+        // The recap after waking counts causes, not paths.
+        var recapped = Incidents()
+        recapped.checkpoint([path(1, "A", nil, run: 190, event: nil), path(2, "B", nil, run: 191, event: nil)], at: Reading.date(start)!)
+        let night2 = HistoryWindow(items: [
+            .init(id: 201, endpoint: 1, at: start, automatic: true, failure: "UNHEALTHY"),
+            .init(id: 202, endpoint: 2, at: soon, automatic: true, failure: "UNHEALTHY"),
+            .init(id: 204, endpoint: 1, at: recovered, automatic: true, failure: nil),
+            .init(id: 205, endpoint: 2, at: recovered, automatic: true, failure: nil)
+        ], events: [201: 201, 202: 201])
+        precondition(recapped.replay(night2, for: [upA, upB], at: now)?.body.contains("장애 1건 · 복구 1건") == true)
+        print("PASS one cause sends one alert and one recovery")
         print("PASS incident, restart, duplicate, stale, recovery, scope, server outage")
         var resume = Incidents()
         let earlier = now.addingTimeInterval(-1800)
@@ -282,7 +338,7 @@ struct MonitorTests {
             precondition(result == nil)
         }
         let page = try await mock.history(since: earlier, through: 210)
-        precondition(page.items.count == 1 && page.items[0].id == 201 && !page.truncated)
+        precondition(page.items.count == 1 && page.items[0].id == 201 && !page.truncated && page.events == [201: 199])
         try await mock.setPaused(true)
         try await mock.setPaused(false)
         do {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { time, useData } from "../model";
 import { attention, duration, title } from "./Report";
 import { categories, stale, verdict } from "./guidance";
-import { short, targets } from "./shared";
+import { short, targets, together } from "./shared";
 import {
   AGENCY,
   agencyDown,
@@ -258,14 +258,11 @@ function openTone(d: Data, names: string[], paths: Paths): Tone {
 
 function rows(d: Data, b: Summary, paths: Paths): Row[] {
   const events = b.events.map((e): Row => {
-    const [first, ...others] = e.names;
+    const others = e.names.length > 1;
     return {
-      name:
-        others.length > 1
-          ? first + " 외 " + others.length + "곳"
-          : e.names.join(", "),
+      name: together(e.names, e.paths),
       text:
-        (others.length && shared[e.cause]) ||
+        (others && shared[e.cause]) ||
         label[e.kind] +
           " " +
           (e.failure === "HTTP_ERROR" && e.status

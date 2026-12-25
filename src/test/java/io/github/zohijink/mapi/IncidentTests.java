@@ -570,10 +570,11 @@ class IncidentTests {
         hits.set(0);
         var report=http.get("monitor/briefing",200);
         assertThat(hits).hasValue(0);
-        assertThat(report.get("incidents").asInt()).isEqualTo(3)
+        // A and B failed together, so they are one incident with two paths.
+        assertThat(report.get("incidents").asInt()).isEqualTo(2)
                 .isEqualTo(http.get("monitor/report",200).get("incidents").asInt());
         assertThat(report.get("carried").asInt()).isOne();
-        assertThat(report.get("unassisted").asInt()).isEqualTo(2);
+        assertThat(report.get("unassisted").asInt()).isOne();
         assertThat(report.get("repaired").asInt()).isEqualTo(2);
         assertThat(report.get("repairs").findValuesAsString("result")).containsExactly("FAILED","OK","OK");
         assertThat(report.get("events").size()).isEqualTo(3);
@@ -589,6 +590,102 @@ class IncidentTests {
         db.update("update incident set closed_run=null,closed_at=null,resolution=null where id=?",first);
         assertThat(http.get("monitor/briefing",200).at("/events/0/names/0").asString()).isEqualTo("A");
         assertThat(http.get("monitor/briefing",200).at("/events/0/end").isNull()).isTrue();
+    }
+
+    private long source(String name, int port, int minutesAgo) {
+        return past(name,"Local","http://127.0.0.1:"+port,"HEALTH","UNHEALTHY",200,minutesAgo,1);
+    }
+
+    private long endpointOf(long id) { return db.queryForObject("select endpoint_id from incident where id=?",Long.class,id); }
+    private long opened(long id) { return db.queryForObject("select opened_run from incident where id=?",Long.class,id); }
+
+    private void passed(long id, int minutesAgo) {
+        // Runs are ordered by ID, so the good check needs one below the failure it precedes.
+        db.update("""
+                insert into observation(id,endpoint_id,requested_at,automatic,status,duration_ms,bytes_read,complete,
+                    attempts,first_status,scope_changed)
+                overriding system value values(?,?,now()-?*interval '1 minute',true,200,1,1,true,1,200,false)
+                """,-opened(id),endpointOf(id),minutesAgo);
+    }
+
+    @Test
+    void sourcesCheckedMinutesApartAreOneIncident() throws Exception {
+        // One companion, four sources, each checked every 15 minutes at its own time.
+        long first=source("가",18701,100), second=source("나",18702,99), third=source("다",18703,92);
+        // It passed a check while the third was already down, so it broke by itself.
+        long own=source("라",18704,84);
+        passed(own,88);
+        incidents.reconcile();
+        for (long id : List.of(first,second,third)) assertThat(cause(id)).as("%d",id).isEqualTo("SHARED_PROBE");
+        assertThat(cause(own)).isEqualTo("SOURCE_STATUS");
+        assertThat(http.get("monitor/report",200).get("incidents").asInt()).isEqualTo(2);
+        assertThat(db.queryForObject("select ?=any(related) from incident where id=?",Boolean.class,first,third)).isTrue();
+        assertThat(db.queryForObject("select ?=any(related) from incident where id=?",Boolean.class,first,own)).isFalse();
+    }
+
+    @Test
+    void oneCauseIsOneIncidentInEveryCount() throws Exception {
+        // The last one recovers at minute 82, after an incident of 18 minutes.
+        long first=source("가",18701,100), third=source("다",18703,92);
+        source("마",18704,30);
+        incidents.reconcile();
+        var briefing=http.get("monitor/briefing",200);
+        var report=http.get("monitor/report",200);
+        for (var counts : List.of(briefing,report)) assertThat(counts.get("incidents").asInt()).isEqualTo(2);
+        assertThat(briefing.get("unassisted").asInt()).isEqualTo(2);
+        assertThat(report.get("recovered").asInt()).isEqualTo(2);
+        assertThat(report.get("meanRecoverySeconds").asInt()).isEqualTo((18+10)/2*60);
+        var group=report.at("/recent/1");
+        assertThat(group.get("id").asLong()).isEqualTo(opened(first));
+        assertThat(group.get("names").toString()).isEqualTo("[\"가\",\"다\"]");
+        assertThat(group.get("paths").asInt()).isEqualTo(2);
+        assertThat(http.get("monitor/incidents/"+third,200).at("/incident/event").asLong()).isEqualTo(opened(first));
+
+        // It isn't over until every path has recovered.
+        db.update("update incident set closed_run=null,closed_at=null,resolution=null where id=?",third);
+        db.update("delete from observation where endpoint_id=? and failure is null",endpointOf(third));
+        report=http.get("monitor/report",200);
+        assertThat(report.get("incidents").asInt()).isEqualTo(2);
+        assertThat(report.get("recovered").asInt()).isOne();
+        assertThat(report.at("/recent/1/end").isNull()).isTrue();
+        briefing=http.get("monitor/briefing",200);
+        assertThat(briefing.get("unassisted").asInt()).isOne();
+        // The path that is still down tells the menu app which incident it belongs to.
+        var events=new java.util.ArrayList<Long>();
+        for (var s : http.get("monitor",200).get("services")) for (var e : s.get("endpoints"))
+            if (!e.get("event").isNull()) events.add(e.get("event").asLong());
+        assertThat(events).containsExactly(opened(first));
+    }
+
+    @Test
+    void anIncidentThatBeganEarlierIsNotNewInEitherSummary() throws Exception {
+        long before=source("가",18701,24*60+5), after=source("나",18702,24*60-1);
+        db.update("update incident set closed_at=now()-interval '23 hours' where id in (?,?)",before,after);
+        db.update("update observation set requested_at=now()-interval '23 hours' where id in (select closed_run from incident)");
+        incidents.reconcile();
+        assertThat(cause(after)).isEqualTo("SHARED_PROBE");
+        var briefing=http.get("monitor/briefing",200);
+        assertThat(briefing.get("incidents").asInt()).isZero()
+                .isEqualTo(http.get("monitor/report",200).get("incidents").asInt());
+        assertThat(briefing.get("carried").asInt()).isOne();
+    }
+
+    @Test
+    void pathsOfOneServiceAreOneIncidentOnlyForTheSameFailure() throws Exception {
+        long web=past("A","Production","https://a.example.org","WEB","NETWORK_ERROR",null,100,1);
+        long api=past("B","Production","https://b.example.org","HEALTH","TIMEOUT",null,99,1);
+        long page=past("C","Production","https://c.example.org","WEB","HTTP_ERROR",404,98,1);
+        // The same service, two minutes apart: one connection failure, one missing page.
+        long service=db.queryForObject("select service_id from monitored_endpoint where id=?",Long.class,endpointOf(web));
+        for (long id : List.of(api,page))
+            db.update("update monitored_endpoint set service_id=?,path=? where id=?",service,"/"+id,endpointOf(id));
+        incidents.reconcile();
+        assertThat(cause(web)).isEqualTo("TARGET_UNREACHABLE");
+        assertThat(cause(api)).isEqualTo("TARGET_SLOW");
+        var report=http.get("monitor/report",200);
+        assertThat(report.get("incidents").asInt()).isEqualTo(2);
+        assertThat(report.at("/recent/1/paths").asInt()).isEqualTo(2);
+        assertThat(report.at("/recent/1/names").size()).isOne();
     }
 
     private void run(int minutesAgo,long ms,int attempts) {
@@ -662,5 +759,10 @@ class IncidentTests {
                 select opened_run||'-'||coalesce(closed_run::text,'open')||'-'||interrupted
                 from upgrade_v8.incident order by id
                 """,String.class)).containsExactly("2-6-false","7-9-true","10-open-false");
+        // Older groups are explained again under the new rule. Other causes stay.
+        db.update("update upgrade_v8.incident set cause=case when opened_run=2 then 'SHARED_PROBE' else 'TARGET_SLOW' end");
+        flyway.target("latest").load().migrate();
+        assertThat(db.queryForList("select coalesce(cause,'?') from upgrade_v8.incident order by id",String.class))
+                .containsExactly("?","TARGET_SLOW","TARGET_SLOW");
     }
 }
