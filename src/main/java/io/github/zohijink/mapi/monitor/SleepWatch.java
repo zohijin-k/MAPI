@@ -33,10 +33,13 @@ public class SleepWatch {
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        timer.scheduleWithFixedDelay(() -> {
-            // Keep the last beat after a database error, so the next one retries.
-            try { beat(Instant.now()); } catch (RuntimeException unavailable) { }
-        },0,BEAT.toMillis(),TimeUnit.MILLISECONDS);
+        timer.scheduleWithFixedDelay(this::catchUp,0,BEAT.toMillis(),TimeUnit.MILLISECONDS);
+    }
+
+    /** The menu app reads right after waking. Notice the sleep first, or it alerts. */
+    public void catchUp() {
+        // Keep the last beat after a database error, so the next one retries.
+        try { beat(Instant.now()); } catch (RuntimeException unavailable) { }
     }
 
     @PreDestroy

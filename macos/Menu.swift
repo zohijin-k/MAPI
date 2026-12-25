@@ -164,7 +164,8 @@ struct MenuStatus {
         label = failures > 0 ? "MAPI \(failures)" : "MAPI"
         if issues.isEmpty, let first = checking.first {
             signal = .attention
-            title = checking.allSatisfy { $0.waiver == .agency } ? "기관 장애" : "자동 재확인 대기"
+            title = checking.allSatisfy { $0.waiver == .agency } ? "기관 장애"
+                : checking.allSatisfy { $0.waiver == .asleep } ? "맥 절전으로 끊긴 점검" : "자동 재확인 대기"
             detail = (checking.count == 1 ? first.projectName : "\(checking.count)개 경로") + " · 직접 조치 불필요"
         } else if issues.isEmpty {
             signal = .healthy

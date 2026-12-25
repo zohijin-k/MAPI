@@ -89,6 +89,7 @@ try {
           passed: days === 1 ? 96 : 99,
           partial: 0,
           incidents: 3,
+          asleep: days === 1 ? 2 : 0,
           recovered: 1,
           meanRecoverySeconds: 300,
           recent: [
@@ -206,6 +207,7 @@ try {
     );
     await modal.getByText(/기관 재점검 · 성공/).waitFor();
     await modal.getByText(/재시작 후에도/).waitFor();
+    await modal.getByText(/맥 절전으로 끊긴 2건은 장애에서 제외/).waitFor();
     assert.equal(
       await modal.evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
       true,
@@ -213,6 +215,7 @@ try {
     await page.screenshot({ path: dir + "/" + width + ".png" });
     await modal.getByRole("button", { name: "최근 7일" }).click();
     await modal.getByText("99.00%").waitFor();
+    assert.equal(await modal.getByText(/건은 장애에서 제외/).count(), 0);
     assert.ok(
       await range.evaluate((el) => {
         const style = getComputedStyle(el, "::before");

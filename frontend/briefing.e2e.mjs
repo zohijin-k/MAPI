@@ -83,6 +83,7 @@ try {
     unassisted: 0,
     momentary: 0,
     carried: 0,
+    asleep: 0,
     repaired: 0,
     events: [],
     slow: [],
@@ -95,12 +96,12 @@ try {
     incidents: 5,
     unassisted: 5,
     momentary: 1,
+    asleep: 2,
     repaired: 1,
     events: [
       event({ names: ["Atlas"] }),
       event({
         names: ["Beacon"],
-        cause: "HOST_SLEEP",
         momentary: true,
         start: at(400),
       }),
@@ -179,10 +180,10 @@ try {
   assert.equal(await rows.count(), 5);
   const text = await box.innerText();
   for (const part of [
-    /새 장애 5건 · 스스로 정상화 5건 · MAPI가 복구 1건 · 점검 공백 1시간 40분/,
+    /새 장애 5건 · 스스로 정상화 5건 · MAPI가 복구 1건 · 맥 절전으로 끊긴 점검 2건 제외 · 점검 공백 1시간 40분/,
     /EAAI 점검기[\s\S]*자동 재시작 후 검증 통과/,
     /Atlas[\s\S]*48분 뒤 스스로 정상화/,
-    /연결 실패 · 맥 절전 때문으로 추정[\s\S]*다시 확인하니 정상/,
+    /Beacon[\s\S]*다시 확인하니 정상/,
     /Beacon 외 2곳[\s\S]*인터넷 연결 문제로 추정/,
     /응답 지연 4회 · 최대 2,541 ms/,
     /30분 넘게 점검하지 못한 구간이 2번/,

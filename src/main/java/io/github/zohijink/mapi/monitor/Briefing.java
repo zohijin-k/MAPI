@@ -18,7 +18,7 @@ public class Briefing {
     public record Repair(Instant at, String type, String name, String result, Long run) {}
     public record Gap(Instant from, Instant to) {}
     public record Summary(Instant since, Instant until, int incidents, int unassisted, int momentary, int carried,
-                          int repaired, List<Event> events, List<Slow> slow, List<Repair> repairs,
+                          int asleep, int repaired, List<Event> events, List<Slow> slow, List<Repair> repairs,
                           Integer gapMinutes, List<Gap> gaps) {}
 
     private final JdbcTemplate db;
@@ -33,7 +33,8 @@ public class Briefing {
     public Summary briefing() {
         Instant until=Instant.now(), since=until.minus(Duration.ofDays(1));
         var from=Timestamp.from(since);
-        var all=incidents.list(1);
+        var ledger=incidents.list(1);
+        var all=ledger.stream().filter(Incidents::counts).toList();
         // Same definition as the operations report: only incidents that began in the period.
         var fresh=all.stream().filter(i -> !i.openedAt().isBefore(since)).toList();
         var repairs=repairs(from);
@@ -45,6 +46,7 @@ public class Briefing {
         return new Summary(since,until,fresh.size(),
                 (int)fresh.stream().filter(i -> "UNASSISTED".equals(i.resolution())).count(),
                 (int)fresh.stream().filter(Incidents.Incident::momentary).count(),all.size()-fresh.size(),
+                (int)ledger.stream().filter(i -> !Incidents.counts(i) && !i.openedAt().isBefore(since)).count(),
                 (int)repairs.stream().filter(r -> "OK".equals(r.result())).count(),
                 events(all),slow(from),repairs,threshold,threshold==null ? List.of() : gaps(since,until,threshold));
     }
@@ -74,11 +76,8 @@ public class Briefing {
         boolean open=group.stream().anyMatch(i -> i.closedAt()==null);
         // Name a repair only when it explains every member.
         var resolutions=group.stream().map(Incidents.Incident::resolution).distinct().toList();
-        // Sleep explains the event only when it explains every member.
-        var cause=group.reversed().stream().map(Incidents.Incident::cause).filter(c -> c!=null && !"HOST_SLEEP".equals(c))
-                .findFirst().orElse(first.cause());
         return new Event(group.reversed().stream().map(Incidents.Incident::name).distinct().toList(),group.size(),
-                first.kind(),first.failure(),first.status(),cause,first.openedAt(),
+                first.kind(),first.failure(),first.status(),first.cause(),first.openedAt(),
                 open ? null : group.stream().map(Incidents.Incident::closedAt).max(Comparator.naturalOrder()).get(),
                 open ? null : resolutions.size()==1 ? resolutions.getFirst() : "MIXED",
                 group.stream().allMatch(Incidents.Incident::momentary),

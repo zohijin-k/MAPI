@@ -35,6 +35,7 @@ type Summary = {
   unassisted: number;
   momentary: number;
   carried: number;
+  asleep?: number;
   repaired: number;
   events: Event[];
   slow: {
@@ -264,7 +265,6 @@ function rows(d: Data, b: Summary, paths: Paths): Row[] {
           ? first + " 외 " + others.length + "곳"
           : e.names.join(", "),
       text:
-        (e.cause === "HOST_SLEEP" && "연결 실패 · 맥 절전 때문으로 추정") ||
         (others.length && shared[e.cause]) ||
         label[e.kind] +
           " " +
@@ -384,6 +384,7 @@ export function Briefing({
     b.incidents > 0 && "스스로 정상화 " + b.unassisted + "건",
     b.incidents + b.repairs.length > 0 && "MAPI가 복구 " + b.repaired + "건",
     b.carried > 0 && "이전부터 이어진 장애 " + b.carried + "건",
+    !!b.asleep && "맥 절전으로 끊긴 점검 " + b.asleep + "건 제외",
     gap > 0 && "점검 공백 " + duration(gap),
   ];
   return (

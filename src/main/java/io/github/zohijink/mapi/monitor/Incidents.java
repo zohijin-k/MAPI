@@ -39,14 +39,15 @@ public class Incidents {
 
     // The network goes down up to a minute before the Mac stops, and needs a moment
     // after waking. One failure while it was awake means that sleep isn't the cause.
+    // Neither is it when the server answered with an error.
     private static final String SLEPT = """
             a.scope='EXTERNAL' and not exists (
                 select from observation f where f.endpoint_id=a.endpoint_id and f.automatic
                   and f.run_state='COMPLETED' and f.failure is not null and f.failure<>'BODY_TOO_LARGE'
                   and f.id>=a.opened_run and (a.closed_run is null or f.id<a.closed_run)
-                  and not exists (select from host_sleep h
+                  and (f.failure not in ('NETWORK_ERROR','TIMEOUT') or not exists (select from host_sleep h
                     where f.requested_at<h.ended+interval '30 seconds'
-                      and f.requested_at+f.duration_ms*interval '1 millisecond'>h.began-interval '1 minute'))
+                      and f.requested_at+f.duration_ms*interval '1 millisecond'>h.began-interval '1 minute')))
             """;
 
     // Checks are staggered, so a shared failure is only visible once the second
@@ -192,6 +193,9 @@ public class Incidents {
                 rs.getObject("closed_run",Long.class),rs.getString("resolution"),rs.getBoolean("interrupted"),
                 rs.getInt("failures"),rs.getBoolean("momentary"));
     }
+
+    /** Connections cut off by sleep stay in the ledger, but nobody has to look at them. */
+    static boolean counts(Incident i) { return !"HOST_SLEEP".equals(i.cause()); }
 
     /** Incidents still open or closed within the period, newest first. */
     @GetMapping("/api/monitor/incidents")

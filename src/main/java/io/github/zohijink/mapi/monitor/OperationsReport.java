@@ -15,7 +15,7 @@ public class OperationsReport {
     public record Incident(long id, String name, String kind, String failure, Instant start, Instant end, boolean interrupted) {}
     public record Action(long id, String name, int firstStatus, Instant at, String result) {}
     public record Report(Instant since, Instant until, int checks, int unknown, int passed, int partial, int incidents,
-                         int recovered, Long meanRecoverySeconds, List<Incident> recent, List<Action> actions) {}
+                         int asleep, int recovered, Long meanRecoverySeconds, List<Incident> recent, List<Action> actions) {}
 
     private final JdbcTemplate db;
 
@@ -32,7 +32,8 @@ public class OperationsReport {
             ), paths as (
                 select distinct endpoint_id from period
             )
-            select o.*, p.name, e.kind, prior.failure is not null as continuing
+            select o.*, p.name, e.kind, prior.failure is not null as continuing,
+              exists (select from incident i where i.opened_run=o.id and i.cause='HOST_SLEEP') as slept
             from paths t
             join monitored_endpoint e on e.id=t.endpoint_id
             join monitored_service s on s.id=e.service_id and s.state<>'DELETED'
@@ -58,7 +59,7 @@ public class OperationsReport {
     }
 
     private static final class Totals {
-        int checks, unknown, passed, partial, recovered, measured;
+        int checks, unknown, passed, partial, asleep, recovered, measured;
         boolean interrupted;
         long endpoint=-1, seconds;
         boolean continuing;
@@ -102,6 +103,10 @@ public class OperationsReport {
                     interrupted=false;
                     open=null;
                 }
+            } else if (!continuing && open==null && row.getBoolean("slept")) {
+                // Skip the rest of this failure too, as for one that began before the period.
+                asleep++;
+                continuing=true;
             } else if (!continuing && open==null) {
                 open=new Incident(id,row.getString("name"),row.getString("kind"),failure,at,null,false);
                 incidents.add(open);
@@ -109,7 +114,7 @@ public class OperationsReport {
         }
 
         Report finish(Instant since, Instant until) {
-            return new Report(since,until,checks,unknown,passed,partial,incidents.size(),recovered,
+            return new Report(since,until,checks,unknown,passed,partial,incidents.size(),asleep,recovered,
                     measured==0 ? null : Math.round((double)seconds/measured),
                     incidents.stream().sorted(Comparator.comparing(Incident::start).reversed()).limit(10).toList(),
                     actions.stream().sorted(Comparator.comparing(Action::at).reversed()).limit(20).toList());
