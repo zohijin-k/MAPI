@@ -72,7 +72,7 @@ FROM api_execution ORDER BY id DESC LIMIT 5;
 
 [V9](../src/main/resources/db/migration/V9__incident_ledger.sql)는 incident와 probe_event를 추가한다. incident는 자동 관측의 연속 실패 한 건을 한 행으로 저장하고 시작·종료 관측을 참조한다. 경로마다 진행 중인 장애는 부분 고유 인덱스로 하나만 허용한다. 관측 결과와 장애 기록은 같은 트랜잭션에서 저장한다. 마이그레이션이 기존 관측에서 과거 장애의 경계를 복원하고, 앱이 시작될 때 [같은 규칙](../src/main/java/io/github/zohijink/mapi/monitor/Incidents.java)으로 추정 원인과 종료 방식을 채운다.
 
-probe_event는 최근 20건만 남는 점검기 상태 파일을 1분마다 읽어 중복 없이 보존한다. MAPI가 꺼진 동안 20건을 넘겨 밀려난 기록은 복원할 수 없다. HTTP 재시도와 기관 재점검은 observation에 이미 있으므로 따로 복사하지 않는다.
+probe_event는 최근 20건만 남는 점검기 상태 파일을 1분마다 읽어 중복 없이 보존한다. 맥과 공유하는 폴더는 읽기가 몇 분씩 멈출 수 있으므로 [전용 스레드 하나](../src/main/java/io/github/zohijink/mapi/monitor/ProbeWatch.java)만 상태 파일을 읽는다. 화면 조회와 예약 작업은 최대 0.5초 기다린 뒤 마지막으로 읽은 값을 쓰고, 150초 넘게 새로 읽지 못하면 미확인으로 본다. MAPI가 꺼진 동안 20건을 넘겨 밀려난 기록은 복원할 수 없다. HTTP 재시도와 기관 재점검은 observation에 이미 있으므로 따로 복사하지 않는다.
 
 [V10](../src/main/resources/db/migration/V10__host_sleep.sql)은 host_sleep을 추가한다. 서버가 15초 이상 멈춘 구간의 시작과 끝만 저장한다. 컨테이너는 맥의 절전 알림을 받지 못하므로 [5초마다 확인하는 시각](../src/main/java/io/github/zohijink/mapi/monitor/SleepWatch.java)이 건너뛴 만큼을 절전으로 본다. Docker를 일시 정지해도 같은 기록이 남는다. 서버를 껐다 켠 시간과 V10 이전의 절전은 기록하지 않으므로 이전 장애의 추정 원인은 바뀌지 않는다.
 

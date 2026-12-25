@@ -173,6 +173,7 @@ public class Incidents {
 
     @Scheduled(fixedDelay=60000, initialDelay=60000)
     public void importProbeEvents() {
+        probes.refresh();
         for (var probe : probes.statuses())
             for (var event : probe.events())
                 db.update("insert into probe_event(probe,at,state) values(?,?,?) on conflict do nothing",

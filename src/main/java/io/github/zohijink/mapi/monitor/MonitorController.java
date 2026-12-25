@@ -11,17 +11,21 @@ public class MonitorController {
     private final Observer observer;
     private final Observations history;
     private final SleepWatch sleep;
+    private final ProbeWatch probes;
 
-    public MonitorController(Registry registry, Observer observer, Observations history, SleepWatch sleep) {
+    public MonitorController(Registry registry, Observer observer, Observations history, SleepWatch sleep,
+                             ProbeWatch probes) {
         this.registry=registry;
         this.observer=observer;
         this.history=history;
         this.sleep=sleep;
+        this.probes=probes;
     }
 
     @GetMapping
     public Registry.Dashboard dashboard(@RequestParam(defaultValue="false") boolean includeDeleted) {
         sleep.catchUp();
+        probes.refresh();
         return registry.dashboard(includeDeleted);
     }
 
