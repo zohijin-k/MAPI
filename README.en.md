@@ -138,7 +138,7 @@ You get a macOS notification if no backup has succeeded for more than two days. 
 
 ### Upgrading
 
-The current version is [v2.2.0](RELEASE.md), with menu app 1.10. Upgrading from v2.1.0 adds automatic rechecks, incident history, the morning briefing and daily database backups. Up to three rechecks, leaving sleep-related failures out of the incidents and grouping failures with the same likely cause were added to `main` after v2.2.0.
+The current version is [v2.3.0](RELEASE.md), with menu app 1.11. Upgrading from v2.2.0 leaves checks cut off by sleep out of the incidents, counts failures with the same likely cause as one incident and rechecks up to three times. Upgrading from v2.1.0 also adds incident history, the morning briefing and daily database backups.
 
 1. [Back up the database (Korean)](OPERATIONS.md#백업과-복원-연습).
 2. Pull the new code in the original install folder and run `sh run.sh --build`. The server updates the database structure at startup and builds past incidents from existing records.
@@ -155,4 +155,4 @@ To go back, restore the database backup together with the older server.
 
 ## License
 
-MAPI's original source code is available under the [MIT License](LICENSE). The logo, icons and screenshots are excluded. Third-party components keep their own licenses. See the [file inventory](THIRD_PARTY.md) and [v2.2.0 release notes (Korean)](RELEASE.md).
+MAPI's original source code is available under the [MIT License](LICENSE). The logo, icons and screenshots are excluded. Third-party components keep their own licenses. See the [file inventory](THIRD_PARTY.md) and [v2.3.0 release notes (Korean)](RELEASE.md).

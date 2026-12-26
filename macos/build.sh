@@ -21,8 +21,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>MAPI</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>MAPI-Wave.icns</string>
-  <key>CFBundleVersion</key><string>11</string>
-  <key>CFBundleShortVersionString</key><string>1.10</string>
+  <key>CFBundleVersion</key><string>12</string>
+  <key>CFBundleShortVersionString</key><string>1.11</string>
   <key>LSUIElement</key><true/>
   <key>MAPIBackupAlert</key><true/>
   <key>MAPIPort</key><string>$port</string>
