@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { time, useData } from "../model";
 import { Icon } from "../Records";
-import { short, kinds } from "./shared";
+import { short, kinds, together } from "./shared";
 import { stale, policyFor } from "./guidance";
 import { handsOff, probeBusy } from "./outage";
 import type { Data } from "./types";
@@ -26,6 +26,8 @@ type Report = {
     start: string;
     end: string | null;
     interrupted?: boolean;
+    names?: string[];
+    paths?: number;
   }[];
   actions: {
     id: number;
@@ -283,9 +285,10 @@ function ReportBody({ d }: { d: Data }) {
           <details>
             <summary>장애와 복구는 어떻게 세나요?</summary>
             <p>
-              기간 안에 시작한 경로별 연속 실패를 한 건으로 세요. 첫 실패부터
-              다음 자동 성공까지의 시간을 복구가 확인된 건만 평균 내요. 부분
-              수신과 수동 점검은 장애를 시작하거나 종료하지 않아요. 관측이
+              기간 안에 시작한 연속 실패를 한 건으로 세요. 같은 원인으로 추정한
+              장애는 여러 경로에서 나도 한 건이에요. 첫 실패부터 모든 경로가
+              자동 점검에 성공할 때까지의 시간을 복구가 확인된 건만 평균 내요.
+              부분 수신과 수동 점검은 장애를 시작하거나 종료하지 않아요. 관측이
               중단되면 복구 여부가 미확인으로 남아요. 결과 미확인은 성공률에서
               빼고, 점검 결과가 비어 있는 장애는 평균 복구 시간에서도 제외해요.
               맥이 잠들면서 끊긴 점검은 장애로 세지 않아요. 맥이 깨어 있을 때도
@@ -298,7 +301,8 @@ function ReportBody({ d }: { d: Data }) {
             <a key={i.id} className="reportLine" href={"#observation/" + i.id}>
               <span>
                 <b>
-                  {i.name} · {kinds[i.kind]}
+                  {together(i.names ?? [i.name], i.paths)}
+                  {(i.paths ?? 1) < 2 && " · " + kinds[i.kind]}
                 </b>
                 {short[i.failure] ?? i.failure} ·{" "}
                 {i.end && i.interrupted

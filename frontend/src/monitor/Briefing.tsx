@@ -2,7 +2,7 @@ import { useState } from "react";
 import { time, useData } from "../model";
 import { attention, duration, title } from "./Report";
 import { categories, stale, verdict } from "./guidance";
-import { short, targets } from "./shared";
+import { short, targets, together } from "./shared";
 import {
   AGENCY,
   agencyDown,
@@ -27,6 +27,7 @@ type Event = {
   momentary: boolean;
   interrupted: boolean;
   run: number;
+  reason?: string | null;
 };
 type Summary = {
   since: string;
@@ -232,6 +233,15 @@ const shared: Record<string, string> = {
   SHARED_PROBE: "동시에 상태 이상 · 공통 점검기 문제로 추정",
   LOCAL_RUNTIME: "동시에 연결 실패 · 로컬 환경 문제로 추정",
 };
+// Saved by the companion while the source was failing.
+const reasons: Record<string, string> = {
+  HTTP: "기관이 오류로 응답",
+  NETWORK: "기관과 연결 실패",
+  AUTH: "기관 인증 거부",
+  LIMIT: "기관 호출 제한",
+  FORMAT: "기관 응답에 필수 항목 없음",
+  CONFIG: "점검기 설정 문제",
+};
 function outcome(e: Event) {
   if (!e.end) return "진행 중";
   if (e.momentary) return "다시 확인하니 정상";
@@ -258,14 +268,13 @@ function openTone(d: Data, names: string[], paths: Paths): Tone {
 
 function rows(d: Data, b: Summary, paths: Paths): Row[] {
   const events = b.events.map((e): Row => {
-    const [first, ...others] = e.names;
+    const others = e.names.length > 1;
     return {
-      name:
-        others.length > 1
-          ? first + " 외 " + others.length + "곳"
-          : e.names.join(", "),
+      name: together(e.names, e.paths),
       text:
-        (others.length && shared[e.cause]) ||
+        (reasons[e.reason!] &&
+          (others ? "동시에 " : "") + reasons[e.reason!]) ||
+        (others && shared[e.cause]) ||
         label[e.kind] +
           " " +
           (e.failure === "HTTP_ERROR" && e.status

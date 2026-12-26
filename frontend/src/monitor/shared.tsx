@@ -53,6 +53,13 @@ export function find(d: Data, r: Run) {
 }
 // History describes a single run. The dashboard also checks freshness and
 // whether a manual success is still waiting for automatic confirmation.
+// Paths that failed for one likely cause share a line.
+export function together(names: string[], paths = names.length) {
+  if (names.length > 2) return names[0] + " 외 " + (names.length - 1) + "곳";
+  return (
+    names.join(", ") + (paths > names.length ? " · 경로 " + paths + "개" : "")
+  );
+}
 export function result(r: Run | null) {
   if (!r || r.runState === "UNKNOWN") return "미확인";
   if (r.failure)

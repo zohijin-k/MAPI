@@ -396,17 +396,18 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
                         sendFailed = true
                         if notice.title == recap?.title {
                             next.open = incidents.open
+                            next.groups = incidents.groups
                             next.checkedAt = incidents.checkedAt
                             next.seen = incidents.seen
                         } else if let record = notice.record,
                            let path = readings.first(where: { $0.endpoint.latest?.id == record }) {
-                            next.open[path.endpoint.id] = incidents.open[path.endpoint.id]
+                            next.restore(path.endpoint.id, from: incidents)
                         } else {
                             next.disconnected = incidents.disconnected
                         }
                     }
                 }
-                if next.open != incidents.open || next.disconnected != incidents.disconnected ||
+                if next.open != incidents.open || next.groups != incidents.groups || next.disconnected != incidents.disconnected ||
                    next.checkedAt != incidents.checkedAt,
                    let data = try? JSONEncoder().encode(next) {
                     UserDefaults.standard.set(data, forKey: key)
@@ -431,7 +432,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
         content.body = notice.body
         if notice.sound { content.sound = .default }
         if let id = notice.record { content.userInfo = ["record": id, "port": api.base.port!] }
-        let id = identifier ?? notice.record.map { "observation-\($0)" } ?? notice.title
+        let id = identifier ?? notice.identifier
         try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 

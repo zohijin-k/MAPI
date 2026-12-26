@@ -242,6 +242,36 @@ try {
   );
   await page.reload();
   await rows.first().waitFor();
+  // The companion forgets why a source failed. The incident doesn't.
+  summary = {
+    ...quiet,
+    events: [
+      event({
+        names: ["Beacon", "Harbor"],
+        paths: 2,
+        kind: "HEALTH",
+        failure: "UNHEALTHY",
+        status: 200,
+        cause: "SHARED_PROBE",
+        reason: "NETWORK",
+        start: at(600),
+      }),
+      event({
+        names: ["Atlas"],
+        kind: "HEALTH",
+        failure: "UNHEALTHY",
+        status: 200,
+        cause: "SOURCE_STATUS",
+        reason: "LIMIT",
+        start: at(700),
+      }),
+    ],
+  };
+  await page.reload();
+  await rows.getByText("동시에 기관과 연결 실패").waitFor();
+  await rows.getByText("기관 호출 제한", { exact: true }).waitFor();
+  assert.doesNotMatch(await box.innerText(), /공통 점검기 문제로 추정/);
+  summary = busy;
   console.log("PASS daily briefing, grouping, repairs, gaps, layout, collapse");
 
   // Waking the Mac: every reading is old and due, but nothing has failed.

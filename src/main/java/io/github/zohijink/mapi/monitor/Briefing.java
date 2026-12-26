@@ -4,16 +4,17 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import static java.util.stream.Collectors.groupingBy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 /** What happened over the last 24 hours. The dashboard supplies the current state. */
 @RestController
 public class Briefing {
-    /** Incidents that failed together are told as one event. */
+    /** Incidents with one likely cause are told and counted as one event. */
     public record Event(List<String> names, int paths, String kind, String failure, Integer status, String cause,
                         Instant start, Instant end, String resolution, boolean momentary, boolean interrupted,
-                        long run) {}
+                        long run, String reason) {}
     public record Slow(long endpoint, String name, String kind, int count, long worstMs, Instant at, long run) {}
     public record Repair(Instant at, String type, String name, String result, Long run) {}
     public record Gap(Instant from, Instant to) {}
@@ -35,8 +36,9 @@ public class Briefing {
         var from=Timestamp.from(since);
         var ledger=incidents.list(1);
         var all=ledger.stream().filter(Incidents::counts).toList();
-        // Same definition as the operations report: only incidents that began in the period.
-        var fresh=all.stream().filter(i -> !i.openedAt().isBefore(since)).toList();
+        var events=events(all);
+        // Same definition as the operations report: only events that began in the period.
+        var fresh=events.stream().filter(e -> !e.start().isBefore(since)).toList();
         var repairs=repairs(from);
         Integer shortest=db.queryForObject("""
                 select min(e.minutes) from monitored_endpoint e join monitored_service s on s.id=e.service_id
@@ -44,30 +46,17 @@ public class Briefing {
                 """,Integer.class);
         Integer threshold=shortest==null ? null : 2*shortest;
         return new Summary(since,until,fresh.size(),
-                (int)fresh.stream().filter(i -> "UNASSISTED".equals(i.resolution())).count(),
-                (int)fresh.stream().filter(Incidents.Incident::momentary).count(),all.size()-fresh.size(),
+                (int)fresh.stream().filter(e -> "UNASSISTED".equals(e.resolution())).count(),
+                (int)fresh.stream().filter(Event::momentary).count(),events.size()-fresh.size(),
                 (int)ledger.stream().filter(i -> !Incidents.counts(i) && !i.openedAt().isBefore(since)).count(),
                 (int)repairs.stream().filter(r -> "OK".equals(r.result())).count(),
-                events(all),slow(from),repairs,threshold,threshold==null ? List.of() : gaps(since,until,threshold));
+                events,slow(from),repairs,threshold,threshold==null ? List.of() : gaps(since,until,threshold));
     }
 
-    private List<Event> events(List<Incidents.Incident> all) {
-        var groups=new LinkedHashMap<Long,List<Incidents.Incident>>();
-        var root=new HashMap<Long,Long>();
-        for (var i:all) root.put(i.id(),i.id());
-        db.query("select id,unnest(related) as peer from incident where id=any(?)",rs -> {
-            long a=find(root,rs.getLong("id")), peer=rs.getLong("peer");
-            if (root.containsKey(peer)) root.put(a,find(root,peer));
-        },(Object)all.stream().map(Incidents.Incident::id).toArray(Long[]::new));
-        for (var i:all) groups.computeIfAbsent(find(root,i.id()),k -> new ArrayList<>()).add(i);
-        return groups.values().stream().map(Briefing::event)
+    private static List<Event> events(List<Incidents.Incident> all) {
+        return all.stream().collect(groupingBy(Incidents.Incident::event)).values().stream().map(Briefing::event)
                 .sorted(Comparator.comparing((Event e) -> e.end()!=null)
                         .thenComparing(Event::start,Comparator.reverseOrder())).toList();
-    }
-
-    private static long find(Map<Long,Long> root, long id) {
-        while (root.get(id)!=id) id=root.get(id);
-        return id;
     }
 
     // Newest first in, so the last member is the one that failed first.
@@ -76,12 +65,16 @@ public class Briefing {
         boolean open=group.stream().anyMatch(i -> i.closedAt()==null);
         // Name a repair only when it explains every member.
         var resolutions=group.stream().map(Incidents.Incident::resolution).distinct().toList();
-        return new Event(group.reversed().stream().map(Incidents.Incident::name).distinct().toList(),group.size(),
+        // One reason for a group only when its members agree.
+        var reasons=group.stream().map(Incidents.Incident::reason).filter(Objects::nonNull).distinct().toList();
+        return new Event(group.reversed().stream().map(Incidents.Incident::name).distinct().toList(),
+                (int)group.stream().map(Incidents.Incident::endpoint).distinct().count(),
                 first.kind(),first.failure(),first.status(),first.cause(),first.openedAt(),
                 open ? null : group.stream().map(Incidents.Incident::closedAt).max(Comparator.naturalOrder()).get(),
                 open ? null : resolutions.size()==1 ? resolutions.getFirst() : "MIXED",
                 group.stream().allMatch(Incidents.Incident::momentary),
-                group.stream().anyMatch(Incidents.Incident::interrupted),first.openedRun());
+                group.stream().anyMatch(Incidents.Incident::interrupted),first.openedRun(),
+                reasons.size()==1 ? reasons.getFirst() : null);
     }
 
     // A retried run includes its wait, so it isn't evidence of a slow service.

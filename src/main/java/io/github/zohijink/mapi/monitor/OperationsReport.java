@@ -12,15 +12,19 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class OperationsReport {
-    public record Incident(long id, String name, String kind, String failure, Instant start, Instant end, boolean interrupted) {}
+    /** One likely cause. Name, kind and failure belong to the path that failed first. */
+    public record Incident(long id, String name, String kind, String failure, Instant start, Instant end, boolean interrupted,
+                           List<String> names, int paths) {}
     public record Action(long id, String name, int firstStatus, Instant at, String result) {}
     public record Report(Instant since, Instant until, int checks, int unknown, int passed, int partial, int incidents,
                          int asleep, int recovered, Long meanRecoverySeconds, List<Incident> recent, List<Action> actions) {}
 
     private final JdbcTemplate db;
+    private final Incidents ledger;
 
-    public OperationsReport(JdbcTemplate db) {
+    public OperationsReport(JdbcTemplate db, Incidents ledger) {
         this.db = db;
+        this.ledger = ledger;
     }
 
     // Include one prior definitive outcome per path. A failure continuing across
@@ -55,16 +59,19 @@ public class OperationsReport {
         var totals = new Totals();
         db.query(HISTORY, (RowCallbackHandler) totals::append, Timestamp.from(since),
                 Timestamp.from(until), Timestamp.from(since));
-        return totals.finish(since,until);
+        return totals.finish(since,until,ledger.events(since));
     }
 
+    private record Failure(long id, long endpoint, String name, String kind, String failure, Instant start, Instant end,
+                           boolean interrupted) {}
+
     private static final class Totals {
-        int checks, unknown, passed, partial, asleep, recovered, measured;
+        int checks, unknown, passed, partial, asleep;
         boolean interrupted;
-        long endpoint=-1, seconds;
+        long endpoint=-1;
         boolean continuing;
-        Incident open;
-        final List<Incident> incidents=new ArrayList<>();
+        Failure open;
+        final List<Failure> failures=new ArrayList<>();
         final List<Action> actions=new ArrayList<>();
 
         void append(java.sql.ResultSet row) throws java.sql.SQLException {
@@ -94,12 +101,7 @@ public class OperationsReport {
                 passed++;
                 continuing=false;
                 if (open!=null) {
-                    recovered++;
-                    if (!interrupted) {
-                        measured++;
-                        seconds+=Duration.between(open.start,at).toSeconds();
-                    }
-                    incidents.set(incidents.size()-1,new Incident(open.id,open.name,open.kind,open.failure,open.start,at,interrupted));
+                    failures.set(failures.size()-1,new Failure(open.id,endpoint,open.name,open.kind,open.failure,open.start,at,interrupted));
                     interrupted=false;
                     open=null;
                 }
@@ -108,16 +110,38 @@ public class OperationsReport {
                 asleep++;
                 continuing=true;
             } else if (!continuing && open==null) {
-                open=new Incident(id,row.getString("name"),row.getString("kind"),failure,at,null,false);
-                incidents.add(open);
+                open=new Failure(id,endpoint,row.getString("name"),row.getString("kind"),failure,at,null,false);
+                failures.add(open);
             }
         }
 
-        Report finish(Instant since, Instant until) {
-            return new Report(since,until,checks,unknown,passed,partial,incidents.size(),asleep,recovered,
-                    measured==0 ? null : Math.round((double)seconds/measured),
+        Report finish(Instant since, Instant until, Map<Long,Incidents.First> events) {
+            var groups=new TreeMap<Long,List<Failure>>();
+            for (var one : failures) {
+                var first=events.get(one.id);
+                // It joined an incident that began before the period.
+                if (first!=null && first.at().isBefore(since)) continue;
+                groups.computeIfAbsent(first==null ? one.id : first.run(),k -> new ArrayList<>()).add(one);
+            }
+            var incidents=groups.values().stream().map(Totals::incident).toList();
+            var recovered=incidents.stream().filter(i -> i.end!=null).toList();
+            var mean=recovered.stream().filter(i -> !i.interrupted)
+                    .mapToLong(i -> Duration.between(i.start,i.end).toSeconds()).average();
+            return new Report(since,until,checks,unknown,passed,partial,incidents.size(),asleep,recovered.size(),
+                    mean.isEmpty() ? null : Math.round(mean.getAsDouble()),
                     incidents.stream().sorted(Comparator.comparing(Incident::start).reversed()).limit(10).toList(),
                     actions.stream().sorted(Comparator.comparing(Action::at).reversed()).limit(20).toList());
+        }
+
+        // It lasts from the first failure until every path has recovered.
+        private static Incident incident(List<Failure> group) {
+            group.sort(Comparator.comparing(Failure::start).thenComparing(Failure::id));
+            var first=group.getFirst();
+            boolean open=group.stream().anyMatch(f -> f.end==null);
+            return new Incident(first.id,first.name,first.kind,first.failure,first.start,
+                    open ? null : group.stream().map(Failure::end).max(Comparator.naturalOrder()).get(),
+                    group.stream().anyMatch(Failure::interrupted),group.stream().map(Failure::name).distinct().toList(),
+                    (int)group.stream().map(Failure::endpoint).distinct().count());
         }
     }
 }

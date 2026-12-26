@@ -27,15 +27,20 @@ public class Observer {
     private final MonitorCatalog catalog;
     private final ResponseAnalyzer analyzer;
     private final Observations history;
+    private final SleepWatch sleep;
+    private final ProbeWatch probes;
 
     public Observer(JdbcTemplate db, TransactionTemplate tx, CallBudget budget, MonitorCatalog catalog,
-                    ResponseAnalyzer analyzer, Observations history) {
+                    ResponseAnalyzer analyzer, Observations history, SleepWatch sleep,
+                    ProbeWatch probes) {
         this.db=db;
         this.tx=tx;
         this.budget=budget;
         this.catalog=catalog;
         this.analyzer=analyzer;
         this.history=history;
+        this.sleep=sleep;
+        this.probes=probes;
     }
 
     private record Plan(MonitorCatalog.Route route, CallBudget.Ticket ticket, long run) {}
@@ -384,17 +389,37 @@ public class Observer {
     @Scheduled(fixedDelayString="${mapi.monitor.tick:15000}", initialDelayString="${mapi.monitor.tick:15000}")
     public void tick() {
         history.expire();
-        var ids = db.queryForList("""
-                select e.id from monitored_endpoint e join monitored_service s on e.service_id=s.id
+        // This tick may be the first thing to run after waking.
+        sleep.catchUp();
+        var due = db.queryForList("""
+                select e.id,s.origin,s.environment='Local' and e.kind='HEALTH'
+                    and s.origin ~ '^http://127[.]0[.]0[.]1:1870[1-4]$' as probe,
+                    exists (select from host_sleep where ended>clock_timestamp()-interval '1 minute') as waking
+                  from monitored_endpoint e join monitored_service s on e.service_id=s.id
                 left join provider_budget b on b.provider='ops:'||s.origin
                 where not (select paused from monitor_control) and s.automatic and s.state='ACTIVE' and e.verified and e.minutes>0 and e.due<=clock_timestamp()
                   and (b.blocked_until is null or b.blocked_until<=clock_timestamp())
                   and (b.lease_until is null or b.lease_until<=clock_timestamp())
                 order by e.due,e.id
-                """,Long.class);
-        for (long id : ids) {
-            try { check(id,true); break; } // Space out overdue targets, including after a restart.
-            catch (ResponseStatusException ignored) { /* changed policy, busy, or paused */ }
+                """);
+        // A source probe answers with its saved result. If that went out of date during the
+        // sleep, give the probe a minute to ask again. The Mac often wakes for less than
+        // that, so a result that is still good must not wait.
+        boolean waking = !due.isEmpty() && (boolean)due.getFirst().get("waking");
+        if (waking && due.stream().anyMatch(row -> (boolean)row.get("probe"))) probes.refresh();
+        // Space out overdue targets, including after a restart. A sleeping Mac wakes for less
+        // than a minute at a time, so one check per tick would leave most of them overdue.
+        int left = waking ? 3 : 1;
+        var called = new HashSet<Object>();
+        for (var row : due) {
+            var origin = (String)row.get("origin");
+            if (called.contains(origin) || waking && (boolean)row.get("probe") && !probes.settled(origin)) continue;
+            try {
+                long run = check((long)row.get("id"),true);
+                called.add(origin);
+                // After a failure, wait for the next tick: the network may not be back yet.
+                if (--left==0 || history.get(run).run().failure()!=null) break;
+            } catch (ResponseStatusException ignored) { /* changed policy, busy, or paused */ }
         }
         // A busy queue must not starve confirmations. Give the regular queue
         // priority, then allow at most one extra read in this tick.

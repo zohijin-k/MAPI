@@ -494,6 +494,118 @@ class IncidentTests {
     }
 
     @Test
+    void outdatedSourceProbesGetAMinuteAfterWaking(@TempDir Path dir) throws Exception {
+        var file=Files.createDirectory(dir.resolve("stepnav")).resolve("central.json");
+        String saved="[%d.5,%s,3,\"%s\"]";
+        Files.writeString(file,saved.formatted(Instant.now().getEpochSecond()-3900,true,"OK"));
+        var catalog=org.mockito.Mockito.spy(app.getBean(io.github.zohijink.mapi.client.MonitorCatalog.class));
+        var route=catalog.require("Local",origin,"/health","HEALTH");
+        String source="http://127.0.0.1:18702";
+        org.mockito.Mockito.doReturn(route).when(catalog).require("Local",source,"/health","HEALTH");
+        var watch=new SleepWatch(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),incidents);
+        var scheduler=new Observer(db,app.getBean(org.springframework.transaction.support.TransactionTemplate.class),
+                app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
+                app.getBean(io.github.zohijink.mapi.analysis.ResponseAnalyzer.class),app.getBean(Observations.class),watch,new ProbeWatch(dir.toString()));
+        db.update("update monitored_endpoint set due=now()-interval '1 minute'");
+        ready();
+        // The tick itself notices the sleep, before the next heartbeat does.
+        org.springframework.test.util.ReflectionTestUtils.setField(watch,"last",Instant.now().minusSeconds(600));
+        db.update("update monitored_service set origin=?",source);
+        hits.set(0);
+        scheduler.tick();
+        assertThat(hits).hasValue(0);
+        assertThat(db.queryForObject("select count(*) from host_sleep",Integer.class)).isOne();
+        // The probe is still trying to connect.
+        for (String reason : List.of("UNKNOWN","NETWORK")) {
+            Files.writeString(file,saved.formatted(Instant.now().getEpochSecond(),false,reason));
+            scheduler.tick();
+            assertThat(hits).as(reason).hasValue(0);
+        }
+        // Most wakes are shorter than a minute. A result that is still good doesn't wait.
+        Files.writeString(file,saved.formatted(Instant.now().getEpochSecond()-1800,true,"OK"));
+        scheduler.tick();
+        assertThat(hits).hasValue(1);
+        Files.delete(file);
+        db.update("update monitored_endpoint set due=now()-interval '1 minute'");
+        ready();
+        scheduler.tick();
+        assertThat(hits).hasValue(1);
+        // Other paths don't wait.
+        db.update("update monitored_service set origin=?",origin);
+        scheduler.tick();
+        assertThat(hits).hasValue(2);
+        db.update("update monitored_endpoint set due=now()-interval '1 minute'");
+        db.update("update monitored_service set origin=?",source);
+        db.update("update host_sleep set began=began-interval '61 seconds',ended=ended-interval '61 seconds'");
+        ready();
+        scheduler.tick();
+        assertThat(hits).hasValue(3);
+    }
+
+    @Test
+    void shortWakeRunsSeveralOverdueChecks() {
+        var catalog=org.mockito.Mockito.spy(app.getBean(io.github.zohijink.mapi.client.MonitorCatalog.class));
+        var route=catalog.require("Local",origin,"/health","HEALTH");
+        // Each address keeps its own call budget, but all of them answer from the test server.
+        org.mockito.Mockito.doAnswer(call -> new io.github.zohijink.mapi.client.MonitorCatalog.Route("Local",
+                        call.getArgument(1),call.getArgument(2),"HEALTH",true,route.timeoutMs(),route.dailyLimit()))
+                .when(catalog).require(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString());
+        var real=app.getBean(io.github.zohijink.mapi.client.MonitorCatalog.class);
+        org.mockito.Mockito.doAnswer(call -> real.read(route)).when(catalog).read(org.mockito.ArgumentMatchers.any());
+        var tx=app.getBean(org.springframework.transaction.support.TransactionTemplate.class);
+        var watch=new SleepWatch(db,tx,incidents);
+        var scheduler=new Observer(db,tx,app.getBean(io.github.zohijink.mapi.service.CallBudget.class),catalog,
+                app.getBean(io.github.zohijink.mapi.analysis.ResponseAnalyzer.class),
+                app.getBean(Observations.class),watch,app.getBean(ProbeWatch.class));
+        // Five overdue paths. The first two share an address.
+        db.update("update monitored_endpoint set due=now()-interval '9 minutes'");
+        db.update("""
+                insert into monitored_endpoint(service_id,path,kind,verified,minutes,due)
+                select service_id,'/second',kind,true,5,now()-interval '8 minutes' from monitored_endpoint
+                """);
+        for (int n=1;n<=3;n++) {
+            db.update("""
+                    insert into monitored_service(project_id,project,name,environment,origin,description,category,state,automatic)
+                    select project_id,project,name||?,environment,?,description,category,state,automatic
+                    from monitored_service where origin=?
+                    """,n,"http://127.0.0.1:"+(20000+n),origin);
+            db.update("""
+                    insert into monitored_endpoint(service_id,path,kind,verified,minutes,due)
+                    select id,'/health','HEALTH',true,5,now()-?*interval '1 minute' from monitored_service where origin=?
+                    """,8-n,"http://127.0.0.1:"+(20000+n));
+        }
+        String overdue="select count(*) from monitored_endpoint where due<=now()";
+        ready();
+        hits.set(0);
+        scheduler.tick();
+        assertThat(hits).as("awake").hasValue(1);
+        assertThat(db.queryForObject(overdue,Integer.class)).isEqualTo(4);
+
+        // One check for each address, up to three in total.
+        db.update("update monitored_endpoint set due=now()-interval '9 minutes' where path='/health'");
+        db.update("insert into host_sleep(began,ended) values(now()-interval '10 minutes',now())");
+        ready();
+        scheduler.tick();
+        assertThat(hits).as("after waking").hasValue(4);
+        assertThat(db.queryForObject(overdue+" and path='/second'",Integer.class)).isOne();
+
+        // The network may not be back yet. Don't fail the others as well.
+        db.update("update monitored_endpoint set due=now()-interval '9 minutes'");
+        ready();
+        status=500;
+        scheduler.tick();
+        assertThat(hits).as("failure").hasValue(5);
+
+        db.update("update host_sleep set began=began-interval '61 seconds',ended=ended-interval '61 seconds'");
+        db.update("update monitored_endpoint set due=now()-interval '9 minutes'");
+        ready();
+        status=200;
+        scheduler.tick();
+        assertThat(hits).as("a minute later").hasValue(6);
+    }
+
+    @Test
     void lateHeartbeatExplainsFailuresAlreadySaved() {
         long id=past("A","Production","https://a.example.org","WEB","TIMEOUT",null,60,1);
         incidents.reconcile();
@@ -543,6 +655,34 @@ class IncidentTests {
     private String resolution(long id) { return db.queryForObject("select resolution from incident where id=?",String.class,id); }
 
     @Test
+    void sourceIncidentKeepsTheReasonTheCompanionSaved(@TempDir Path dir) throws Exception {
+        var file=Files.createDirectory(dir.resolve("stepnav")).resolve("central.json");
+        var ledger=new Incidents(db,new ProbeWatch(dir.toString()));
+        long other=past("A","Production","https://a.example.org","WEB","HTTP_ERROR",500,300,1);
+        past("E","Local","http://127.0.0.1:18702","HEALTH","UNHEALTHY",200,200,1);
+        long path=db.queryForObject("select e.id from monitored_endpoint e join monitored_service s on s.id=e.service_id where s.origin like '%:18702'",Long.class);
+        String[] results={"OK","NETWORK","HTTP"};
+        for (int i=0;i<results.length;i++) {
+            boolean ok=results[i].equals("OK");
+            // A failure whose reason isn't known yet, then the first and a later reason.
+            Files.writeString(file,"[%d.5,%s,3,\"%s\"]".formatted(Instant.now().getEpochSecond(),ok,results[i]));
+            long run=db.queryForObject("""
+                    insert into observation(endpoint_id,requested_at,automatic,status,failure,duration_ms,bytes_read,
+                        complete,attempts,first_status,scope_changed)
+                    values(?,now()-?*interval '1 minute',true,200,'UNHEALTHY',1,0,true,1,200,false) returning id
+                    """,Long.class,path,30-i);
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(ledger,"record",run);
+            assertThat(db.queryForObject("select reason from incident where endpoint_id=? and closed_at is null",
+                    String.class,path)).isEqualTo(ok ? null : "NETWORK");
+        }
+        assertThat(list().at("/0/reason").asString()).isEqualTo("NETWORK");
+        assertThat(db.queryForObject("select reason from incident where id=?",String.class,other)).isNull();
+        var event=http.get("monitor/briefing",200).at("/events/0");
+        assertThat(event.get("failure").asString()).isEqualTo("UNHEALTHY");
+        assertThat(event.get("reason").asString()).isEqualTo("NETWORK");
+    }
+
+    @Test
     void probeEventsOutliveTheCompanionFile(@TempDir Path dir) throws Exception {
         var file=Files.createDirectory(dir.resolve("stepnav")).resolve("status.json");
         long now=Instant.now().getEpochSecond();
@@ -570,10 +710,11 @@ class IncidentTests {
         hits.set(0);
         var report=http.get("monitor/briefing",200);
         assertThat(hits).hasValue(0);
-        assertThat(report.get("incidents").asInt()).isEqualTo(3)
+        // A and B failed together, so they are one incident with two paths.
+        assertThat(report.get("incidents").asInt()).isEqualTo(2)
                 .isEqualTo(http.get("monitor/report",200).get("incidents").asInt());
         assertThat(report.get("carried").asInt()).isOne();
-        assertThat(report.get("unassisted").asInt()).isEqualTo(2);
+        assertThat(report.get("unassisted").asInt()).isOne();
         assertThat(report.get("repaired").asInt()).isEqualTo(2);
         assertThat(report.get("repairs").findValuesAsString("result")).containsExactly("FAILED","OK","OK");
         assertThat(report.get("events").size()).isEqualTo(3);
@@ -589,6 +730,102 @@ class IncidentTests {
         db.update("update incident set closed_run=null,closed_at=null,resolution=null where id=?",first);
         assertThat(http.get("monitor/briefing",200).at("/events/0/names/0").asString()).isEqualTo("A");
         assertThat(http.get("monitor/briefing",200).at("/events/0/end").isNull()).isTrue();
+    }
+
+    private long source(String name, int port, int minutesAgo) {
+        return past(name,"Local","http://127.0.0.1:"+port,"HEALTH","UNHEALTHY",200,minutesAgo,1);
+    }
+
+    private long endpointOf(long id) { return db.queryForObject("select endpoint_id from incident where id=?",Long.class,id); }
+    private long opened(long id) { return db.queryForObject("select opened_run from incident where id=?",Long.class,id); }
+
+    private void passed(long id, int minutesAgo) {
+        // Runs are ordered by ID, so the good check needs one below the failure it precedes.
+        db.update("""
+                insert into observation(id,endpoint_id,requested_at,automatic,status,duration_ms,bytes_read,complete,
+                    attempts,first_status,scope_changed)
+                overriding system value values(?,?,now()-?*interval '1 minute',true,200,1,1,true,1,200,false)
+                """,-opened(id),endpointOf(id),minutesAgo);
+    }
+
+    @Test
+    void sourcesCheckedMinutesApartAreOneIncident() throws Exception {
+        // One companion, four sources, each checked every 15 minutes at its own time.
+        long first=source("가",18701,100), second=source("나",18702,99), third=source("다",18703,92);
+        // It passed a check while the third was already down, so it broke by itself.
+        long own=source("라",18704,84);
+        passed(own,88);
+        incidents.reconcile();
+        for (long id : List.of(first,second,third)) assertThat(cause(id)).as("%d",id).isEqualTo("SHARED_PROBE");
+        assertThat(cause(own)).isEqualTo("SOURCE_STATUS");
+        assertThat(http.get("monitor/report",200).get("incidents").asInt()).isEqualTo(2);
+        assertThat(db.queryForObject("select ?=any(related) from incident where id=?",Boolean.class,first,third)).isTrue();
+        assertThat(db.queryForObject("select ?=any(related) from incident where id=?",Boolean.class,first,own)).isFalse();
+    }
+
+    @Test
+    void oneCauseIsOneIncidentInEveryCount() throws Exception {
+        // The last one recovers at minute 82, after an incident of 18 minutes.
+        long first=source("가",18701,100), third=source("다",18703,92);
+        source("마",18704,30);
+        incidents.reconcile();
+        var briefing=http.get("monitor/briefing",200);
+        var report=http.get("monitor/report",200);
+        for (var counts : List.of(briefing,report)) assertThat(counts.get("incidents").asInt()).isEqualTo(2);
+        assertThat(briefing.get("unassisted").asInt()).isEqualTo(2);
+        assertThat(report.get("recovered").asInt()).isEqualTo(2);
+        assertThat(report.get("meanRecoverySeconds").asInt()).isEqualTo((18+10)/2*60);
+        var group=report.at("/recent/1");
+        assertThat(group.get("id").asLong()).isEqualTo(opened(first));
+        assertThat(group.get("names").toString()).isEqualTo("[\"가\",\"다\"]");
+        assertThat(group.get("paths").asInt()).isEqualTo(2);
+        assertThat(http.get("monitor/incidents/"+third,200).at("/incident/event").asLong()).isEqualTo(opened(first));
+
+        // It isn't over until every path has recovered.
+        db.update("update incident set closed_run=null,closed_at=null,resolution=null where id=?",third);
+        db.update("delete from observation where endpoint_id=? and failure is null",endpointOf(third));
+        report=http.get("monitor/report",200);
+        assertThat(report.get("incidents").asInt()).isEqualTo(2);
+        assertThat(report.get("recovered").asInt()).isOne();
+        assertThat(report.at("/recent/1/end").isNull()).isTrue();
+        briefing=http.get("monitor/briefing",200);
+        assertThat(briefing.get("unassisted").asInt()).isOne();
+        // The path that is still down tells the menu app which incident it belongs to.
+        var events=new java.util.ArrayList<Long>();
+        for (var s : http.get("monitor",200).get("services")) for (var e : s.get("endpoints"))
+            if (!e.get("event").isNull()) events.add(e.get("event").asLong());
+        assertThat(events).containsExactly(opened(first));
+    }
+
+    @Test
+    void anIncidentThatBeganEarlierIsNotNewInEitherSummary() throws Exception {
+        long before=source("가",18701,24*60+5), after=source("나",18702,24*60-1);
+        db.update("update incident set closed_at=now()-interval '23 hours' where id in (?,?)",before,after);
+        db.update("update observation set requested_at=now()-interval '23 hours' where id in (select closed_run from incident)");
+        incidents.reconcile();
+        assertThat(cause(after)).isEqualTo("SHARED_PROBE");
+        var briefing=http.get("monitor/briefing",200);
+        assertThat(briefing.get("incidents").asInt()).isZero()
+                .isEqualTo(http.get("monitor/report",200).get("incidents").asInt());
+        assertThat(briefing.get("carried").asInt()).isOne();
+    }
+
+    @Test
+    void pathsOfOneServiceAreOneIncidentOnlyForTheSameFailure() throws Exception {
+        long web=past("A","Production","https://a.example.org","WEB","NETWORK_ERROR",null,100,1);
+        long api=past("B","Production","https://b.example.org","HEALTH","TIMEOUT",null,99,1);
+        long page=past("C","Production","https://c.example.org","WEB","HTTP_ERROR",404,98,1);
+        // The same service, two minutes apart: one connection failure, one missing page.
+        long service=db.queryForObject("select service_id from monitored_endpoint where id=?",Long.class,endpointOf(web));
+        for (long id : List.of(api,page))
+            db.update("update monitored_endpoint set service_id=?,path=? where id=?",service,"/"+id,endpointOf(id));
+        incidents.reconcile();
+        assertThat(cause(web)).isEqualTo("TARGET_UNREACHABLE");
+        assertThat(cause(api)).isEqualTo("TARGET_SLOW");
+        var report=http.get("monitor/report",200);
+        assertThat(report.get("incidents").asInt()).isEqualTo(2);
+        assertThat(report.at("/recent/1/paths").asInt()).isEqualTo(2);
+        assertThat(report.at("/recent/1/names").size()).isOne();
     }
 
     private void run(int minutesAgo,long ms,int attempts) {
@@ -662,5 +899,10 @@ class IncidentTests {
                 select opened_run||'-'||coalesce(closed_run::text,'open')||'-'||interrupted
                 from upgrade_v8.incident order by id
                 """,String.class)).containsExactly("2-6-false","7-9-true","10-open-false");
+        // Older groups are explained again under the new rule. Other causes stay.
+        db.update("update upgrade_v8.incident set cause=case when opened_run=2 then 'SHARED_PROBE' else 'TARGET_SLOW' end");
+        flyway.target("latest").load().migrate();
+        assertThat(db.queryForList("select coalesce(cause,'?') from upgrade_v8.incident order by id",String.class))
+                .containsExactly("?","TARGET_SLOW","TARGET_SLOW");
     }
 }

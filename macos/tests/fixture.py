@@ -39,6 +39,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/monitor/history?"):
             self.wfile.write(json.dumps(dict(items=[dict(endpoints[1]["latest"], endpoint=11)], total=1)).encode())
             return
+        if self.path.startswith("/api/monitor/incidents?"):
+            self.wfile.write(json.dumps([dict(openedRun=201, event=199)]).encode())
+            return
         self.wfile.write(b"{}" if step == 3 else json.dumps(dashboard).encode())
 
 
@@ -46,6 +49,7 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
     Thread(target=server.serve_forever, daemon=True).start()
     subprocess.run(["build/MenuTests", str(server.server_port)], check=True, timeout=20)
     server.shutdown()
-assert calls[:4] == ["/api/monitor"] * 4 and len(calls)==5, calls
+assert calls[:4] == ["/api/monitor"] * 4 and len(calls)==6, calls
 assert calls[4].startswith("/api/monitor/history?") and "maxId=210" in calls[4]
+assert calls[5].startswith("/api/monitor/incidents?days="), calls
 assert controls == [{"paused": True}, {"paused": False}, {"paused": True}]

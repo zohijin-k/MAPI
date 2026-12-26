@@ -28,6 +28,8 @@ struct Dashboard: Decodable {
         var latencyCheckPending: Bool? = nil
         var failureCheckPending: Bool? = nil
         var failureRecheckAt: String? = nil
+        // Paths that failed for one likely cause share the first one's run ID.
+        var event: Int? = nil
     }
     struct Run: Decodable {
         let id, ms: Int
@@ -155,11 +157,21 @@ struct Notice {
     let body: String
     let record: Int?
     var sound = true
+    // A later path with the same cause replaces the first alert instead of adding one.
+    var event: Int? = nil
+    var identifier: String { (event ?? record).map { "observation-\($0)" } ?? title }
 }
 
 // Keep identifiers, timestamps and local status only. Never store project names, URLs or responses.
 struct Incidents: Codable {
+    // Paths that failed for one likely cause, by the first run of the incident.
+    struct Group: Codable, Equatable {
+        var since: String
+        var members: [Int]
+    }
+
     var open = [Int:String]()
+    var groups: [Int:Group]? = nil
     var disconnected = false
     var checkedAt: Date?
     var seen: [Int:Int]?
@@ -177,9 +189,60 @@ struct Incidents: Codable {
         return []
     }
 
+    // Returns how many other paths are still down for the same cause.
+    private mutating func join(_ id: Int, event: Int, since: String) -> Int {
+        var all = groups ?? [:]
+        for key in all.keys where key != event { all[key]!.members.removeAll { $0 == id } }
+        var group = all[event] ?? Group(since: since, members: [])
+        let others = group.members.filter { $0 != id && open[$0] != nil }.count
+        // Everyone had recovered, so this is a new alert.
+        if others == 0 { group = Group(since: since, members: []) }
+        if !group.members.contains(id) { group.members.append(id) }
+        all[event] = group
+        open[id] = since
+        groups = all
+        prune()
+        return others
+    }
+
+    // Returns the incident once its last path has recovered.
+    private mutating func leave(_ id: Int, since: String) -> Group? {
+        open.removeValue(forKey: id)
+        guard let (key, group) = groups?.first(where: { $0.value.members.contains(id) }) else {
+            return Group(since: since, members: [id])
+        }
+        guard !group.members.contains(where: { open[$0] != nil }) else { return nil }
+        groups?.removeValue(forKey: key)
+        return group
+    }
+
+    private mutating func prune() {
+        let down = open
+        groups = groups?.filter { $0.value.members.contains { down[$0] != nil } }
+    }
+
+    // Try one failed delivery again without replaying the others.
+    mutating func restore(_ id: Int, from old: Incidents) {
+        open[id] = old.open[id]
+        for key in (groups ?? [:]).keys { groups![key]!.members.removeAll { $0 == id } }
+        if let (key, group) = old.groups?.first(where: { $0.value.members.contains(id) }) {
+            var all = groups ?? [:]
+            all[key] = group
+            groups = all
+        }
+        prune()
+    }
+
     mutating func update(_ readings: [Reading]) -> [Notice] {
         let active = Set(readings.map { $0.endpoint.id })
         open = open.filter { active.contains($0.key) }
+        prune()
+        // Name the incident after the path that failed first.
+        func name(_ members: [Int], or reading: Reading) -> String {
+            guard members.count > 1 else { return reading.name }
+            let first = readings.first { $0.endpoint.id == members[0] } ?? reading
+            return first.projectName + " 외 \(members.count - 1)곳"
+        }
         var notices = [Notice]()
         for reading in readings {
             let endpoint = reading.endpoint
@@ -191,15 +254,19 @@ struct Incidents: Codable {
                 if (reading.checkingFailure || run.asleep == true) && open[endpoint.id] == nil { continue }
                 let since = endpoint.automaticFailureSince ?? endpoint.failureSince ?? open[endpoint.id] ?? run.at
                 guard open[endpoint.id] != since else { continue }
-                open[endpoint.id] = since
+                let event = endpoint.event ?? run.id
+                let others = join(endpoint.id, event: event, since: since)
                 let retry = run.status == 429 ? " · 요청 제한" : ""
-                notices.append(Notice(title: reading.name + " 실패", body: reading.detail + retry + " · 관측 기록 보기", record: run.id))
+                let shared = others > 0 ? "같은 원인으로 추정 · " + reading.projectName + " " : ""
+                notices.append(Notice(title: name(groups?[event]?.members ?? [], or: reading) + " 실패",
+                                      body: shared + reading.detail + retry + " · 관측 기록 보기",
+                                      record: run.id, sound: others == 0, event: event))
             case .slow, .healthy:
-                guard let since = open.removeValue(forKey: endpoint.id),
-                      let start = Reading.date(since), let end = Reading.date(run.at), end >= start else { continue }
+                guard let since = open[endpoint.id], let group = leave(endpoint.id, since: since),
+                      let start = Reading.date(group.since), let end = Reading.date(run.at), end >= start else { continue }
                 let elapsed = Int(end.timeIntervalSince(start) / 60)
                 let duration = elapsed > 0 ? "최초 감지 후 \(elapsed)분" : "최초 감지 후 1분 미만"
-                notices.append(Notice(title: reading.name + " 응답 복구", body: reading.detail + " · " + duration,
+                notices.append(Notice(title: name(group.members, or: reading) + " 응답 복구", body: reading.detail + " · " + duration,
                                       record: run.id, sound: false))
             case .pending, .partial, .unknown:
                 break
@@ -214,6 +281,8 @@ struct Incidents: Codable {
 struct HistoryWindow {
     var items: [Item] = []
     var truncated = false
+    // Opening run of each incident to the first run of its group.
+    var events: [Int:Int] = [:]
 
     struct Item: Decodable {
         let id, endpoint: Int
@@ -259,12 +328,11 @@ extension Incidents {
                 if event.asleep == true { continue }
                 if open[id] == nil {
                     if endpoint.failureCheckPending == true && event.id == endpoint.latest?.id { continue }
-                    open[id] = event.at
-                    failed += 1
+                    if join(id, event: window.events[event.id] ?? event.id, since: event.at) == 0 { failed += 1 }
                     record = event.id
                 }
-            } else if open.removeValue(forKey: id) != nil {
-                recovered += 1
+            } else if let since = open[id] {
+                if leave(id, since: since) != nil { recovered += 1 }
                 record = event.id
             }
         }

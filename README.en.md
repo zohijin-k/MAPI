@@ -4,7 +4,7 @@
 
 [한국어](README.md) · [Contributing](CONTRIBUTING.md) · [Asset inventory](THIRD_PARTY.md)
 
-[![Monitor home: every automatic check is passing now. The last 24 hours had five incidents, one automatic probe repair and a one-hour gap in monitoring.](docs/screenshots/monitor-briefing.png)](docs/screenshots/monitor-briefing.png)
+[![Monitor home: every automatic check is passing now. The last 24 hours had three incidents, one automatic probe repair and a one-hour gap in monitoring.](docs/screenshots/monitor-briefing.png)](docs/screenshots/monitor-briefing.png)
 
 <sub>All screens here use synthetic data. The interface is in Korean.</sub>
 
@@ -17,9 +17,9 @@ A page can return 200 while its data API times out or changes shape. MAPI checks
 | **Checks** | Requests web pages, health APIs and public JSON on a schedule set per route. |
 | **Rechecks** | Checks a new connection error or timeout again after 30 seconds. If the route is back, the failure is recorded as momentary and no alert is sent. If it still fails, MAPI checks again after 2 more minutes and then 5 more. |
 | **Likely cause** | Compares the error type and whether other projects failed at the same time to narrow down the cause. Connection failures from just as the Mac fell asleep or woke up are attributed to sleep and not counted as incidents, unless the route also fails while the Mac is awake. |
-| **Incident history** | Stores the start, end, likely cause, rechecks and repairs of each incident in the database. |
+| **Incident history** | Stores the start, end, likely cause, rechecks and repairs of each incident in the database. Routes that failed for the same likely cause count as one incident. |
 | **Briefing** | Summarizes the current state and the incidents, recoveries and monitoring gaps of the last 24 hours. It opens once a day and collapses to one line. When an optional local probe gets an error response from an outside provider, the briefing names it at the top as a provider outage that needs no action from you. |
-| **Alerts** | Shows status in the macOS menu bar and notifies you of failures and recoveries. |
+| **Alerts** | Shows status in the macOS menu bar and notifies you of failures and recoveries. Failures grouped into one incident trigger one alert. |
 | **Compare and test** | Compares timing and field changes between two records of a route, and sends saved GET requests on demand. |
 
 Likely causes come from fixed rules. Monitoring data is not sent to an AI model or any outside service.
@@ -138,7 +138,7 @@ You get a macOS notification if no backup has succeeded for more than two days. 
 
 ### Upgrading
 
-The current version is [v2.2.0](RELEASE.md), with menu app 1.10. Upgrading from v2.1.0 adds automatic rechecks, incident history, the morning briefing and daily database backups. Up to three rechecks and leaving sleep-related failures out of the incidents were added to `main` after v2.2.0.
+The current version is [v2.2.0](RELEASE.md), with menu app 1.10. Upgrading from v2.1.0 adds automatic rechecks, incident history, the morning briefing and daily database backups. Up to three rechecks, leaving sleep-related failures out of the incidents and grouping failures with the same likely cause were added to `main` after v2.2.0.
 
 1. [Back up the database (Korean)](OPERATIONS.md#백업과-복원-연습).
 2. Pull the new code in the original install folder and run `sh run.sh --build`. The server updates the database structure at startup and builds past incidents from existing records.

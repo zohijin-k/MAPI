@@ -69,10 +69,23 @@ extension LocalAPI {
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             let chunk = try JSONDecoder().decode(Page.self, from: data)
             window.items += chunk.items
-            if window.items.count >= chunk.total { return window }
+            if window.items.count >= chunk.total { break }
+            window.truncated = page == 9
         }
-        window.truncated = true
+        if window.items.contains(where: { $0.failure != nil }) { window.events = await events(since: date) }
         return window
+    }
+
+    // Without this the summary still works. It only counts each path by itself.
+    private func events(since date: Date) async -> [Int:Int] {
+        struct Incident: Decodable { let openedRun: Int; let event: Int? }
+        let days = min(90, max(1, Int(Date().timeIntervalSince(date) / 86400) + 1))
+        var request = URLComponents(url: base.appendingPathComponent("api/monitor/incidents"), resolvingAgainstBaseURL: false)!
+        request.queryItems = [URLQueryItem(name: "days", value: String(days))]
+        guard let (data, response) = try? await Self.session.data(from: request.url!, delegate: self),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let list = try? JSONDecoder().decode([Incident].self, from: data) else { return [:] }
+        return Dictionary(list.map { ($0.openedRun, $0.event ?? $0.openedRun) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
