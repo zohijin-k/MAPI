@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 672" role="img" aria-labelledby="title desc">
-<title id="title">MAPI v2.2 실행 구조</title>
+<title id="title">MAPI v2.3 실행 구조</title>
 <desc id="desc">React에서 보낸 수동 실행과 Spring 예약이 같은 관측 경로를 사용한다. 외부 GET을 수행하는 동안 DB 잠금은 풀려 있다. 테스트 기록과 관측 기록은 분리한다.</desc>
 <defs>
   <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#5e6675" d="M0 0L8 4L0 8Z"/></marker>
