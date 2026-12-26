@@ -4,7 +4,7 @@
 
 [한국어](README.md) · [Contributing](CONTRIBUTING.md) · [Asset inventory](THIRD_PARTY.md)
 
-[![Monitor home: every automatic check is passing now. The last 24 hours had five incidents, one automatic probe repair and a one-hour gap in monitoring.](docs/screenshots/monitor-briefing.png)](docs/screenshots/monitor-briefing.png)
+[![Monitor home: every automatic check is passing now. The last 24 hours had three incidents, one automatic probe repair and a one-hour gap in monitoring.](docs/screenshots/monitor-briefing.png)](docs/screenshots/monitor-briefing.png)
 
 <sub>All screens here use synthetic data. The interface is in Korean.</sub>
 

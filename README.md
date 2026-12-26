@@ -4,7 +4,7 @@
 
 [English](README.en.md) · [첫 설치](QUICKSTART.md) · [맥 앱](macos/README.md) · [운영과 복구](OPERATIONS.md) · [기여 방법](CONTRIBUTING.md)
 
-[![지금 모든 자동 점검이 정상이고, 지난 24시간의 장애 5건과 점검기 자동 복구 1건, 점검 공백 1시간을 요약한 모니터 첫 화면](docs/screenshots/monitor-briefing.png)](docs/screenshots/monitor-briefing.png)
+[![지금 모든 자동 점검이 정상이고, 지난 24시간의 장애 3건과 점검기 자동 복구 1건, 점검 공백 1시간을 요약한 모니터 첫 화면](docs/screenshots/monitor-briefing.png)](docs/screenshots/monitor-briefing.png)
 
 <sub>이 문서의 화면은 모두 예시 데이터로 실행한 것입니다.</sub>
 
