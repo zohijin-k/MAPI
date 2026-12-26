@@ -360,6 +360,9 @@ try {
   historyDown = false;
   service.automatic = true;
   route.path = e.path = "/api/health";
+  // The newest failure comes first on the board. One shared time keeps these in
+  // project order even when the clock ticks while they are being made.
+  const failed = run(10, 5);
   const sources = [1, 2, 3, 4].map((id) => {
     const origin = "http://127.0.0.1:" + (18700 + id);
     return {
@@ -377,7 +380,7 @@ try {
           id,
           used: id === 4 ? 50 : 4,
           latest: {
-            ...run(10, 5),
+            ...failed,
             endpoint: id,
             id: id * 10,
             failure: "UNHEALTHY",
